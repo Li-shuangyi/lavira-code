@@ -37,7 +37,7 @@ export CUDA_VISIBLE_DEVICES=0
 export GLOG_minloglevel=0
 export MAGNUM_LOG=verbose
 export EGL_PLATFORM=surfaceless
-unset DISPLAY
+export LAVIRA_LIVE_VIEW="${LAVIRA_LIVE_VIEW:-1}"
 
 "${REPO_ROOT}/.venv/bin/python" run_mp.py \
     --exp_name "${EXP_NAME}" \

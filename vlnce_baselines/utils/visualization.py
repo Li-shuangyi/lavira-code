@@ -1,6 +1,9 @@
 import cv2
 import numpy as np
 import os
+import atexit
+import queue
+import threading
 from habitat import logger
 from collections import Sequence
 from vlnce_baselines.utils.constant import legend_color_palette
@@ -126,6 +129,17 @@ class LaViRAVisualizer:
         self.save_dir = save_dir
         self.width = width
         self.height = height
+        self.window_name = os.getenv("LAVIRA_WINDOW_NAME", "LaViRA Navigation")
+        self.live_view = (
+            self.visualize
+            and os.getenv("LAVIRA_LIVE_VIEW", "1").lower() not in ("0", "false", "no")
+            and bool(os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
+        )
+        self.live_view_max_width = int(os.getenv("LAVIRA_LIVE_MAX_WIDTH", "1280"))
+        self.live_view_max_height = int(os.getenv("LAVIRA_LIVE_MAX_HEIGHT", "900"))
+        self._live_frame_queue = queue.Queue(maxsize=1)
+        self._live_view_stop = threading.Event()
+        self._live_view_thread = None
         self.current_episode_id = None
         self.current_step = 0
         if self.visualize:
@@ -139,6 +153,90 @@ class LaViRAVisualizer:
 
     def update_map(self, mapping_module):
         self.mapping_module = mapping_module
+
+    def _start_live_view_thread(self):
+        if self._live_view_thread is not None:
+            return
+        self._live_view_thread = threading.Thread(
+            target=self._live_view_loop,
+            name="lavira-live-view",
+            daemon=True,
+        )
+        self._live_view_thread.start()
+        atexit.register(self.close_live_view)
+
+    def _live_view_loop(self):
+        """Own all Qt window calls and keep pumping events during API waits."""
+        window_initialized = False
+        last_frame = None
+        try:
+            while not self._live_view_stop.is_set():
+                try:
+                    last_frame = self._live_frame_queue.get(timeout=0.03)
+                except queue.Empty:
+                    pass
+
+                if last_frame is not None:
+                    if not window_initialized:
+                        cv2.namedWindow(self.window_name, cv2.WINDOW_NORMAL)
+                        cv2.resizeWindow(
+                            self.window_name,
+                            last_frame.shape[1],
+                            last_frame.shape[0],
+                        )
+                        window_initialized = True
+                    cv2.imshow(self.window_name, last_frame)
+                    last_frame = None
+
+                # This must run continuously. Without it, desktop environments
+                # mark the window as unresponsive while the model API blocks.
+                cv2.waitKey(30)
+        except cv2.error as error:
+            logger.warning(f"Live visualization disabled: {error}")
+            self.live_view = False
+        finally:
+            if window_initialized:
+                try:
+                    cv2.destroyWindow(self.window_name)
+                    cv2.waitKey(1)
+                except cv2.error:
+                    pass
+
+    def close_live_view(self):
+        self._live_view_stop.set()
+        if (
+            self._live_view_thread is not None
+            and self._live_view_thread is not threading.current_thread()
+        ):
+            self._live_view_thread.join(timeout=1.0)
+
+    def _show_live_frame(self, image):
+        """Send the newest frame to the non-blocking desktop event thread."""
+        if not self.live_view:
+            return
+        frame_rgb = np.asarray(image)
+        frame_bgr = cv2.cvtColor(frame_rgb, cv2.COLOR_RGB2BGR)
+        height, width = frame_bgr.shape[:2]
+        scale = min(
+            1.0,
+            self.live_view_max_width / float(width),
+            self.live_view_max_height / float(height),
+        )
+        if scale < 1.0:
+            frame_bgr = cv2.resize(
+                frame_bgr,
+                (max(1, int(width * scale)), max(1, int(height * scale))),
+                interpolation=cv2.INTER_AREA,
+            )
+        self._start_live_view_thread()
+        try:
+            self._live_frame_queue.put_nowait(frame_bgr)
+        except queue.Full:
+            try:
+                self._live_frame_queue.get_nowait()
+            except queue.Empty:
+                pass
+            self._live_frame_queue.put_nowait(frame_bgr)
 
     def _save_rgb_with_bbox(self, rgb_image, bbox):
         """Save RGB image with bounding box annotation as a separate file"""
@@ -270,7 +368,9 @@ class LaViRAVisualizer:
             logger.info(f"Error saving depth: {e}")
             return None
 
-    def _create_combined_image(self, rgb_image, metadata, step, visited_targets, target_coords=None, reasoning_info=None):
+    def _create_combined_image(self, rgb_image, metadata, step, visited_targets,
+                               target_coords=None, reasoning_info=None,
+                               todo_list=None, la_output=None):
         """Create a combined image with RGB on left, VLM map on right, instruction text, and reasoning info
 
         Args:
@@ -280,6 +380,9 @@ class LaViRAVisualizer:
             target_coords: Tuple of (target_map_x, target_map_y) or None
             reasoning_info: Dict containing reasoning and progress_analysis from LLM
         """
+        if la_output:
+            reasoning_info = la_output
+
         # Create goal tensor for visualization if target coordinates are available
         goal_tensor = None
         if target_coords is not None and target_coords[0] is not None and target_coords[1] is not None:
@@ -349,6 +452,13 @@ class LaViRAVisualizer:
         instruction = metadata.get('instruction', 'No instruction')
         destination = metadata.get('destination', 'unknown')
         action = metadata.get('action', 'unknown')
+        if reasoning_info:
+            la_action = reasoning_info.get('action', '')
+            direction = reasoning_info.get('direction', '')
+            if la_action == 'NAVIGATE' and direction:
+                action = f"navigate {direction}"
+            elif la_action:
+                action = la_action
 
         action_display = 'UNKNOWN'
         try:
@@ -372,7 +482,7 @@ class LaViRAVisualizer:
             action_display = 'UNKNOWN'
 
         # Create instruction area - increased height to accommodate reasoning info
-        instruction_height = 360  # Further increased from 280 to accommodate longer reasoning text
+        instruction_height = 480
         white_bg = np.ones((instruction_height, frame.shape[1], 3), dtype=np.uint8) * 255
 
         # Text rendering setup
@@ -484,6 +594,7 @@ class LaViRAVisualizer:
         # Add reasoning and progress analysis information if available
         if reasoning_info:
             y_pos += 5  # Add some spacing
+            reasoning_limit = instruction_height - (150 if todo_list else 15)
 
             # Draw progress analysis
             progress = reasoning_info.get('progress_analysis', '')
@@ -503,7 +614,7 @@ class LaViRAVisualizer:
                 # Wrap progress analysis text
                 wrapped_progress = wrap_text(progress, max_text_width - 60, font, 0.5, 1)
                 for wrapped_line in wrapped_progress:
-                    if y_pos < instruction_height - 50:  # Give more space for reasoning below
+                    if y_pos < reasoning_limit:
                         cv2.putText(
                             white_bg,
                             wrapped_line,
@@ -516,13 +627,27 @@ class LaViRAVisualizer:
                         )
                         y_pos += 18  # Slightly tighter line spacing for better space utilization
 
-            # Draw reasoning
+            reasoning_todo = reasoning_info.get('reasoning_todo', '')
+            if reasoning_todo and y_pos < reasoning_limit:
+                y_pos += 5
+                cv2.putText(white_bg, "TODO Reasoning:", (15, y_pos), font, 0.5,
+                            (180, 80, 0), 1, lineType=cv2.LINE_AA)
+                y_pos += line_height
+                for wrapped_line in wrap_text(
+                        reasoning_todo, max_text_width - 60, font, 0.5, 1):
+                    if y_pos >= reasoning_limit:
+                        break
+                    cv2.putText(white_bg, wrapped_line, (30, y_pos), font, 0.5,
+                                (180, 80, 0), 1, lineType=cv2.LINE_AA)
+                    y_pos += 18
+
+            # Draw action reasoning
             reasoning = reasoning_info.get('reasoning', '')
-            if reasoning and y_pos < instruction_height - 70:  # More generous space check
+            if reasoning and y_pos < reasoning_limit:
                 y_pos += 5  # Add some spacing
                 cv2.putText(
                     white_bg,
-                    "Reasoning: ",
+                    "Action Reasoning: ",
                     (15, y_pos),
                     font,
                     0.5,  # Slightly smaller font
@@ -535,7 +660,7 @@ class LaViRAVisualizer:
                 # Wrap reasoning text
                 wrapped_reasoning = wrap_text(reasoning, max_text_width - 60, font, 0.5, 1)
                 for wrapped_line in wrapped_reasoning:
-                    if y_pos < instruction_height - 15:  # Use almost all available space
+                    if y_pos < reasoning_limit:
                         cv2.putText(
                             white_bg,
                             wrapped_line,
@@ -547,6 +672,22 @@ class LaViRAVisualizer:
                             lineType=cv2.LINE_AA
                         )
                         y_pos += 18  # Same tighter spacing as progress analysis
+
+        if todo_list and y_pos < instruction_height - 35:
+            y_pos += 5
+            cv2.putText(white_bg, "TODO List:", (15, y_pos), font, 0.55,
+                        (0, 140, 255), 1, lineType=cv2.LINE_AA)
+            y_pos += line_height
+            for todo_line in todo_list.splitlines():
+                completed = todo_line.lstrip().startswith("- [x]")
+                color = (120, 120, 120) if completed else (0, 0, 0)
+                for wrapped_line in wrap_text(
+                        todo_line, max_text_width - 60, font, 0.5, 1):
+                    if y_pos >= instruction_height - 15:
+                        break
+                    cv2.putText(white_bg, wrapped_line, (30, y_pos), font, 0.5,
+                                color, 1, lineType=cv2.LINE_AA)
+                    y_pos += 18
 
         # Create header for the two panels
         header_height = 25
@@ -584,7 +725,9 @@ class LaViRAVisualizer:
 
         return Image.fromarray(final_frame.astype(np.uint8))
 
-    def _save_rgb_frame(self, obs: Observations, step: int, visited_targets, episode_id: str = None, target_coords: tuple = None):
+    def _save_rgb_frame(self, obs: Observations, step: int, visited_targets,
+                        episode_id: str = None, target_coords: tuple = None,
+                        todo_list: str = None, la_output: dict = None):
         """Save RGB frame with metadata, instruction text and top-down map"""
         if not self.visualize:
             return
@@ -608,13 +751,17 @@ class LaViRAVisualizer:
 
         # logger.info(target_coords)
         # Create combined image with RGB, top-down map, and value map heatmap
-        combined_image = self._create_combined_image(rgb_image, metadata, step, visited_targets, target_coords)
+        combined_image = self._create_combined_image(
+            rgb_image, metadata, step, visited_targets, target_coords,
+            todo_list=todo_list, la_output=la_output
+        )
 
         img_folder = os.path.join(self.save_dir, episode_id)
         img_path = os.path.join(img_folder, f"combined_step{step:04d}.png")
         if not os.path.exists(img_folder):
             os.makedirs(img_folder)
         combined_image.save(img_path)
+        self._show_live_frame(combined_image)
 
     def _save_individual_rgb(self, rgb_image, episode_id, step):
         """Save individual RGB image as a separate file"""

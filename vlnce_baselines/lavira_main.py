@@ -67,19 +67,90 @@ class VLMReasoningAgent:
         )
         self.model.eval()
         self.visualizer = visualizer
+        self.todo_list = None
+        self.latest_output = {}
 
-    def _bbox_to_pixels(self, bbox_2d, width, height):
-        """Convert the VA model bbox convention to image pixel coordinates."""
-        coords = [float(value) for value in bbox_2d[:4]]
+    def _format_todo_for_prompt(self):
+        if not self.todo_list:
+            return "(empty)"
+        lines = []
+        for index, item in enumerate(self.todo_list):
+            mark = "x" if item.get("status") == "completed" else " "
+            result = item.get("result", "")
+            suffix = f" => {result}" if result else ""
+            lines.append(f"- [{mark}] [{index}] {item.get('content', '')}{suffix}")
+        return "\n".join(lines)
+
+    def _generate_todo_list(self, instruction):
+        prompt = LA_PROMPT_TODO_GENERATOR.format(instruction=instruction)
+        output_text = self.model.generate(
+            messages=[{"role": "user", "content": [{"type": "text", "text": prompt}]}],
+            max_new_tokens=2048,
+            temperature=0.3,
+            use_la=True
+        )
+        match = re.search(r'\{.*\}', output_text, re.DOTALL)
+        try:
+            todos = json.loads(match.group()).get("todos", []) if match else []
+            self.todo_list = [
+                {
+                    "content": str(item["content"]),
+                    "status": "completed" if item.get("status") == "completed" else "pending",
+                    "result": str(item.get("result", ""))
+                }
+                for item in todos if isinstance(item, dict) and item.get("content")
+            ]
+        except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
+            self.todo_list = []
+        if not self.todo_list:
+            self.todo_list = [{"content": instruction, "status": "pending", "result": ""}]
+
+    def _apply_todo_updates(self, updates):
+        if not isinstance(updates, list) or not isinstance(self.todo_list, list):
+            return
+        for update in updates:
+            if not isinstance(update, dict):
+                continue
+            index = update.get("index")
+            if not isinstance(index, int) or not 0 <= index < len(self.todo_list):
+                continue
+            if update.get("status") == "completed" and str(update.get("result", "")).strip():
+                self.todo_list[index]["status"] = "completed"
+                self.todo_list[index]["result"] = str(update["result"])
+            elif update.get("status") == "pending":
+                self.todo_list[index]["status"] = "pending"
+
+    def _resolved_bbox_format(self):
         bbox_format = self.va_bbox_format
         if bbox_format == "auto":
             model_name = self.va_model_name.lower()
             bbox_format = "relative_1000" if "qwen3-vl" in model_name or "gemini" in model_name else "pixels"
+        if bbox_format not in ("relative_1000", "pixels"):
+            raise ValueError(
+                f"Unsupported VA_BBOX_FORMAT={self.va_bbox_format!r}; "
+                "use auto, pixels, or relative_1000"
+            )
+        return bbox_format
+
+    def _bbox_coordinate_instruction(self, width, height):
+        if self._resolved_bbox_format() == "relative_1000":
+            return (
+                "return bbox_2d in normalized 0-1000 coordinates, where "
+                "(0,0) is the top-left and (1000,1000) is the bottom-right; "
+                "do NOT return image-pixel coordinates"
+            )
+        return (
+            f"return bbox_2d in actual image pixels: x in [0,{width}], "
+            f"y in [0,{height}], with (0,0) at the top-left"
+        )
+
+    def _bbox_to_pixels(self, bbox_2d, width, height):
+        """Convert [x1, y1, x2, y2] from the configured convention to pixels."""
+        coords = [float(value) for value in bbox_2d[:4]]
+        bbox_format = self._resolved_bbox_format()
         if bbox_format == "relative_1000":
             x1, y1, x2, y2 = coords
             coords = [x1 * width / 1000.0, y1 * height / 1000.0, x2 * width / 1000.0, y2 * height / 1000.0]
-        elif bbox_format != "pixels":
-            raise ValueError(f"Unsupported VA_BBOX_FORMAT={self.va_bbox_format!r}; use auto, pixels, or relative_1000")
         return [int(round(value)) for value in coords], bbox_format
 
 
@@ -95,6 +166,8 @@ class VLMReasoningAgent:
         return LA：navigate to [left, right, forward, behind] / backtrack to <waypoint_id>
         """
 
+        if self.todo_list is None:
+            self._generate_todo_list(instruction)
         panorama_images = visited_targets[-1]['panorama_frames'] if visited_targets else []
 
         # History：[init image] -> "turn xxx" -> [dir image] -> "go to xxx" -> [arrival image] -> ...
@@ -157,9 +230,14 @@ class VLMReasoningAgent:
                 if 'description' in target:
                     waypoint_list += f"  - Waypoint {i}: {target['description']}\n"
 
-            prompt = LA_PROMPT_BACKTRACK.format(waypoint_list=waypoint_list)
+            prompt = LA_PROMPT_BACKTRACK.format(
+                waypoint_list=waypoint_list,
+                todo_list=self._format_todo_for_prompt()
+            )
         else:
-            prompt = LA_PROMPT_NO_BACKTRACK
+            prompt = LA_PROMPT_NO_BACKTRACK.format(
+                todo_list=self._format_todo_for_prompt()
+            )
 
         logger.info(prompt)
 
@@ -195,7 +273,10 @@ class VLMReasoningAgent:
                 response_data = {}
             action = response_data.get('action', 'navigate to forward') or ''
             progress_analysis = response_data.get('progress_analysis', '')
-            reasoning = response_data.get('reasoning', '')
+            legacy_reasoning = response_data.get('reasoning', '')
+            reasoning_todo = response_data.get('reasoning_todo', legacy_reasoning)
+            reasoning = response_data.get('reasoning_action', legacy_reasoning)
+            self._apply_todo_updates(response_data.get('todo_updates', []))
             action = action.lower()
             if action.startswith('backtrack to'):
                 waypoint_id = action.split('backtrack to ')[-1].strip()
@@ -204,12 +285,15 @@ class VLMReasoningAgent:
                 # logger.info('Waypoint:%s', waypoint_id)
                 try:
                     waypoint_id = int(waypoint_id)
-                    return {
+                    result = {
                         'action': 'BACKTRACK',
                         'waypoint': waypoint_id,
                         'progress_analysis': progress_analysis,
+                        'reasoning_todo': reasoning_todo,
                         'reasoning': reasoning
                     }
+                    self.latest_output = result
+                    return result
                 except:
                     pass
 
@@ -224,19 +308,24 @@ class VLMReasoningAgent:
             else:
                 direction = 'forward'
 
-            return {
+            result = {
                 'action': 'NAVIGATE',
                 'direction': direction,
                 'progress_analysis': progress_analysis,
+                'reasoning_todo': reasoning_todo,
                 'reasoning': reasoning
             }
+            self.latest_output = result
+            return result
 
-        return {
+        result = {
             'action': 'NAVIGATE',
             'direction': 'forward',
             'progress_analysis': 'Unable to analyze due to parsing error',
             'reasoning': 'Fallback to forward navigation'
         }
+        self.latest_output = result
+        return result
 
     def query_llm(self,
                   instruction: str,
@@ -280,7 +369,10 @@ class VLMReasoningAgent:
             prompt = VA_PROMPT.format(instruction=instruction, current_step=current_step,
                                       width=width, height=height,
                                       visited_targets_str=visited_targets_str,
-                                      progress_info=progress_info)
+                                      progress_info=progress_info,
+                                      bbox_coordinate_instruction=self._bbox_coordinate_instruction(
+                                          width, height
+                                      ))
             logger.info(prompt)
             content.append({
                 "type": "text",
@@ -375,6 +467,11 @@ class VLMReasoningAgent:
                 bbox['y'] = bbox['y1']
                 bbox['width'] = bbox['x2'] - bbox['x1']
                 bbox['height'] = bbox['y2'] - bbox['y1']
+                logger.info(
+                    "VA bbox conversion: raw=%s format=%s image=%sx%s pixels=%s",
+                    bbox_2d, bbox_format, img_w, img_h,
+                    [bbox['x1'], bbox['y1'], bbox['x2'], bbox['y2']]
+                )
 
                 # logger.info("Parsed response:", bbox)
                 # logger.info(f"BBox 2D format - x1:{bbox['x1']}, y1:{bbox['y1']}, x2:{bbox['x2']}, y2:{bbox['y2']}")
@@ -442,7 +539,8 @@ class VLMReasoningAgent:
 
     def reset(self):
         # self.model.reset_stats()
-        pass
+        self.todo_list = None
+        self.latest_output = {}
 
 
 
@@ -1028,7 +1126,12 @@ class LaViRA(BaseTrainer):
             self._trace("step_state", pose=current_pose, agent_map=[agent_map_x, agent_map_y], target_map=[target_map_x, target_map_y], queued_actions=list(action_list), panorama_ready=panorama_got, awaiting_vision_target=navigate_or_not, stopping=going_to_stop, visited_waypoints=len(self.visited_targets))
             # logger.info("full pose: ", current_pose)
 
-            self.visualizer._save_rgb_frame(obs[0], step, self.visited_targets, self.current_episode_id, (target_map_x, target_map_y))
+            self.visualizer._save_rgb_frame(
+                obs[0], step, self.visited_targets, self.current_episode_id,
+                (target_map_x, target_map_y),
+                todo_list=self.agent._format_todo_for_prompt(),
+                la_output=self.agent.latest_output
+            )
 
             # =================================================================
             # 2. PLAN/DECIDE for step N

@@ -3,7 +3,7 @@
 export GLOG_minloglevel=0
 export MAGNUM_LOG=verbose
 export EGL_PLATFORM=surfaceless
-unset DISPLAY
+export LAVIRA_LIVE_VIEW="${LAVIRA_LIVE_VIEW:-1}"
 
 # Generate timestamp for exp_name and log file
 TIMESTAMP=$(date +"%m%d-%H%M%S")
@@ -14,7 +14,7 @@ mkdir -p logs
 flag="--exp_name ${TIMESTAMP}
       --run-type eval
       --exp-config vlnce_baselines/config/r2r.yaml
-      --nprocesses 4
+      --nprocesses 1
       NUM_ENVIRONMENTS 1
       TRAINER_NAME lavira
       TORCH_GPU_IDS [0]
