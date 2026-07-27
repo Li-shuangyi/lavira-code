@@ -49,6 +49,31 @@ class Semantic_Mapping(nn.Module):
     """
     MAP_CHANNELS = map_channels # map_channels is defined in constant.py
 
+    '''
+    # Semantic projection input:
+    #   screen_w = 160 pixels
+    #   screen_h = 120 pixels
+    #   表示当前相机图像尺寸，不表示地图物理范围。
+    #
+    # Map resolution:
+    #   resolution = 5 cm/grid
+    #   每个地图栅格对应现实中的 5 cm x 5 cm。
+    #
+    # Full map:
+    #   MAP_SIZE_CM = 2400 cm = 24 m
+    #   full_map size = 2400 / 5 = 480
+    #   因此 full_map 覆盖 24 m x 24 m，尺寸为 480 x 480 grids。
+    #
+    # Local map:
+    #   GLOBAL_DOWNSCALING = 2
+    #   local physical size = 2400 / 2 = 1200 cm = 12 m
+    #   local_map size = 1200 / 5 = 240
+    #   因此 local_map 覆盖 12 m x 12 m，尺寸为 240 x 240 grids。
+    #
+    # local_map 通常是 full_map 中机器人周围的一块移动窗口。
+    # local_map 与 full_map 的空间分辨率相同，均为 5 cm/grid。
+    '''
+
     def __init__(self, args):
         super(Semantic_Mapping, self).__init__()
         self.args = args
@@ -83,6 +108,7 @@ class Semantic_Mapping(nn.Module):
             self.vis_image = vu.init_vis_image()
             self.rgb_vis = None
 
+        # 用于把相机深度图转换成三维点云
         # 72; 3.6m is about the height of one floor
         self.max_height = int(360 / self.z_resolution)
         

@@ -59,6 +59,11 @@ _C.EVAL.USE_CKPT_CONFIG = True
 _C.EVAL.EPISODE_COUNT = 5000
 _C.EVAL.SAVE_RESULTS = True
 
+# Single-episode structured diagnostic trace.
+_C.TRACE = CN()
+_C.TRACE.ENABLED = False
+_C.TRACE.FILENAME = "episode_trace.jsonl"
+
 
 def purge_keys(config: CN, keys: List[str]) -> None:
     for k in keys:

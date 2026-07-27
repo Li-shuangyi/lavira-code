@@ -65,7 +65,8 @@ def _is_rxr_dataset(cfg) -> bool:
     return False
 
 def run_exp(exp_name: str, exp_config: str, 
-            run_type: str, nprocesses: int, opts=None, use_rxr_100: bool = False) -> None:
+            run_type: str, nprocesses: int, opts=None, use_rxr_100: bool = False,
+            episode_id: str = None) -> None:
     r"""Runs experiment given mode and config
 
     Args:
@@ -99,7 +100,15 @@ def run_exp(exp_name: str, exp_config: str,
     # episode_ids = list(llm_reply_dataset.keys())
     episode_ids = get_episode_ids_from_config(config)
     total_available = len(episode_ids)
-    if use_rxr_100 and _is_rxr_dataset(config):
+    if episode_id is not None:
+        episode_id = str(episode_id)
+        available_by_string = {str(eid): eid for eid in episode_ids}
+        if episode_id not in available_by_string:
+            raise ValueError(f"Episode {episode_id!r} is not present in the {config.TASK_CONFIG.DATASET.SPLIT} split")
+        episode_ids = [available_by_string[episode_id]]
+        nprocesses = 1
+        print(f"Using fixed episode: {episode_id}")
+    elif use_rxr_100 and _is_rxr_dataset(config):
         fixed_set = set(RXR_FIXED_100)
         available_set = set(map(str, episode_ids))
         selected = [eid for eid in RXR_FIXED_100 if eid in available_set]
@@ -148,7 +157,7 @@ def run_exp(exp_name: str, exp_config: str,
         result = pool.map_async(worker, configs)
         pool.close()
         
-        results = result.get(timeout=7200)
+        results = result.get()
         pool.join()
         
         successful = sum(1 for r in results if r)
@@ -258,6 +267,10 @@ if __name__ == "__main__":
         "--use-rxr-100",
         action="store_true",
         help="If set and dataset is RxR, use fixed 100-episode list; otherwise no sampling.",
+    )
+    parser.add_argument(
+        "--episode-id", type=str, default=None,
+        help="Run exactly one dataset episode by ID (forces one worker).",
     )
     parser.add_argument(
         "--exp-config",

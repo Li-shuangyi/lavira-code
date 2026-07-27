@@ -53,12 +53,12 @@ class FMMPlanner:
             return x, y, True
         subset *= mask
         subset += (1 - mask) * 1e5
-        if subset[5, 5] < self.waypoint_threshold * 100 / self.resolution:
-            stop = True
-        if fixed_destination is not None and subset[5, 5] < self.goal_threshold * 100 / self.resolution:
-            stop = True
-        else:
-            stop = False
+        # Visual waypoints are cleared by LaViRA's tighter map-distance check.
+        # Only a fixed final destination may stop directly inside the FMM planner.
+        stop = (
+            fixed_destination is not None
+            and subset[5, 5] < self.goal_threshold * 100 / self.resolution
+        )
         (stg_x, stg_y) = np.unravel_index(np.argmin(subset), subset.shape)
         offset_x, offset_y = stg_x - 5, stg_y - 5
         goal_x = x + offset_x - pad

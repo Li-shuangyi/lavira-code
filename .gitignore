@@ -6,3 +6,6 @@ saved_rgb_images/
 *rgb*
 scripts
 .idea
+
+# Local API credentials used by eval_scripts/run_r2r.sh
+.env.r2r

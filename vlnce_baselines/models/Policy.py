@@ -124,7 +124,7 @@ class FusionMapPolicy(nn.Module):
         planner.set_goal(goal)
         self.fmm_dist = planner.fmm_dist
         stg_x, stg_y, stop = planner.get_short_term_goal(position, None)
-        sub_waypoint = (stg_x, stg_y)
+        sub_waypoint = np.array([stg_x, stg_y])
         
         heading_vector = angle_to_vector(heading)
         heading_vector = np.dot(rotation_matrix, heading_vector)
@@ -142,6 +142,18 @@ class FusionMapPolicy(nn.Module):
         else:
             relative_angle, action = angle_and_direction(heading_vector, waypoint_vector, self.turn_angle)
             # print('[DBG]relative_angle:', relative_angle)
+
+        self.last_action_debug = {
+            "position": position.tolist(),
+            "requested_waypoint": waypoint.tolist(),
+            "resolved_goal": np.asarray(goal).tolist(),
+            "short_term_goal": sub_waypoint.tolist(),
+            "heading_degrees": float(full_pose[-1]),
+            "heading_vector": heading_vector.tolist(),
+            "waypoint_vector": waypoint_vector.tolist(),
+            "stop": bool(stop),
+            "action": int(action),
+        }
 
         if self.visualize:
             normalized_data = ((planner.fmm_dist - np.min(planner.fmm_dist)) / 

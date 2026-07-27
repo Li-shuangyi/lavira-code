@@ -5,6 +5,7 @@ import io
 import json
 import os
 import re
+import time
 from collections import defaultdict
 from typing import List, Dict
 
@@ -50,6 +51,8 @@ class VLMReasoningAgent:
         va_api_key = os.getenv('VA_API_KEY', None)
         va_base_url = os.getenv("VA_BASE_URL", None)
         va_model_name = os.getenv('VA_MODEL_NAME', 'Qwen/Qwen2.5-VL-32B-Instruct')
+        self.va_model_name = va_model_name
+        self.va_bbox_format = os.getenv("VA_BBOX_FORMAT", "auto").lower()
 
         la_api_key = os.getenv('LA_API_KEY', None)
         la_base_url = os.getenv('LA_BASE_URL', None)
@@ -64,6 +67,20 @@ class VLMReasoningAgent:
         )
         self.model.eval()
         self.visualizer = visualizer
+
+    def _bbox_to_pixels(self, bbox_2d, width, height):
+        """Convert the VA model bbox convention to image pixel coordinates."""
+        coords = [float(value) for value in bbox_2d[:4]]
+        bbox_format = self.va_bbox_format
+        if bbox_format == "auto":
+            model_name = self.va_model_name.lower()
+            bbox_format = "relative_1000" if "qwen3-vl" in model_name or "gemini" in model_name else "pixels"
+        if bbox_format == "relative_1000":
+            x1, y1, x2, y2 = coords
+            coords = [x1 * width / 1000.0, y1 * height / 1000.0, x2 * width / 1000.0, y2 * height / 1000.0]
+        elif bbox_format != "pixels":
+            raise ValueError(f"Unsupported VA_BBOX_FORMAT={self.va_bbox_format!r}; use auto, pixels, or relative_1000")
+        return [int(round(value)) for value in coords], bbox_format
 
 
     def img_to_base64(self, img: Image.Image) -> str:
@@ -314,10 +331,14 @@ class VLMReasoningAgent:
 
                 # Ensure we have 4 coordinates
                 if len(bbox_2d) >= 4:
-                    x1, y1, x2, y2 = bbox_2d[:4]
+                    pixel_bbox, bbox_format = self._bbox_to_pixels(
+                        bbox_2d, width, height
+                    )
+                    x1, y1, x2, y2 = pixel_bbox
                 else:
                     # Fallback if bbox_2d is malformed
                     x1, y1, x2, y2 = width // 4, height // 4, 3 * width // 4, 3 * height // 4
+                    bbox_format = "fallback_pixels"
 
                 # Convert to x, y, width, height format for internal use
                 x = int(x1)
@@ -338,7 +359,9 @@ class VLMReasoningAgent:
                     'target': response_data.get('target', 'unknown target'),
                     'action': action_decision,
                     'reasoning': response_data.get('reasoning', 'No reasoning provided'),
-                    'progress': response_data.get('progress', 'Unknown progress')
+                    'progress': response_data.get('progress', 'Unknown progress'),
+                    'raw_bbox_2d': bbox_2d,
+                    'bbox_format': bbox_format
                 }
 
                 # Ensure bbox is within image bounds
@@ -441,35 +464,74 @@ class LaViRA(BaseTrainer):
         self.map_shape = (config.MAP.MAP_SIZE_CM // self.resolution,
                           config.MAP.MAP_SIZE_CM // self.resolution)
 
+        # 将 numpy 图像转为 PIL 图像把 RGB 图像缩小到语义地图需要的 FRAME_HEIGHT x FRAME_WIDTH
         self.trans = transforms.Compose([transforms.ToPILImage(),
                                          transforms.Resize(
                                              (self.map_args.FRAME_HEIGHT, self.map_args.FRAME_WIDTH),
                                              interpolation=Image.NEAREST)
                                          ])
 
+        #观测/语义相关变量
         self.classes = []
         self.current_episode_id = None
         self.current_detections = None
         self.map_channels = map_channels
+
+        # 地图相关变量
         self.floor = np.zeros(self.map_shape)
         self.one_step_floor = np.zeros(self.map_shape)
         self.frontiers = np.zeros(self.map_shape)
         self.traversable = np.zeros(self.map_shape)
         self.collision_map = np.zeros(self.map_shape)
         self.visited = np.zeros(self.map_shape)
+
         self.base_classes = copy.deepcopy(base_classes)
 
-
+        # 可视化
         self.visualize = True
         self.save_dir = getattr(config, 'RGB_SAVE_DIR', './saved_rgb_images')
         self.visualizer = LaViRAVisualizer(None, self.visualize, self.save_dir, self.width, self.height)
 
+        # 目标与导航历史
         self.visited_targets = []  # List of targets the agent has identified/visited
         self.current_step = 0  # Track current step for navigation decisions
 
         # Distance thresholds for target management (in map units)
         self.target_reached_threshold = getattr(config, 'TARGET_REACHED_THRESHOLD', 15.0)
+        self.collision_replan_threshold = getattr(config, 'COLLISION_REPLAN_THRESHOLD', 3)
         self.agent = VLMReasoningAgent(self.visualizer)
+        self.trace_enabled = bool(getattr(getattr(config, "TRACE", None), "ENABLED", False))
+        trace_name = getattr(getattr(config, "TRACE", None), "FILENAME", "episode_trace.jsonl")
+        self.trace_path = os.path.join(config.EVAL_CKPT_PATH_DIR, trace_name)
+
+
+    @staticmethod
+    def _trace_value(value):
+        if isinstance(value, np.ndarray):
+            return value.tolist()
+        if isinstance(value, np.generic):
+            return value.item()
+        if isinstance(value, Tensor):
+            return value.detach().cpu().tolist()
+        if isinstance(value, (list, tuple)):
+            return [LaViRA._trace_value(item) for item in value]
+        if isinstance(value, dict):
+            return {str(key): LaViRA._trace_value(item) for key, item in value.items()}
+        return value
+
+    def _trace(self, event, **payload):
+        if not self.trace_enabled:
+            return
+        record = {
+            "time": time.time(), "event": event,
+            "episode_id": str(self.current_episode_id) if self.current_episode_id is not None else None,
+            "step": int(self.current_step),
+        }
+        record.update(self._trace_value(payload))
+        os.makedirs(os.path.dirname(self.trace_path), exist_ok=True)
+        with open(self.trace_path, "a", encoding="utf-8") as trace_file:
+            trace_file.write(json.dumps(record, ensure_ascii=False) + "\n")
+        logger.info(f"TRACE {event}: {payload}")
 
     def _set_eval_config(self) -> None:
         self.config.defrost()
@@ -527,6 +589,7 @@ class LaViRA(BaseTrainer):
         metric['ndtw'] = np.exp(-dtw_distance / (len(gt_path) * 3.))
         metric['sdtw'] = metric['ndtw'] * metric['success']
         self.state_eps[ep_id] = metric
+        self._trace("episode_end", metrics=metric)
         split = self.config.TASK_CONFIG.DATASET.SPLIT
         fname = os.path.join(self.config.EVAL_CKPT_PATH_DIR,
                              f"stats_ep_ckpt_{split}_r{self.local_rank}_w{self.world_size}.json"
@@ -537,13 +600,13 @@ class LaViRA(BaseTrainer):
 
     def _initialize_policy(self) -> None:
         # logger.info("start to initialize policy")
-        self.segment_module = GroundedSAM(self.config, self.device)
-        self.mapping_module = Semantic_Mapping(self.config.MAP).to(self.device)
-        self.mapping_module.eval()
-        self.visualizer.update_map(self.mapping_module)
+        self.segment_module = GroundedSAM(self.config, self.device)# GroundedSAM 语义分割/目标检测
+        self.mapping_module = Semantic_Mapping(self.config.MAP).to(self.device)# 语义地图构建
+        self.mapping_module.eval()# 推理
+        self.visualizer.update_map(self.mapping_module)# 可视化
 
-        self.policy = FusionMapPolicy(self.config, self.mapping_module.map_shape[0])
-        self.policy.reset()
+        self.policy = FusionMapPolicy(self.config, self.mapping_module.map_shape[0])# 导航决策
+        self.policy.reset()# 重置策略内部状态
 
     def _concat_obs(self, obs: Observations) -> np.ndarray:
         rgb = obs['rgb'].astype(np.uint8)
@@ -764,6 +827,7 @@ class LaViRA(BaseTrainer):
         self.destination = "goal"
         self.classes = self.base_classes.copy()
         self.current_episode_id = self.envs.current_episodes()[0].episode_id
+        self._trace("episode_start", instruction=self.instruction, rgb_shape=obs[0]["rgb"].shape, depth_shape=obs[0]["depth"].shape, sensor_pose=obs[0].get("sensor_pose"), map_resolution_cm=self.resolution, max_episode_steps=self.max_step)
 
         self.visualizer._save_rgb_frame(obs[0], 0, None, self.current_episode_id)
 
@@ -841,6 +905,28 @@ class LaViRA(BaseTrainer):
                                [0, fy, cy],
                                [0, 0, 1]])
         return intrinsics
+
+    @staticmethod
+    def _select_bbox_target_pixel(bbox, depth_image, max_depth=5.0):
+        """Choose a relatively distant valid depth pixel inside a bbox."""
+        image_height, image_width = depth_image.shape[:2]
+        x1 = max(0, min(int(bbox.get("x1", 0)), image_width - 1))
+        y1 = max(0, min(int(bbox.get("y1", 0)), image_height - 1))
+        x2 = max(x1 + 1, min(int(bbox.get("x2", image_width)), image_width))
+        y2 = max(y1 + 1, min(int(bbox.get("y2", image_height)), image_height))
+        crop = depth_image[y1:y2, x1:x2]
+        valid = np.isfinite(crop) & (crop > 0.1) & (crop < max_depth * 0.99)
+        center_x = (x1 + x2 - 1) / 2.0
+        center_y = (y1 + y2 - 1) / 2.0
+        if not valid.any():
+            return (int(round(center_x)), int(round(center_y))), None
+        far_threshold = np.percentile(crop[valid], 85)
+        rows, cols = np.where(valid & (crop >= far_threshold))
+        global_x, global_y = cols + x1, rows + y1
+        center_distance = (global_x - center_x) ** 2 + (global_y - center_y) ** 2
+        best = int(np.argmin(center_distance))
+        pixel = (int(global_x[best]), int(global_y[best]))
+        return pixel, float(depth_image[pixel[1], pixel[0]])
 
     def get_panorama(self, obs: Observations, step: int):
         """
@@ -939,6 +1025,7 @@ class LaViRA(BaseTrainer):
 
             position = current_pose[:2] * 100 / self.resolution
             agent_map_x, agent_map_y = int(position[0]), int(position[1])
+            self._trace("step_state", pose=current_pose, agent_map=[agent_map_x, agent_map_y], target_map=[target_map_x, target_map_y], queued_actions=list(action_list), panorama_ready=panorama_got, awaiting_vision_target=navigate_or_not, stopping=going_to_stop, visited_waypoints=len(self.visited_targets))
             # logger.info("full pose: ", current_pose)
 
             self.visualizer._save_rgb_frame(obs[0], step, self.visited_targets, self.current_episode_id, (target_map_x, target_map_y))
@@ -953,6 +1040,28 @@ class LaViRA(BaseTrainer):
             # =================================================================
 
             if not action_list:
+                # A projected visual target can lie behind geometry that is absent
+                # or incomplete in the learned traversibility map. Repeating the
+                # same blocked forward action cannot improve the map or policy
+                # state, so abandon that target and request a fresh observation.
+                if (
+                    collided >= self.collision_replan_threshold
+                    and target_map_x is not None
+                    and target_map_y is not None
+                ):
+                    self._trace(
+                        "collision_replan",
+                        consecutive_low_displacement=int(collided),
+                        abandoned_target=[target_map_x, target_map_y],
+                    )
+                    if self.visited_targets:
+                        self.visited_targets.pop()
+                    panorama_got = False
+                    navigate_or_not = False
+                    target_map_x, target_map_y = None, None
+                    target_set_step = None
+                    collided = 0
+
                 # Timeout
                 if target_map_x is not None and target_map_y is not None and target_set_step is not None:
                     steps_since_target_set = step - target_set_step
@@ -996,7 +1105,7 @@ class LaViRA(BaseTrainer):
                         target_set_step = None
                         # logger.info("Reset navigation state - target reached.")
 
-                # Step 1: No target and haven't got the panorama -> turn around first
+                # Step 1: No target and haven't got the panorama -> turn around first“当前还没有具体目标、需要先看一圈再决定方向”的情况
                 if target_map_x is None and not panorama_got and going_to_stop:
                     # logger.info('Final stop.')
                     action_list.append(0)  # STOP action
@@ -1025,6 +1134,7 @@ class LaViRA(BaseTrainer):
                         instruction=self.instruction,
                         visited_targets=self.visited_targets
                     )
+                    self._trace("language_action_decision", waypoint_id=waypoint_id, agent_map=[agent_map_x, agent_map_y], decision=decision)
                     # logger.info(f"Navigation decision: {decision}")
 
                     if decision.get('action', 'NAVIGATE') == 'BACKTRACK':
@@ -1088,6 +1198,7 @@ class LaViRA(BaseTrainer):
                         current_step=self.current_step,
                         progress_analysis=progress_analysis,
                     )
+                    self._trace("vision_action_decision", bbox=bbox, image_size=[self.width, self.height])
                     # logger.info(f"LLM response: {bbox}")
 
                     self.visited_targets[-1].update({
@@ -1102,7 +1213,13 @@ class LaViRA(BaseTrainer):
                         going_to_stop = True
 
                     depth_image = self._preprocess_depth(obs[0]['depth'], 0.1, 5.0) / 100.0
-                    coords = (int((bbox.get('x1', 0) + bbox.get('x2', 0)) / 2.0), int(bbox.get('y2', 0)))
+                    coords, selected_depth = self._select_bbox_target_pixel(
+                        bbox, depth_image, max_depth=5.0
+                    )
+                    self._trace(
+                        "bbox_depth_pixel_selected", pixel=list(coords),
+                        selected_depth_m=selected_depth,
+                    )
 
                     # Convert pixel to map position
                     # Note that we don't want the target position untraversible, thus we reduce depth and make the target closer to the agent if so
@@ -1129,6 +1246,7 @@ class LaViRA(BaseTrainer):
                                 self.collision_map, step, self.current_episode_id,
                                 self.detected_classes, search_destination
                             )
+                            self._trace("visual_target_projected", pixel=list(coords), world_xz=target, target_map=[target_map_x, target_map_y], traversable=bool(self.traversable[new_target_y, new_target_x]), planner_action=int(navigation_action), planner=getattr(self.policy, "last_action_debug", None))
                             action_list.append(navigation_action)
                             # logger.info(f"Added initial navigation action: {navigation_action}")
                             break
@@ -1147,6 +1265,7 @@ class LaViRA(BaseTrainer):
                         self.detected_classes, search_destination
                     )
                     action_list.append(navigation_action)
+                    self._trace("planner_action", reason="continue_to_visual_target", target_map=[target_map_x, target_map_y], action=int(navigation_action), planner=getattr(self.policy, "last_action_debug", None))
                     # logger.info(f"Added navigation action: {navigation_action}")
 
 
@@ -1158,15 +1277,22 @@ class LaViRA(BaseTrainer):
                 self._action = action_list[0]
                 action_list.pop(0)
                 actions = [{"action": self._action}]
+                self._trace("action_execute", action=int(self._action), action_name=["STOP", "MOVE_FORWARD", "TURN_LEFT", "TURN_RIGHT"][int(self._action)] if int(self._action) in range(4) else "UNKNOWN", pose_before=current_pose, remaining_queue=list(action_list))
 
                 # logger.info(f'Action actually performed: {self._action}')
 
+                # 执行
                 outputs = self.envs.step(actions)
 
                 # =================================================================
                 # 4. UPDATE for step N+1
                 #
                 # =================================================================
+                '''
+                新的观测 obs
+                是否结束 dones
+                环境信息 infos
+                '''
                 obs, _, dones, infos = [list(x) for x in zip(*outputs)]
                 # logger.info('Sensor pose', obs[0]['sensor_pose'])
 
@@ -1186,17 +1312,20 @@ class LaViRA(BaseTrainer):
                     current_pose = full_pose[0]
                     if last_pose is not None and current_pose is not None:
                         displacement = calculate_displacement(last_pose, current_pose, self.resolution)
-                        if displacement < 0.2 * 100 / self.resolution:
-                            collided += 1
+                        if self._action == HabitatSimActions.MOVE_FORWARD:
+                            if displacement < 0.2 * 100 / self.resolution:
+                                collided += 1
+                            else:
+                                collided = 0
                         else:
                             collided = 0
-                            replan = False
                         if collided >= 30:
                             fname = os.path.join(self.config.EVAL_CKPT_PATH_DIR,
                                                  f"r{self.local_rank}_w{self.world_size}_collision_stuck.txt")
                             with open(fname, "a") as f:
                                 f.writelines(
                                     f"id: {str(self.current_episode_id)}; step: {str(step)}; collided: {str(collided)}\n")
+                        self._trace("action_result", action=int(self._action), pose_after=current_pose, displacement_map_cells=float(displacement), consecutive_low_displacement=int(collided), done=False)
 
                     current_action = self._action
                     if last_pose is not None and current_action is not None and current_action == 1:
@@ -1205,6 +1334,7 @@ class LaViRA(BaseTrainer):
                         self.collision_map = np.logical_or(self.collision_map, collision_map)
                     self.traversable[self.collision_map == 1] = 0
                 else:
+                    self._trace("action_result", action=int(self._action), done=True)
                     self._calculate_metric(infos)
                     return
             else:
@@ -1227,7 +1357,7 @@ class LaViRA(BaseTrainer):
         self.state_eps = {}
         t1 = time.time()
         for i in tqdm(range(eps_to_eval)):
-            self.rollout()
+            self.rollout() # 模拟
             self.reset()
 
         self.envs.close()
