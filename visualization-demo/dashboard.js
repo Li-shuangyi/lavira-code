@@ -1,0 +1,375 @@
+const state = { data: null, selectedId: null, filter: "all", activeSubtaskIndex: null, imageMode: "bbox", currentView: "overview", replayTimer: null };
+const $ = (selector) => document.querySelector(selector);
+const $$ = (selector) => [...document.querySelectorAll(selector)];
+
+async function loadDataSource() {
+  try {
+    initializeDashboard(await loadConfiguredTraceRun("./trace-data-source.json"));
+  } catch (traceError) {
+    console.warn("Trace loading failed, falling back to demo data.", traceError);
+    const response = await fetch("./demo-data.json");
+    if (!response.ok) throw new Error("No dashboard data available");
+    initializeDashboard(await response.json());
+  }
+}
+
+function initializeDashboard(data) {
+  state.data = normalizeData(data);
+  state.selectedId = state.data.episodes[0]?.id || null;
+  state.activeSubtaskIndex = null;
+  renderSummary();
+  renderEpisodeOptions();
+  renderEpisode();
+  $("#dataStatus").textContent = state.data.run?.name || "local JSON";
+}
+
+function normalizeData(data) {
+  if (data.episodes) return data;
+  const entries = Object.entries(data).map(([id, metrics]) => ({
+    id, instruction: "Instruction not included in metrics file",
+    success: Boolean(metrics.success), spl: metrics.spl || 0, ndtw: metrics.ndtw || 0,
+    sdtw: metrics.sdtw || 0, steps: metrics.steps_taken || 0,
+    path_length: metrics.path_length || 0, distance_to_goal: metrics.distance_to_goal || 0,
+    vlm_calls: 0, actions: { forward: 0, left: 0, right: 0, stop: 0 }, path: [], targets: [], decisions: []
+  }));
+  return { run: { name: "imported metrics", health: 0 }, episodes: entries };
+}
+
+function visibleEpisodes() {
+  const query = $("#searchInput").value.trim().toLowerCase();
+  return state.data.episodes.filter((episode) => {
+    const resultMatch = state.filter === "all" || (state.filter === "success" ? episode.success : !episode.success);
+    return resultMatch && (!query || `${episode.id} ${episode.instruction}`.toLowerCase().includes(query));
+  });
+}
+
+function renderSummary() {
+  const episodes = state.data.episodes;
+  const successful = episodes.filter((episode) => episode.success);
+  const average = (key, list = episodes) => list.length ? list.reduce((sum, item) => sum + Number(item[key] || 0), 0) / list.length : 0;
+  $("#healthScore").textContent = state.data.run?.health ?? Math.round(average("ndtw") * 100);
+  $("#successRate").textContent = `${(successful.length / Math.max(episodes.length, 1) * 100).toFixed(1)}%`;
+  $("#averageSpl").textContent = average("spl").toFixed(2);
+  $("#averageSteps").textContent = Math.round(average("steps"));
+  $("#successSpark").innerHTML = episodes.map((episode) => `<i style="height:${episode.success ? 24 : 9}px"></i>`).join("");
+  $("#runSplit").textContent = String(state.data.run?.split || "unknown").replaceAll("_", " ").toUpperCase();
+  $("#episodeTotal").textContent = `${episodes.length} episode${episodes.length === 1 ? "" : "s"}`;
+  $(".summary-metric:nth-child(5) strong").textContent = state.data.run?.duration || "—";
+  const health = Number(state.data.run?.health || 0);
+  $("#healthLabel").textContent = health >= 80 ? "表现稳定" : health >= 60 ? "需要关注" : "建议排查";
+}
+
+function renderEpisodeOptions() {
+  const episodes = visibleEpisodes();
+  if (!episodes.some((episode) => episode.id === state.selectedId)) state.selectedId = episodes[0]?.id || null;
+  $("#episodeSelect").innerHTML = episodes.map((episode) => `<option value="${episode.id}">#${episode.id}</option>`).join("");
+  $("#episodeSelect").value = state.selectedId;
+}
+
+function selectedEpisode() {
+  return state.data.episodes.find((episode) => episode.id === state.selectedId);
+}
+
+function renderEpisode() {
+  const episode = selectedEpisode();
+  if (!episode) return renderEmptyTrajectory();
+  $("#instructionText").textContent = episode.instruction;
+  $("#episodeStatus").textContent = episode.success ? "SUCCESS" : "FAILED";
+  $("#episodeStatus").className = `status-badge ${episode.success ? "success" : "failure"}`;
+  const subtask = episode.subtasks?.[state.activeSubtaskIndex];
+  $("#trajectoryFocus").textContent = subtask
+    ? `TARGET ${String(subtask.id).padStart(2, "0")} · STEP ${subtask.start_step} → ${subtask.end_step}`
+    : "FULL EPISODE";
+  $("#trajectoryFocus").classList.toggle("active", Boolean(subtask));
+  $("#scoreTitle").textContent = subtask ? `Target ${subtask.id} 指标` : "核心指标";
+  $("#actionTitle").textContent = subtask ? `Target ${subtask.id} 动作` : "动作构成";
+  renderTrajectoryMetrics(episode, subtask);
+  renderTrajectory(episode);
+  renderScores(episode, subtask);
+  renderActions(subtask || episode);
+  renderInsights(episode);
+  renderSubtasks(episode);
+  renderTargetImage(episode, subtask);
+}
+
+function renderTrajectoryMetrics(episode, subtask) {
+  const labels = subtask
+    ? ["SEGMENT LENGTH", "TARGET DEPTH", "TRACE STEPS", "ACTIONS"]
+    : ["PATH LENGTH", "GOAL DIST.", "STEPS", "VLM TARGETS"];
+  [$("#pathMetricLabel"), $("#goalMetricLabel"), $("#stepMetricLabel"), $("#callMetricLabel")]
+    .forEach((element, index) => element.textContent = labels[index]);
+  $("#pathLength").textContent = `${Number(subtask?.distance_m ?? episode.path_length).toFixed(2)} m`;
+  $("#goalDistance").textContent = subtask ? `${Number(subtask.depth_m).toFixed(2)} m` : `${Number(episode.distance_to_goal).toFixed(2)} m`;
+  $("#stepCount").textContent = subtask?.trace_steps ?? episode.steps;
+  $("#vlmCalls").textContent = subtask?.action_count ?? episode.subtasks?.length ?? episode.vlm_calls;
+}
+
+function renderEmptyTrajectory() {
+  $("#trajectoryChart").innerHTML = `<text x="380" y="185" text-anchor="middle" fill="#77817f" font-size="13">没有符合筛选条件的 Episode</text>`;
+}
+
+function renderTrajectory(episode) {
+  const svg = $("#trajectoryChart");
+  const path = episode.path?.length ? episode.path : makeFallbackPath(episode);
+  const points = path.map(([x, y]) => `${x},${y}`).join(" ");
+  const activeSubtask = episode.subtasks?.[state.activeSubtaskIndex];
+  const focusPoints = activeSubtask
+    ? path.slice(activeSubtask.path_start_index, activeSubtask.path_end_index + 1).map(([x, y]) => `${x},${y}`).join(" ")
+    : "";
+  const grid = Array.from({ length: 14 }, (_, i) => `<path d="M${i * 60} 0V370 M0 ${i * 45}H760"/>`).join("");
+  const rooms = `<path d="M22 23H243V115H337V28H732V173H650V344H391V301H217V348H25Z" class="room"/>
+    <path d="M243 24V115M337 28V172M24 170H218M218 115V301M391 172V301M650 173H731" class="wall"/>`;
+  const areaLabels = `<g class="area-labels"><text x="64" y="51">START AREA</text><text x="555" y="53">TARGET ZONE</text><text x="250" y="327">OBSERVED SPACE</text></g>`;
+  const targets = (episode.targets || []).map(([x, y], index) => `<g class="target ${index === state.activeSubtaskIndex ? "active" : ""}" data-subtask-index="${index}"><circle cx="${x}" cy="${y}" r="12"/><circle cx="${x}" cy="${y}" r="4"/><text x="${x + 10}" y="${y - 10}">${index + 1}</text></g>`).join("");
+  const decisions = (episode.decisions || []).map((decision, index) => {
+    const [x, y] = path[Math.min(decision.index, path.length - 1)];
+    return `<circle class="decision-node" cx="${x}" cy="${y}" r="6" data-label="${escapeAttribute(decision.label)}" data-step="${decision.step ?? decision.index}" style="--delay:${index * 80}ms"/>`;
+  }).join("");
+  svg.innerHTML = `<style>
+    .grid path{stroke:#cbd1c8;stroke-width:.55;opacity:.55}.room{fill:#eef1eb;stroke:#aeb8ae;stroke-width:1.4}.wall{fill:none;stroke:#aeb8ae;stroke-width:4}
+    .area-labels{font:700 7px DM Sans;letter-spacing:1.5px;fill:#9aa49d}.route-back{fill:none;stroke:#fff;stroke-width:10;stroke-linecap:round;stroke-linejoin:round}
+    .route{fill:none;stroke:#172326;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1200;stroke-dashoffset:0;opacity:${activeSubtask ? .2 : 1}}
+    .focus-route{fill:none;stroke:#526eff;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}.target{cursor:pointer}.target circle:first-child{fill:#ff795922;stroke:#ff7959;stroke-width:1}.target circle:last-child{fill:#ff7959}
+    .target text{font:700 9px DM Sans;fill:#a83e27}.target.active circle:first-child{fill:#526eff33;stroke:#526eff;stroke-width:3}.target.active circle:last-child{fill:#526eff}
+    .decision-node{fill:#526eff;stroke:#fff;stroke-width:3;cursor:pointer;animation:pop .35s both;animation-delay:var(--delay)}
+    .start{fill:#b9f04b;stroke:#172326;stroke-width:3}.finish{fill:#172326;stroke:#b9f04b;stroke-width:5}
+    @keyframes pop{from{r:0}to{r:6}} body.dark & .room{fill:#26312e}
+  </style><g class="grid">${grid}</g>${rooms}${areaLabels}<polyline class="route-back" points="${points}"/><polyline ${focusPoints ? "" : "id=\"activeRoute\""} class="route" points="${points}"/>${focusPoints ? `<polyline id="activeRoute" class="focus-route" points="${focusPoints}"/>` : ""}${targets}${decisions}
+  <circle class="start" cx="${path[0][0]}" cy="${path[0][1]}" r="8"/><circle class="finish" cx="${path.at(-1)[0]}" cy="${path.at(-1)[1]}" r="8"/>`;
+  bindDecisionTooltips();
+  $$(".target").forEach((target) => target.addEventListener("click", () => selectSubtask(Number(target.dataset.subtaskIndex))));
+}
+
+function makeFallbackPath(episode) {
+  const count = Math.max(6, Math.min(20, Math.round((episode.steps || 100) / 12)));
+  return Array.from({ length: count }, (_, i) => [70 + i * (570 / (count - 1)), 285 - i * 190 / (count - 1) + Math.sin(i * 1.4) * 17]);
+}
+
+function escapeAttribute(value) {
+  return String(value).replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+}
+
+function bindDecisionTooltips() {
+  const tooltip = $("#nodeTooltip");
+  $$(".decision-node").forEach((node) => {
+    node.addEventListener("mouseenter", () => {
+      const rect = $("#trajectoryChart").getBoundingClientRect();
+      tooltip.textContent = `Step ${node.dataset.step} · ${node.dataset.label}`;
+      tooltip.style.display = "block";
+      tooltip.style.left = `${Number(node.getAttribute("cx")) / 760 * rect.width}px`;
+      tooltip.style.top = `${Number(node.getAttribute("cy")) / 370 * rect.height}px`;
+    });
+    node.addEventListener("mouseleave", () => tooltip.style.display = "none");
+  });
+}
+
+function renderScores(episode, subtask) {
+  const scores = subtask ? [
+    ["Distance", Math.min(subtask.distance_m / 10, 1), "#487413", `${subtask.distance_m.toFixed(2)}m`],
+    ["Depth", Math.min(subtask.depth_m / 10, 1), "#526eff", `${subtask.depth_m.toFixed(2)}m`],
+    ["Traversable", subtask.traversable ? 1 : 0, "#8c5fe8", subtask.traversable ? "YES" : "NO"],
+    ["Actions", Math.min(subtask.action_count / 50, 1), "#ff7959", subtask.action_count]
+  ] : [
+    ["SPL", episode.spl, "#487413"], ["nDTW", episode.ndtw, "#526eff"],
+    ["SDTW", episode.sdtw, "#8c5fe8"], ["Success", episode.success ? 1 : 0, "#ff7959"]
+  ];
+  $("#scoreGrid").innerHTML = scores.map(([label, value, color, displayValue]) => `
+    <div class="score-card" style="--score:${Math.max(2, value * 100)}%;--color:${color}">
+      <span>${label}</span><strong>${displayValue ?? Number(value).toFixed(label === "Success" ? 0 : 3)}</strong>
+      <small>${value >= .6 ? "above median" : value > 0 ? "needs review" : "not achieved"}</small>
+    </div>`).join("");
+}
+
+function renderActions(episode) {
+  const actions = episode.actions || {};
+  const entries = [["forward", "前进", "#487413"], ["left", "左转", "#ff7959"], ["right", "右转", "#526eff"], ["stop", "停止", "#c8cec5"]];
+  const total = entries.reduce((sum, [key]) => sum + Number(actions[key] || 0), 0) || episode.steps || 1;
+  let cursor = 0;
+  const gradients = entries.map(([key,, color]) => {
+    const start = cursor; cursor += Number(actions[key] || 0) / total * 100;
+    return `${color} ${start}% ${cursor}%`;
+  });
+  $("#actionDonut").style.background = `conic-gradient(${gradients.join(",")})`;
+  $("#actionDonut").innerHTML = `<div><strong>${Math.round((actions.forward || 0) / total * 100)}%</strong><span>前进</span></div>`;
+  $("#totalActions").textContent = `${total} actions`;
+  $("#actionLegend").innerHTML = entries.map(([key, label, color]) => `<div><i style="background:${color}"></i><span>${label}</span><b>${actions[key] || 0}</b></div>`).join("");
+}
+
+function renderInsights(episode) {
+  const insights = episode.success
+    ? [["↗", "终点收敛良好", `最终距离 ${episode.distance_to_goal.toFixed(2)}m，轨迹已进入成功阈值。`], ["⌁", "路径仍可压缩", `SPL 为 ${episode.spl.toFixed(3)}，转向阶段存在进一步优化空间。`]]
+    : [["!", "导航未完成", `${episode.steps} 步后仍距目标 ${episode.distance_to_goal.toFixed(2)}m。`], ["↻", "疑似重复探索", "轨迹出现折返，可重点检查目标重投影与卡住恢复。"]];
+  $("#insightsList").innerHTML = insights.map(([icon, title, text]) => `<div class="insight"><span class="insight-icon">${icon}</span><div><strong>${title}</strong><p>${text}</p></div></div>`).join("");
+}
+
+function renderSubtasks(episode) {
+  const subtasks = episode.subtasks || [];
+  $("#nodeEpisodeId").textContent = `#${episode.id}`;
+  $("#subtaskTabs").innerHTML = subtasks.length ? subtasks.map((subtask, index) => `
+    <button class="${index === state.activeSubtaskIndex ? "active" : ""}" data-index="${index}">
+      <span>${String(index + 1).padStart(2, "0")}</span>
+      <div><b>${escapeText(subtask.target)}</b><small>STEP ${subtask.start_step} → ${subtask.end_step}</small></div>
+      <i>${subtask.action === "STOP" ? "STOP" : "NAV"}</i>
+    </button>`).join("") : `<p class="empty-subtasks">当前 Episode 没有记录 visual_target_projected 事件。</p>`;
+  $$("#subtaskTabs button").forEach((button) => button.addEventListener("click", () => selectSubtask(Number(button.dataset.index))));
+  const subtask = subtasks[state.activeSubtaskIndex];
+  $("#resetSubtaskButton").classList.toggle("active", Boolean(subtask));
+  if (!subtask) {
+    $("#subtaskDetail").innerHTML = `<div class="subtask-placeholder"><span>⌁</span><div><strong>选择一个 VLM target</strong><p>轨迹、指标和动作构成将同步聚焦到对应子任务。</p></div></div>`;
+    return;
+  }
+  $("#subtaskDetail").innerHTML = `
+    <div class="target-brief">
+      <span class="target-number">TARGET ${String(subtask.id).padStart(2, "0")}</span>
+      <div><p class="kicker">SUBTASK GOAL</p><h3>${escapeText(subtask.target)}</h3></div>
+      <span class="status-badge ${subtask.traversable ? "success" : "failure"}">${subtask.traversable ? "TRAVERSABLE" : "BLOCKED"}</span>
+    </div>
+    <div class="cot-grid">
+      <section class="cot-card language">
+        <div class="cot-heading"><span>LA</span><div><b>Language Action</b><small>${escapeText(subtask.direction || "—")} · ${escapeText(subtask.action)}</small></div></div>
+        <div class="thought-block"><label>PROGRESS ANALYSIS</label><p>${escapeText(subtask.language_progress || "Not recorded")}</p></div>
+        <div class="thought-block"><label>CHAIN OF THOUGHT</label><p>${escapeText(subtask.language_cot || "Not recorded")}</p></div>
+      </section>
+      <section class="cot-card vision">
+        <div class="cot-heading"><span>VA</span><div><b>Vision Action</b><small>pixel ${formatPair(subtask.pixel)} · depth ${subtask.depth_m.toFixed(2)}m</small></div></div>
+        <div class="thought-block"><label>PROGRESS</label><p>${escapeText(subtask.progress || "Not recorded")}</p></div>
+        <div class="thought-block"><label>CHAIN OF THOUGHT</label><p>${escapeText(subtask.vision_cot || "Not recorded")}</p></div>
+      </section>
+    </div>
+    <div class="projection-meta">
+      <span><b>MAP TARGET</b>${formatPair(subtask.target_map)}</span>
+      <span><b>BBOX</b>${subtask.bbox ? subtask.bbox.join(", ") : "—"}</span>
+      <span><b>PLANNER</b>action ${subtask.planner_action ?? "—"}</span>
+      <span><b>SEGMENT</b>${subtask.action_count} actions · ${subtask.distance_m.toFixed(2)}m</span>
+    </div>`;
+}
+
+function renderTargetImage(episode, subtask) {
+  const image = $("#targetImage");
+  const empty = $("#imageEmpty");
+  if (!subtask?.images?.[state.imageMode]) {
+    image.removeAttribute("src");
+    image.hidden = true;
+    empty.hidden = false;
+    $("#imageStep").textContent = "";
+    $("#imageCaption").textContent = "点击轨迹上的编号节点或下方子任务卡片。";
+    return;
+  }
+  image.hidden = false;
+  empty.hidden = true;
+  image.onerror = () => {
+    image.hidden = true;
+    empty.hidden = false;
+    empty.textContent = `未找到 Episode ${episode.id} · Step ${subtask.start_step} 的图像`;
+  };
+  image.src = subtask.images[state.imageMode];
+  $("#imageStep").textContent = `EP ${episode.id} · STEP ${subtask.start_step}`;
+  $("#imageCaption").textContent = subtask.target;
+}
+
+function selectSubtask(index) {
+  state.activeSubtaskIndex = index;
+  renderEpisode();
+  switchView("nodes", false);
+}
+
+function resetSubtaskFocus() {
+  state.activeSubtaskIndex = null;
+  renderEpisode();
+}
+
+function escapeText(value) {
+  const element = document.createElement("div");
+  element.textContent = String(value ?? "");
+  return element.innerHTML;
+}
+
+function formatPair(value) {
+  return Array.isArray(value) ? `[${value.map((item) => Number(item).toFixed(0)).join(", ")}]` : "—";
+}
+
+function selectEpisode(id) {
+  state.selectedId = id;
+  state.activeSubtaskIndex = state.currentView === "nodes" && selectedEpisode()?.subtasks?.length ? 0 : null;
+  $("#episodeSelect").value = id;
+  renderEpisode();
+}
+
+function switchView(viewName, resetSelection = true) {
+  state.currentView = viewName;
+  const showOverview = viewName === "overview";
+  $("#overviewSummary").hidden = !showOverview;
+  $("#overviewView").hidden = !showOverview;
+  $("#nodeView").hidden = showOverview;
+  $$("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === viewName));
+  if (resetSelection) {
+    const episode = selectedEpisode();
+    state.activeSubtaskIndex = showOverview ? null : (episode?.subtasks?.length ? 0 : null);
+    renderEpisode();
+  }
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function replayTrajectory() {
+  clearTimeout(state.replayTimer);
+  const route = $("#activeRoute");
+  if (!route) return;
+  const length = route.getTotalLength();
+  route.style.transition = "none"; route.style.strokeDasharray = length; route.style.strokeDashoffset = length;
+  route.getBoundingClientRect();
+  route.style.transition = "stroke-dashoffset 3.2s cubic-bezier(.35,.05,.2,1)"; route.style.strokeDashoffset = 0;
+  $("#replayButton").innerHTML = "<span>■</span> 回放中";
+  state.replayTimer = setTimeout(() => $("#replayButton").innerHTML = "<span>▶</span> 回放轨迹", 3300);
+}
+
+$("#episodeSelect").addEventListener("change", (event) => selectEpisode(event.target.value));
+$("#replayButton").addEventListener("click", replayTrajectory);
+$("#themeButton").addEventListener("click", () => document.body.classList.toggle("dark"));
+$("#stopServerButton").addEventListener("click", async () => {
+  if (!window.confirm("确定停止 LaViRA 本地可视化服务吗？")) return;
+  const button = $("#stopServerButton");
+  button.disabled = true;
+  button.innerHTML = "<span></span>正在停止…";
+  try {
+    const response = await fetch("/__shutdown__", { method: "POST" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    document.body.innerHTML = '<main class="shutdown-screen"><div><span>■</span><h1>服务已停止</h1><p>可以关闭此页面；需要再次查看时，请双击桌面的“LaViRA 数据看板”。</p></div></main>';
+  } catch (error) {
+    button.disabled = false;
+    button.innerHTML = "<span></span>停止服务";
+    alert("当前服务不支持网页停止。请先关闭旧的 http.server，再通过桌面图标重新启动。");
+  }
+});
+$("#searchInput").addEventListener("input", () => { renderEpisodeOptions(); state.activeSubtaskIndex = null; renderEpisode(); });
+$("#fileInput").addEventListener("change", async (event) => {
+  const file = event.target.files[0]; if (!file) return;
+  try {
+    const text = await file.text();
+    const data = file.name.toLowerCase().endsWith(".jsonl")
+      ? buildDashboardRun(parseJsonLines(text), { name: file.name })
+      : JSON.parse(text);
+    initializeDashboard(data);
+    $("#dataStatus").textContent = file.name;
+  } catch (error) {
+    console.error(error);
+    alert(`数据解析失败：${error.message}`);
+  }
+});
+$("#resultFilter").addEventListener("click", (event) => {
+  if (!event.target.dataset.filter) return;
+  state.filter = event.target.dataset.filter;
+  $$("#resultFilter button").forEach((button) => button.classList.toggle("active", button === event.target));
+  renderEpisodeOptions(); state.activeSubtaskIndex = null; renderEpisode();
+});
+$("#resetSubtaskButton").addEventListener("click", resetSubtaskFocus);
+$("#imageModes").addEventListener("click", (event) => {
+  if (!event.target.dataset.mode) return;
+  state.imageMode = event.target.dataset.mode;
+  $$("#imageModes button").forEach((button) => button.classList.toggle("active", button === event.target));
+  renderTargetImage(selectedEpisode(), selectedEpisode()?.subtasks?.[state.activeSubtaskIndex]);
+});
+$$("[data-view]").forEach((button) => button.addEventListener("click", () => switchView(button.dataset.view)));
+document.addEventListener("keydown", (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); $("#searchInput").focus(); }
+});
+loadDataSource();

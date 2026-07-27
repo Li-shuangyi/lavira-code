@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="LaViRA navigation evaluation dashboard">
+  <title>LaViRA · Run Atlas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div class="ambient ambient-one"></div>
+  <div class="ambient ambient-two"></div>
+  <aside class="rail">
+    <a class="brand" href="#" aria-label="LaViRA dashboard">
+      <span class="brand-mark">L</span>
+      <span>LaViRA</span>
+    </a>
+    <nav aria-label="主导航">
+      <button class="nav-item active" data-view="overview" title="运行概览"><span>◫</span><b>概览</b></button>
+      <button class="nav-item" data-view="nodes" title="VLM 节点"><span>◎</span><b>节点</b></button>
+    </nav>
+    <div class="rail-spacer"></div>
+    <button class="nav-item" id="themeButton" title="切换主题"><span>◐</span><b>主题</b></button>
+    <div class="profile">LS</div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div>
+        <div class="eyebrow"><span class="live-dot"></span> <span id="runSplit">VAL UNSEEN</span> · STATIC REPORT</div>
+        <h1>Navigation run <span>atlas</span></h1>
+      </div>
+      <div class="top-actions">
+        <label class="search">
+          <span>⌕</span>
+          <input id="searchInput" type="search" placeholder="搜索 episode…" aria-label="搜索 episode">
+          <kbd>⌘ K</kbd>
+        </label>
+        <label class="load-button">
+          <input id="fileInput" type="file" accept=".json,.jsonl">
+          <span>↥</span> 加载 JSON / JSONL
+        </label>
+        <button class="stop-server-button" id="stopServerButton" title="停止本地可视化服务">
+          <span></span>停止服务
+        </button>
+      </div>
+    </header>
+
+    <section class="summary-strip" id="overviewSummary" aria-label="运行摘要">
+      <div class="summary-lead">
+        <span class="summary-label">RUN HEALTH</span>
+        <strong id="healthScore">82</strong><small>/ 100</small>
+        <span class="health-pill" id="healthLabel">表现稳定</span>
+      </div>
+      <div class="summary-metric">
+        <span>成功率</span><strong id="successRate">71.4%</strong>
+        <div class="sparkbars" id="successSpark"></div>
+      </div>
+      <div class="summary-metric">
+        <span>平均 SPL</span><strong id="averageSpl">0.57</strong>
+        <span class="trend positive">↗ 8.2%</span>
+      </div>
+      <div class="summary-metric">
+        <span>平均步数</span><strong id="averageSteps">163</strong>
+        <span class="trend">目标 ≤ 180</span>
+      </div>
+      <div class="summary-metric">
+        <span>评测耗时</span><strong>01:42:18</strong>
+        <span class="trend" id="episodeTotal">7 episodes</span>
+      </div>
+    </section>
+
+    <section class="workspace" id="overviewView">
+      <div class="primary-column">
+        <article class="panel trajectory-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="kicker">EPISODE EXPLORER</p>
+              <h2>空间轨迹与决策节点</h2>
+            </div>
+            <div class="segmented" id="resultFilter">
+              <button class="active" data-filter="all">全部</button>
+              <button data-filter="success">成功</button>
+              <button data-filter="failure">失败</button>
+            </div>
+          </div>
+
+          <div class="episode-context">
+            <div class="episode-picker">
+              <span>EP</span>
+              <select id="episodeSelect" aria-label="选择 episode"></select>
+            </div>
+            <p id="instructionText">Leave the sauna and enter the pool room…</p>
+            <span class="status-badge success" id="episodeStatus">SUCCESS</span>
+          </div>
+
+          <div class="trajectory-stage">
+            <svg id="trajectoryChart" viewBox="0 0 760 370" role="img" aria-label="智能体二维轨迹图"></svg>
+            <div class="map-legend">
+              <span><i class="legend-agent"></i>Agent path</span>
+              <span><i class="legend-target"></i>VLM target</span>
+              <span><i class="legend-turn"></i>Decision</span>
+            </div>
+            <div class="trajectory-focus" id="trajectoryFocus"></div>
+            <div class="node-tooltip" id="nodeTooltip"></div>
+          </div>
+
+          <div class="episode-footer">
+            <div><span id="pathMetricLabel">PATH LENGTH</span><strong id="pathLength">15.48 m</strong></div>
+            <div><span id="goalMetricLabel">GOAL DIST.</span><strong id="goalDistance">2.63 m</strong></div>
+            <div><span id="stepMetricLabel">STEPS</span><strong id="stepCount">191</strong></div>
+            <div><span id="callMetricLabel">VLM CALLS</span><strong id="vlmCalls">5</strong></div>
+            <button id="replayButton"><span>▶</span> 回放轨迹</button>
+          </div>
+        </article>
+
+      </div>
+
+      <div class="secondary-column">
+        <article class="panel score-panel">
+          <div class="panel-heading compact">
+            <div><p class="kicker">QUALITY SIGNALS</p><h2 id="scoreTitle">核心指标</h2></div>
+            <button class="more-button">•••</button>
+          </div>
+          <div class="score-grid" id="scoreGrid"></div>
+        </article>
+
+        <article class="panel actions-panel">
+          <div class="panel-heading compact">
+            <div><p class="kicker">ACTION MIX</p><h2 id="actionTitle">动作构成</h2></div>
+            <span class="total-actions" id="totalActions">191 actions</span>
+          </div>
+          <div class="action-content">
+            <div class="donut" id="actionDonut"><div><strong>62%</strong><span>前进</span></div></div>
+            <div class="action-legend" id="actionLegend"></div>
+          </div>
+        </article>
+
+        <article class="panel insights-panel">
+          <div class="panel-heading compact">
+            <div><p class="kicker">AUTO INSIGHTS</p><h2>值得关注</h2></div>
+            <span class="ai-pill">✦ AUTO</span>
+          </div>
+          <div id="insightsList"></div>
+        </article>
+      </div>
+
+    </section>
+
+    <section class="node-page" id="nodeView" hidden>
+      <header class="node-page-heading">
+        <div>
+          <p class="kicker">VLM TARGET INSPECTOR</p>
+          <h2>视觉节点与思考过程</h2>
+          <p>逐个检查模型看到的画面、目标投影与决策依据。</p>
+        </div>
+        <button class="back-overview" data-view="overview">← 返回概览</button>
+      </header>
+
+      <article class="panel node-chain-panel">
+        <div class="panel-heading">
+          <div><p class="kicker">TARGET CHAIN</p><h2>Episode <span id="nodeEpisodeId">#312</span></h2></div>
+          <button class="reset-focus" id="resetSubtaskButton">取消选择</button>
+        </div>
+        <div class="subtask-tabs" id="subtaskTabs"></div>
+      </article>
+
+      <div class="node-content-grid">
+        <article class="panel image-panel">
+          <div class="panel-heading compact">
+            <div><p class="kicker">OBSERVATION</p><h2>节点实拍与检测</h2></div>
+            <div class="image-modes" id="imageModes">
+              <button class="active" data-mode="bbox">检测</button>
+              <button data-mode="combined">全景</button>
+            </div>
+          </div>
+          <div class="target-image-wrap">
+            <img id="targetImage" alt="当前 VLM target 的实际实验图像">
+            <div class="image-empty" id="imageEmpty">选择一个 VLM target 查看实验图像</div>
+            <span class="image-step" id="imageStep"></span>
+          </div>
+          <p class="image-caption" id="imageCaption"></p>
+        </article>
+
+        <article class="panel subtask-panel">
+          <div class="subtask-detail" id="subtaskDetail"></div>
+        </article>
+      </div>
+    </section>
+    <footer>LaViRA Evaluation Console <span>•</span> generated from static data <span>•</span> <b id="dataStatus">demo-data.json</b></footer>
+  </main>
+  <script src="./trace-loader.js"></script>
+  <script src="./dashboard.js"></script>
+</body>
+</html>

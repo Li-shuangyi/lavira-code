@@ -1,0 +1,237 @@
+const TRACE_EVENT = Object.freeze({
+  START: "episode_start",
+  STATE: "step_state",
+  ACTION: "action_execute",
+  LANGUAGE_DECISION: "language_action_decision",
+  VISION_DECISION: "vision_action_decision",
+  TARGET: "visual_target_projected",
+  END: "episode_end"
+});
+
+async function loadConfiguredTraceRun(manifestUrl) {
+  const manifest = await fetchJson(manifestUrl);
+  if (!manifest.traces?.length) throw new Error("No trace sources configured");
+  const eventGroups = await Promise.all(manifest.traces.map(fetchJsonLines));
+  return buildDashboardRun(eventGroups.flat(), manifest.run || {});
+}
+
+async function fetchJson(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Cannot load ${url}`);
+  return response.json();
+}
+
+async function fetchJsonLines(url) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Cannot load ${url}`);
+  return parseJsonLines(await response.text());
+}
+
+function parseJsonLines(text) {
+  return text.split(/\r?\n/).flatMap((line, index) => {
+    if (!line.trim()) return [];
+    try { return [JSON.parse(line)]; }
+    catch { throw new Error(`Invalid JSONL at line ${index + 1}`); }
+  });
+}
+
+function buildDashboardRun(events, runMetadata = {}) {
+  const groupedEvents = groupEventsByEpisode(events);
+  const episodes = [...groupedEvents.entries()].map(([episodeId, episodeEvents]) =>
+    buildEpisode(episodeId, episodeEvents, runMetadata.image_root)
+  );
+  const firstTime = events[0]?.time;
+  const lastTime = events.at(-1)?.time;
+  return {
+    run: {
+      name: runMetadata.name || "episode trace",
+      split: runMetadata.split || "unknown",
+      generated_at: runMetadata.generated_at || "",
+      duration: formatDuration(firstTime && lastTime ? lastTime - firstTime : 0),
+      health: calculateRunHealth(episodes),
+      source_type: "episode_trace.jsonl"
+    },
+    episodes
+  };
+}
+
+function groupEventsByEpisode(events) {
+  const groups = new Map();
+  events.forEach((event) => {
+    const id = String(event.episode_id ?? "unknown");
+    if (!groups.has(id)) groups.set(id, []);
+    groups.get(id).push(event);
+  });
+  return groups;
+}
+
+function buildEpisode(episodeId, events, imageRoot = "../saved_rgb_images") {
+  const start = events.find((event) => event.event === TRACE_EVENT.START) || {};
+  const end = [...events].reverse().find((event) => event.event === TRACE_EVENT.END) || {};
+  const metrics = end.metrics || {};
+  const stepStates = events.filter((event) => event.event === TRACE_EVENT.STATE && validPoint(event.agent_map));
+  const actionEvents = events.filter((event) => event.event === TRACE_EVENT.ACTION);
+  const rawPath = stepStates.map((event) => mapPoint(event.agent_map));
+  const targetEvents = events.filter((event) => event.event === TRACE_EVENT.TARGET && validPoint(event.target_map));
+  const rawTargets = targetEvents.map((event) => mapPoint(event.target_map));
+  const transform = createChartTransform([...rawPath, ...rawTargets]);
+  const path = rawPath.map(transform);
+  const stepToPathIndex = new Map(stepStates.map((event, index) => [Number(event.step), index]));
+  const subtasks = buildTargetSubtasks(events, targetEvents, stepStates, actionEvents, transform, stepToPathIndex, imageRoot, episodeId);
+  const decisions = events
+    .filter((event) => [TRACE_EVENT.LANGUAGE_DECISION, TRACE_EVENT.VISION_DECISION].includes(event.event))
+    .map((event) => ({
+      index: findClosestPathIndex(Number(event.step), stepToPathIndex),
+      step: Number(event.step),
+      label: describeDecision(event),
+      type: event.event === TRACE_EVENT.VISION_DECISION ? "vision" : "language"
+    }));
+  return {
+    id: episodeId,
+    instruction: start.instruction || "Instruction not recorded",
+    success: Boolean(metrics.success),
+    spl: Number(metrics.spl || 0),
+    ndtw: Number(metrics.ndtw || 0),
+    sdtw: Number(metrics.sdtw || 0),
+    steps: Number(metrics.steps_taken ?? end.step ?? stepStates.at(-1)?.step ?? 0),
+    trace_steps: Number(end.step ?? stepStates.at(-1)?.step ?? 0),
+    path_length: Number(metrics.path_length || 0),
+    distance_to_goal: Number(metrics.distance_to_goal || 0),
+    oracle_success: Boolean(metrics.oracle_success),
+    vlm_calls: decisions.length,
+    actions: countActions(actionEvents),
+    path,
+    targets: rawTargets.map(transform),
+    decisions,
+    subtasks,
+    event_count: events.length,
+    trace_duration: formatDuration((end.time || events.at(-1)?.time || 0) - (start.time || events[0]?.time || 0))
+  };
+}
+
+function buildTargetSubtasks(events, targetEvents, stepStates, actionEvents, transform, stepToPathIndex, imageRoot, episodeId) {
+  const languageEvents = events.filter((event) => event.event === TRACE_EVENT.LANGUAGE_DECISION);
+  const visionEvents = events.filter((event) => event.event === TRACE_EVENT.VISION_DECISION);
+  const depthEvents = events.filter((event) => event.event === "bbox_depth_pixel_selected");
+  const finalStep = Number(stepStates.at(-1)?.step || 0);
+  return targetEvents.map((targetEvent, index) => {
+    const startStep = Number(targetEvent.step);
+    const endStep = Number(targetEvents[index + 1]?.step ?? finalStep);
+    const vision = findClosestPriorEvent(visionEvents, startStep, startStep);
+    const previousTargetStep = Number(targetEvents[index - 1]?.step ?? -Infinity);
+    const language = findClosestPriorEvent(languageEvents, startStep, previousTargetStep);
+    const depth = findClosestPriorEvent(depthEvents, startStep, startStep);
+    const segmentStates = stepStates.filter((event) => Number(event.step) >= startStep && Number(event.step) <= endStep);
+    const segmentActions = actionEvents.filter((event) => Number(event.step) >= startStep && Number(event.step) < endStep);
+    const visionData = vision?.bbox || {};
+    const paddedStep = String(startStep).padStart(4, "0");
+    const episodeImageRoot = `${imageRoot}/${encodeURIComponent(episodeId)}`;
+    return {
+      id: index + 1,
+      start_step: startStep,
+      end_step: endStep,
+      path_start_index: findClosestPathIndex(startStep, stepToPathIndex),
+      path_end_index: findClosestPathIndex(endStep, stepToPathIndex),
+      target: visionData.target || "Projected visual target",
+      action: visionData.action || language?.decision?.action || "NAVIGATE",
+      direction: language?.decision?.direction || "",
+      progress: visionData.progress || language?.decision?.progress_analysis || "",
+      language_cot: language?.decision?.reasoning || "",
+      language_progress: language?.decision?.progress_analysis || "",
+      vision_cot: visionData.reasoning || "",
+      bbox: [visionData.x1, visionData.y1, visionData.x2, visionData.y2].every(Number.isFinite)
+        ? [visionData.x1, visionData.y1, visionData.x2, visionData.y2] : null,
+      pixel: targetEvent.pixel || null,
+      depth_m: Number(depth?.selected_depth_m || 0),
+      traversable: Boolean(targetEvent.traversable),
+      target_map: targetEvent.target_map,
+      chart_target: transform(mapPoint(targetEvent.target_map)),
+      planner_action: targetEvent.planner_action,
+      actions: countActions(segmentActions),
+      action_count: segmentActions.length,
+      trace_steps: Math.max(0, endStep - startStep),
+      distance_m: calculateMapDistance(segmentStates),
+      images: {
+        bbox: `${episodeImageRoot}/bbox_step${paddedStep}.png`,
+        combined: `${episodeImageRoot}/combined_step${paddedStep}.png`
+      }
+    };
+  });
+}
+
+function findClosestPriorEvent(events, step, minimumStep = -Infinity) {
+  return [...events].reverse().find((event) => Number(event.step) <= step && Number(event.step) >= minimumStep);
+}
+
+function calculateMapDistance(states) {
+  return states.slice(1).reduce((distance, event, index) => {
+    const previous = states[index].agent_map;
+    const current = event.agent_map;
+    return distance + Math.hypot(current[0] - previous[0], current[1] - previous[1]) * 0.05;
+  }, 0);
+}
+
+function validPoint(point) {
+  return Array.isArray(point) && point.length >= 2 && point.every(Number.isFinite);
+}
+
+function mapPoint([row, column]) {
+  return [Number(column), Number(row)];
+}
+
+function createChartTransform(points) {
+  if (!points.length) return ([x, y]) => [x, y];
+  const xs = points.map(([x]) => x);
+  const ys = points.map(([, y]) => y);
+  const [minX, maxX] = [Math.min(...xs), Math.max(...xs)];
+  const [minY, maxY] = [Math.min(...ys), Math.max(...ys)];
+  const scale = Math.min(610 / Math.max(maxX - minX, 1), 275 / Math.max(maxY - minY, 1));
+  const offsetX = (760 - (maxX - minX) * scale) / 2;
+  const offsetY = (370 - (maxY - minY) * scale) / 2;
+  return ([x, y]) => [
+    Number((offsetX + (x - minX) * scale).toFixed(2)),
+    Number((offsetY + (y - minY) * scale).toFixed(2))
+  ];
+}
+
+function findClosestPathIndex(step, stepToPathIndex) {
+  if (stepToPathIndex.has(step)) return stepToPathIndex.get(step);
+  const steps = [...stepToPathIndex.keys()];
+  if (!steps.length) return 0;
+  const closest = steps.reduce((best, current) =>
+    Math.abs(current - step) < Math.abs(best - step) ? current : best
+  );
+  return stepToPathIndex.get(closest);
+}
+
+function describeDecision(event) {
+  const decision = event.decision || event.bbox || {};
+  const action = decision.action || "DECISION";
+  const detail = decision.direction || decision.target || decision.progress || "";
+  return detail ? `${action} · ${detail}` : action;
+}
+
+function countActions(events) {
+  const counts = { forward: 0, left: 0, right: 0, stop: 0 };
+  const actionKeys = { MOVE_FORWARD: "forward", TURN_LEFT: "left", TURN_RIGHT: "right", STOP: "stop" };
+  events.forEach((event) => {
+    const key = actionKeys[event.action_name];
+    if (key) counts[key] += 1;
+  });
+  return counts;
+}
+
+function calculateRunHealth(episodes) {
+  if (!episodes.length) return 0;
+  const successRate = episodes.filter((episode) => episode.success).length / episodes.length;
+  const averageNdtw = episodes.reduce((sum, episode) => sum + episode.ndtw, 0) / episodes.length;
+  return Math.round((successRate * 0.6 + averageNdtw * 0.4) * 100);
+}
+
+function formatDuration(seconds) {
+  const safeSeconds = Math.max(0, Math.round(Number(seconds) || 0));
+  const hours = String(Math.floor(safeSeconds / 3600)).padStart(2, "0");
+  const minutes = String(Math.floor((safeSeconds % 3600) / 60)).padStart(2, "0");
+  const remainder = String(safeSeconds % 60).padStart(2, "0");
+  return `${hours}:${minutes}:${remainder}`;
+}

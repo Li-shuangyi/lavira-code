@@ -20,6 +20,9 @@ _C.VIDEO_DIR = "videos/debug"
 _C.TENSORBOARD_DIR = "data/tensorboard_dirs/debug"
 _C.RESULTS_DIR = "data/checkpoints/pretrained/evals"
 _C.KEYBOARD_CONTROL = 0
+_C.SAVE_RGB = True
+_C.LIVE_VIEW = True
+_C.RGB_SAVE_DIR = "./saved_rgb_images"
 
 # -----------------------------------------------------------------------------
 # MAP CONFIG

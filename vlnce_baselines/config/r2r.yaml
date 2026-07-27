@@ -31,4 +31,5 @@ EVAL:
   CHANGE_THRESHOLD: -0.03
 
 SAVE_RGB: True
+LIVE_VIEW: False
 RGB_SAVE_DIR: "./saved_rgb_images"

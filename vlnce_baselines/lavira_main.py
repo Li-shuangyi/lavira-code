@@ -585,10 +585,15 @@ class LaViRA(BaseTrainer):
 
         self.base_classes = copy.deepcopy(base_classes)
 
-        # 可视化
-        self.visualize = True
+        # 可视化：图片保存与实时窗口可以独立开关。
+        save_rgb = bool(getattr(config, 'SAVE_RGB', True))
+        live_view = bool(getattr(config, 'LIVE_VIEW', True))
+        self.visualize = save_rgb or live_view
         self.save_dir = getattr(config, 'RGB_SAVE_DIR', './saved_rgb_images')
-        self.visualizer = LaViRAVisualizer(None, self.visualize, self.save_dir, self.width, self.height)
+        self.visualizer = LaViRAVisualizer(
+            None, self.visualize, self.save_dir, self.width, self.height,
+            save_images=save_rgb, live_view=live_view
+        )
 
         # 目标与导航历史
         self.visited_targets = []  # List of targets the agent has identified/visited

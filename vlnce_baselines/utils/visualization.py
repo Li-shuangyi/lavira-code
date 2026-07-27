@@ -124,15 +124,22 @@ ACTION_TO_DISPLAY = {
 }
 
 class LaViRAVisualizer:
-    def __init__(self, mapping_module, visualize=False, save_dir="./visualizations", width=640, height=480):
+    def __init__(self, mapping_module, visualize=False, save_dir="./visualizations",
+                 width=640, height=480, save_images=True, live_view=None):
         self.visualize = visualize
+        self.save_images = bool(save_images)
         self.save_dir = save_dir
         self.width = width
         self.height = height
         self.window_name = os.getenv("LAVIRA_WINDOW_NAME", "LaViRA Navigation")
+        live_view_env = os.getenv("LAVIRA_LIVE_VIEW")
+        if live_view_env is not None:
+            live_view = live_view_env.lower() not in ("0", "false", "no")
+        elif live_view is None:
+            live_view = True
         self.live_view = (
             self.visualize
-            and os.getenv("LAVIRA_LIVE_VIEW", "1").lower() not in ("0", "false", "no")
+            and bool(live_view)
             and bool(os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY"))
         )
         self.live_view_max_width = int(os.getenv("LAVIRA_LIVE_MAX_WIDTH", "1280"))
@@ -142,7 +149,7 @@ class LaViRAVisualizer:
         self._live_view_thread = None
         self.current_episode_id = None
         self.current_step = 0
-        if self.visualize:
+        if self.save_images:
             os.makedirs(self.save_dir, exist_ok=True)
         self.rgb_history = []
         self.mapping_module = mapping_module
@@ -240,7 +247,7 @@ class LaViRAVisualizer:
 
     def _save_rgb_with_bbox(self, rgb_image, bbox):
         """Save RGB image with bounding box annotation as a separate file"""
-        if not self.visualize:
+        if not self.save_images:
             return
 
         try:
@@ -747,7 +754,8 @@ class LaViRAVisualizer:
         }
 
         # 保存单独的RGB文件
-        self._save_individual_rgb(rgb_image, episode_id, step)
+        if self.save_images:
+            self._save_individual_rgb(rgb_image, episode_id, step)
 
         # logger.info(target_coords)
         # Create combined image with RGB, top-down map, and value map heatmap
@@ -756,11 +764,12 @@ class LaViRAVisualizer:
             todo_list=todo_list, la_output=la_output
         )
 
-        img_folder = os.path.join(self.save_dir, episode_id)
-        img_path = os.path.join(img_folder, f"combined_step{step:04d}.png")
-        if not os.path.exists(img_folder):
-            os.makedirs(img_folder)
-        combined_image.save(img_path)
+        if self.save_images:
+            img_folder = os.path.join(self.save_dir, episode_id)
+            img_path = os.path.join(img_folder, f"combined_step{step:04d}.png")
+            if not os.path.exists(img_folder):
+                os.makedirs(img_folder)
+            combined_image.save(img_path)
         self._show_live_frame(combined_image)
 
     def _save_individual_rgb(self, rgb_image, episode_id, step):

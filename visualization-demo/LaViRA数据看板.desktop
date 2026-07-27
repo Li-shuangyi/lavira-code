@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=LaViRA 数据看板
+Comment=启动本地服务并打开 LaViRA 实验可视化
+Exec=/bin/bash -lc "cd /home/lishuangyi/Mis-VLN/lavira-code && exec .venv/bin/python visualization-demo/visualization_server.py"
+Icon=/home/lishuangyi/Mis-VLN/lavira-code/visualization-demo/dashboard-icon.svg
+Terminal=true
+Categories=Development;Science;
+StartupNotify=true

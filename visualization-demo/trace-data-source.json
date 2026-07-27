@@ -1,0 +1,11 @@
+{
+  "run": {
+    "name": "debug-ep312-0727-121146",
+    "split": "val_unseen",
+    "generated_at": "2026-07-27",
+    "image_root": "../saved_rgb_images/debug-ep312-0727-121146"
+  },
+  "traces": [
+    "../data/checkpoints/debug-ep312-0727-121146/episode_trace.jsonl"
+  ]
+}

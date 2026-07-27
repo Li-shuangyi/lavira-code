@@ -4,6 +4,9 @@ set -euo pipefail
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 ENV_FILE="${R2R_ENV_FILE:-${REPO_ROOT}/.env.r2r}"
 EPISODE_ID="${1:-312}"
+if (( $# > 0 )); then
+    shift
+fi
 TIMESTAMP="$(date +"%m%d-%H%M%S")"
 EXP_NAME="debug-ep${EPISODE_ID}-${TIMESTAMP}"
 
@@ -37,7 +40,6 @@ export CUDA_VISIBLE_DEVICES=0
 export GLOG_minloglevel=0
 export MAGNUM_LOG=verbose
 export EGL_PLATFORM=surfaceless
-export LAVIRA_LIVE_VIEW="${LAVIRA_LIVE_VIEW:-1}"
 
 "${REPO_ROOT}/.venv/bin/python" run_mp.py \
     --exp_name "${EXP_NAME}" \
@@ -52,4 +54,5 @@ export LAVIRA_LIVE_VIEW="${LAVIRA_LIVE_VIEW:-1}"
     EVAL.EPISODE_COUNT 1 \
     TRACE.ENABLED True \
     RGB_SAVE_DIR "saved_rgb_images/${EXP_NAME}" \
+    "$@" \
     2>&1 | tee "logs/${EXP_NAME}.log"
