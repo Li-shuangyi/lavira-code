@@ -20,6 +20,14 @@ DASHBOARD_URL = f"http://{HOST}:{PORT}/visualization-demo/"
 class DashboardRequestHandler(SimpleHTTPRequestHandler):
     server_version = "LaViRADashboard/1.0"
 
+    def end_headers(self) -> None:
+        # The dashboard data source changes between experiments. Prevent an
+        # already-open browser tab from retaining an older manifest or script.
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+        self.send_header("Pragma", "no-cache")
+        self.send_header("Expires", "0")
+        super().end_headers()
+
     def do_POST(self) -> None:
         if self.path != "/__shutdown__" or self.client_address[0] != HOST:
             self.send_error(404)

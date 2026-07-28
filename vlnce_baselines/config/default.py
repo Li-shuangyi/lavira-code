@@ -64,7 +64,7 @@ _C.EVAL.SAVE_RESULTS = True
 
 # Single-episode structured diagnostic trace.
 _C.TRACE = CN()
-_C.TRACE.ENABLED = False
+_C.TRACE.ENABLED = True
 _C.TRACE.FILENAME = "episode_trace.jsonl"
 
 

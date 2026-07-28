@@ -194,6 +194,19 @@ footer { color: var(--muted); padding: 25px 38px 35px; font-size: 9px; letter-sp
 .total-actions, .action-legend div, .donut span { font-size: 12px; }.insight strong { font-size: 14px; }.insight p { font-size: 13px; }
 .ai-pill { font-size: 11px; }.image-step { font-size: 12px; }.image-caption, .image-empty { font-size: 14px; }
 footer { font-size: 12px; }
+.results-panel { margin-top: 16px; }
+.results-table-wrap { overflow-x: auto; border-top: 1px solid var(--line); }
+.results-table { width: 100%; border-collapse: collapse; font: 600 12px "DM Sans", sans-serif; font-variant-numeric: tabular-nums; }
+.results-table th, .results-table td { padding: 12px 14px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.results-table th:first-child, .results-table td:first-child, .results-table th:nth-child(2), .results-table td:nth-child(2) { text-align: left; }
+.results-table th { color: var(--muted); font-size: 10px; letter-spacing: .8px; text-transform: uppercase; }
+.results-table tbody tr { transition: background .16s ease-out; }
+.results-table tbody tr:hover, .results-table tbody tr.selected { background: color-mix(in srgb, var(--blue) 8%, transparent); }
+.episode-link { border: 0; background: none; color: var(--blue); font: 800 12px Manrope, sans-serif; cursor: pointer; padding: 0; }
+.episode-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.table-result { display: inline-flex; padding: 4px 7px; border-radius: 3px; font-size: 9px; letter-spacing: .7px; }
+.table-result.success { color: #315b0b; background: #c9ef9d; }
+.table-result.failure { color: #9c321e; background: #ffd2c7; }
 body.dark { --ink:#edf4ed; --muted:#9daaa7; --canvas:#111817; --panel:rgba(26,36,34,.9); --line:#34403d; --shadow:none; }
 body.dark .rail { background:#080d0c; } body.dark .summary-lead { background:#26391d; } body.dark .search, body.dark .summary-strip { background:rgba(33,44,41,.8); }
 body.dark .segmented, body.dark .metric-tabs, body.dark .episode-context, body.dark .insight, body.dark .trajectory-stage { background:#26312e; }

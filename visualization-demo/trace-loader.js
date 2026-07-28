@@ -8,11 +8,16 @@ const TRACE_EVENT = Object.freeze({
   END: "episode_end"
 });
 
-async function loadConfiguredTraceRun(manifestUrl) {
+async function loadConfiguredRun(manifestUrl) {
   const manifest = await fetchJson(manifestUrl);
-  if (!manifest.traces?.length) throw new Error("No trace sources configured");
-  const eventGroups = await Promise.all(manifest.traces.map(fetchJsonLines));
-  return buildDashboardRun(eventGroups.flat(), manifest.run || {});
+  if (manifest.traces?.length) {
+    const eventGroups = await Promise.all(manifest.traces.map(fetchJsonLines));
+    return buildDashboardRun(eventGroups.flat(), manifest.run || {});
+  }
+  if (manifest.metrics) {
+    return buildMetricsRun(await fetchJson(manifest.metrics), manifest.run || {});
+  }
+  throw new Error("No trace or metrics source configured");
 }
 
 async function fetchJson(url) {
@@ -50,6 +55,39 @@ function buildDashboardRun(events, runMetadata = {}) {
       duration: formatDuration(firstTime && lastTime ? lastTime - firstTime : 0),
       health: calculateRunHealth(episodes),
       source_type: "episode_trace.jsonl"
+    },
+    episodes
+  };
+}
+
+function buildMetricsRun(metricsByEpisode, runMetadata = {}) {
+  const episodes = Object.entries(metricsByEpisode).map(([episodeId, metrics]) => ({
+    id: String(episodeId),
+    instruction: "该指标文件未记录导航指令",
+    success: Boolean(metrics.success),
+    oracle_success: Boolean(metrics.oracle_success),
+    spl: Number(metrics.spl || 0),
+    ndtw: Number(metrics.ndtw || 0),
+    sdtw: Number(metrics.sdtw || 0),
+    steps: Number(metrics.steps_taken || 0),
+    path_length: Number(metrics.path_length || 0),
+    distance_to_goal: Number(metrics.distance_to_goal || 0),
+    vlm_calls: null,
+    actions: null,
+    path: [],
+    targets: [],
+    decisions: [],
+    subtasks: [],
+    trace_available: false
+  }));
+  return {
+    run: {
+      name: runMetadata.name || "episode metrics",
+      split: runMetadata.split || "unknown",
+      generated_at: runMetadata.generated_at || "",
+      duration: runMetadata.duration || "—",
+      health: calculateRunHealth(episodes),
+      source_type: "episode_metrics"
     },
     episodes
   };

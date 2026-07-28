@@ -1,11 +1,10 @@
 {
   "run": {
-    "name": "debug-ep312-0727-121146",
+    "name": "0727-173249",
     "split": "val_unseen",
     "generated_at": "2026-07-27",
-    "image_root": "../saved_rgb_images/debug-ep312-0727-121146"
+    "source_type": "episode_metrics"
   },
-  "traces": [
-    "../data/checkpoints/debug-ep312-0727-121146/episode_trace.jsonl"
-  ]
+  "metrics": "../data/checkpoints/0727-173249/stats_ep_ckpt_val_unseen_r0_w1.json",
+  "traces": []
 }

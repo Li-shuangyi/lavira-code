@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=metrics-v2">
 </head>
 <body>
   <div class="ambient ambient-one"></div>
@@ -117,6 +117,19 @@
           </div>
         </article>
 
+        <article class="panel results-panel">
+          <div class="panel-heading compact">
+            <div><p class="kicker">EPISODE RESULTS</p><h2>全部测评结果</h2></div>
+            <span class="total-actions" id="resultsCount">0 episodes</span>
+          </div>
+          <div class="results-table-wrap">
+            <table class="results-table">
+              <thead><tr><th>Episode</th><th>Result</th><th>Steps</th><th>Goal dist.</th><th>SPL</th><th>nDTW</th><th>SDTW</th></tr></thead>
+              <tbody id="resultsTableBody"></tbody>
+            </table>
+          </div>
+        </article>
+
       </div>
 
       <div class="secondary-column">
@@ -192,7 +205,7 @@
     </section>
     <footer>LaViRA Evaluation Console <span>•</span> generated from static data <span>•</span> <b id="dataStatus">demo-data.json</b></footer>
   </main>
-  <script src="./trace-loader.js"></script>
-  <script src="./dashboard.js"></script>
+  <script src="./trace-loader.js?v=metrics-v2"></script>
+  <script src="./dashboard.js?v=metrics-v2"></script>
 </body>
 </html>
