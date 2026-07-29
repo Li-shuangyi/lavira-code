@@ -1,0 +1,180 @@
+import unittest
+
+from vlnce_baselines.injection.dialogue_recovery import (
+    DialogueRecovery,
+    ScriptedHumanHelpProvider,
+    create_scripted_dialogue_recovery,
+)
+
+
+class DialogueRecoveryTest(unittest.TestCase):
+    def test_ask_updates_trusted_facts(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+        )
+
+        turn = dialogue.ask_for_help()
+
+        self.assertIn("red sofa", turn.question)
+        self.assertIn("lounge chairs", turn.answer)
+        self.assertTrue(dialogue.resolved)
+        self.assertIn("provisional evidence", dialogue.prompt_context())
+        self.assertIn("lounge chairs", dialogue.prompt_context())
+        self.assertEqual(turn.fact_status, "provisional")
+        self.assertEqual(
+            turn.instruction_patch.unreliable_landmark, "red sofa"
+        )
+        self.assertEqual(
+            turn.instruction_patch.replacement_landmark, "lounge chairs"
+        )
+        self.assertEqual(turn.instruction_patch.source, "user")
+        self.assertEqual(
+            turn.instruction_patch.provenance, "dialogue_clarification"
+        )
+
+    def test_resolved_dialogue_does_not_ask_twice(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+        )
+        dialogue.ask_for_help()
+
+        self.assertIsNone(dialogue.ask_for_help())
+        self.assertEqual(len(dialogue.turns), 1)
+
+    def test_factory_keeps_oracle_out_when_disabled(self):
+        self.assertIsNone(
+            create_scripted_dialogue_recovery(
+                False, "red sofa", "lounge chairs"
+            )
+        )
+        self.assertIsInstance(
+            create_scripted_dialogue_recovery(
+                True, "red sofa", "lounge chairs"
+            ),
+            DialogueRecovery,
+        )
+
+    def test_question_budget_must_be_positive(self):
+        with self.assertRaisesRegex(ValueError, "at least 1"):
+            DialogueRecovery(
+                "red sofa",
+                ScriptedHumanHelpProvider("lounge chairs"),
+                max_questions=0,
+            )
+
+    def test_execution_validation_confirms_or_rolls_back_fact(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+        )
+        dialogue.ask_for_help()
+        outcome = dialogue.validate_execution(False)
+
+        self.assertEqual(dialogue.turns[-1].fact_status, "rolled_back")
+        self.assertNotIn("lounge chairs", dialogue.prompt_context())
+        self.assertEqual(outcome.next_action, "safe_terminate")
+        self.assertFalse(dialogue.resolved)
+
+    def test_failed_validation_can_requery_with_remaining_budget(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+            max_questions=2,
+        )
+        dialogue.ask_for_help()
+
+        outcome = dialogue.validate_execution(False, can_requery=True)
+        second_turn = dialogue.ask_for_help()
+
+        self.assertEqual(outcome.next_action, "requery")
+        self.assertEqual(second_turn.question_index, 2)
+        self.assertEqual(dialogue.question_budget_remaining, 0)
+
+    def test_failed_validation_safe_terminates_when_budget_is_exhausted(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+            max_questions=1,
+        )
+        dialogue.ask_for_help()
+
+        outcome = dialogue.validate_execution(False, can_requery=True)
+
+        self.assertEqual(outcome.next_action, "safe_terminate")
+        self.assertIsNone(dialogue.ask_for_help())
+
+    def test_successful_validation_confirms_and_continues(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+        )
+        dialogue.ask_for_help()
+
+        outcome = dialogue.validate_execution(True)
+
+        self.assertEqual(dialogue.turns[-1].fact_status, "confirmed")
+        self.assertEqual(outcome.next_action, "continue")
+
+    def test_direct_replacement_observation_confirms_provisional_patch(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+        )
+        turn = dialogue.ask_for_help()
+
+        unknown = dialogue.validate_clarification_observation("unknown")
+        observed = dialogue.validate_clarification_observation("observed")
+
+        self.assertIsNone(unknown)
+        self.assertEqual(turn.fact_status, "confirmed")
+        self.assertEqual(observed.next_action, "continue")
+        self.assertFalse(dialogue.has_provisional_patch)
+        self.assertIn("confirmed evidence", dialogue.prompt_context())
+
+    def test_confirmed_patch_is_not_rolled_back_by_episode_failure(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+        )
+        dialogue.ask_for_help()
+        dialogue.validate_clarification_observation("observed")
+
+        outcome = dialogue.validate_execution(False)
+
+        self.assertEqual(dialogue.turns[-1].fact_status, "confirmed")
+        self.assertTrue(outcome.success)
+        self.assertEqual(outcome.next_action, "continue")
+
+    def test_unobserved_clarification_at_stop_requeries_before_terminal(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+            max_questions=2,
+        )
+        first_turn = dialogue.ask_for_help()
+
+        outcome = dialogue.validate_stop_proposal("not_observed")
+        second_turn = dialogue.ask_for_help()
+
+        self.assertEqual(first_turn.fact_status, "rolled_back")
+        self.assertEqual(outcome.next_action, "requery")
+        self.assertEqual(second_turn.question_index, 2)
+        self.assertIn("previous clarification", second_turn.question)
+
+    def test_observed_clarification_at_stop_confirms_before_terminal(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+        )
+        turn = dialogue.ask_for_help()
+
+        outcome = dialogue.validate_stop_proposal("observed")
+
+        self.assertEqual(turn.fact_status, "confirmed")
+        self.assertEqual(outcome.next_action, "continue")
+
+
+if __name__ == "__main__":
+    unittest.main()

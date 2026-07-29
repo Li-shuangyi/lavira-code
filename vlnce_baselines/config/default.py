@@ -16,13 +16,14 @@ _C.TRAINER_NAME = "ZS-Evaluator"
 _C.ENV_NAME = "VLNCEZeroShotEnv"
 _C.SIMULATOR_GPU_IDS = [0]
 _C.VIDEO_OPTION = []  # options: "disk", "tensorboard"
-_C.VIDEO_DIR = "videos/debug"
-_C.TENSORBOARD_DIR = "data/tensorboard_dirs/debug"
-_C.RESULTS_DIR = "data/checkpoints/pretrained/evals"
+_C.VIDEO_DIR = "artifacts/runs/unscoped/video"
+_C.TENSORBOARD_DIR = "artifacts/runs/unscoped/tensorboard"
+_C.RESULTS_DIR = "artifacts/runs/unscoped/images/maps"
 _C.KEYBOARD_CONTROL = 0
 _C.SAVE_RGB = True
 _C.LIVE_VIEW = True
-_C.RGB_SAVE_DIR = "./saved_rgb_images"
+_C.RGB_SAVE_DIR = "artifacts/runs/unscoped/images"
+_C.ARTIFACTS_DIR = "./artifacts"
 
 # -----------------------------------------------------------------------------
 # MAP CONFIG
@@ -66,6 +67,39 @@ _C.EVAL.SAVE_RESULTS = True
 _C.TRACE = CN()
 _C.TRACE.ENABLED = True
 _C.TRACE.FILENAME = "episode_trace.jsonl"
+_C.TRACE.DIR = "artifacts/runs/unscoped/traces"
+
+# Controlled instruction mismatch injection. Disabled by default so baseline
+# evaluation remains unchanged.
+_C.INJECTION = CN()
+_C.INJECTION.ENABLED = False
+_C.INJECTION.CONFIG_PATH = ""
+
+# Evidence-only detector for repeated failure to observe an injected landmark.
+# It emits a trace signal but does not alter navigation behavior.
+_C.LANDMARK_NOT_OBSERVED = CN()
+_C.LANDMARK_NOT_OBSERVED.ENABLED = False
+_C.LANDMARK_NOT_OBSERVED.THRESHOLD = 3
+_C.LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES = 2
+_C.LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS = 2
+_C.LANDMARK_NOT_OBSERVED.POSITIVE_CONFIRMATION_THRESHOLD = 3
+
+# Recovery is separate from detection so the detector can be evaluated without
+# changing navigation behavior.
+_C.LANDMARK_MISMATCH_RECOVERY = CN()
+_C.LANDMARK_MISMATCH_RECOVERY.ENABLED = False
+
+_C.DIALOGUE_RECOVERY = CN()
+_C.DIALOGUE_RECOVERY.ENABLED = False
+_C.DIALOGUE_RECOVERY.PROVIDER = "scripted"
+_C.DIALOGUE_RECOVERY.MAX_QUESTIONS = 4
+
+# Strict LA/VA decision replay. Prefix mode switches back to live models after
+# recovery activation so treatment can affect subsequent decisions.
+_C.DECISION_REPLAY = CN()
+_C.DECISION_REPLAY.ENABLED = False
+_C.DECISION_REPLAY.TRACE_PATH = ""
+_C.DECISION_REPLAY.MODE = "prefix_until_recovery"
 
 
 def purge_keys(config: CN, keys: List[str]) -> None:

@@ -1,16 +1,73 @@
-const state = { data: null, selectedId: null, filter: "all", activeSubtaskIndex: null, imageMode: "bbox", currentView: "overview", replayTimer: null };
+const state = { data: null, runs: [], selectedRunId: null, selectedId: null, filter: "all", activeSubtaskIndex: null, imageMode: "combined", currentView: "overview", replayTimer: null };
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 
 async function loadDataSource() {
   try {
-    initializeDashboard(await loadConfiguredRun("./trace-data-source.json"));
+    const response = await fetch("/api/runs");
+    if (!response.ok) throw new Error("Cannot discover artifact runs");
+    state.runs = (await response.json()).runs || [];
+    if (!state.runs.length) {
+      renderRunOptions();
+      initializeDashboard({
+        run: {
+          name: "NO ARTIFACT RUNS",
+          split: "unavailable",
+          source_type: "empty",
+          health: 0
+        },
+        episodes: []
+      });
+      $("#runLoadStatus").textContent = "NO RUNS";
+      return;
+    }
+    renderRunOptions();
+    await selectRun(state.runs[0].run.name);
   } catch (dataSourceError) {
-    console.warn("Configured data loading failed, falling back to demo data.", dataSourceError);
+    console.warn("Artifact discovery failed, falling back to configured data.", dataSourceError);
+    try {
+      initializeDashboard(await loadConfiguredRun("./trace-data-source.json"));
+      return;
+    } catch (configuredError) {
+      console.warn("Configured data loading failed, falling back to demo data.", configuredError);
+    }
     const response = await fetch("./demo-data.json");
     if (!response.ok) throw new Error("No dashboard data available");
     initializeDashboard(await response.json());
   }
+}
+
+function renderRunOptions() {
+  const select = $("#runSelect");
+  if (!state.runs.length) {
+    select.innerHTML = `<option value="">artifacts/runs is empty</option>`;
+    select.disabled = true;
+    return;
+  }
+  select.disabled = false;
+  const grouped = new Map();
+  state.runs.forEach((item) => {
+    const experimentId = item.run.experiment_id || "UNREGISTERED";
+    if (!grouped.has(experimentId)) grouped.set(experimentId, []);
+    grouped.get(experimentId).push(item);
+  });
+  select.innerHTML = [...grouped.entries()].map(([experimentId, runs]) => {
+    const options = runs.map((item) => {
+    const available = item.available || {};
+    const source = available.trace ? "TRACE" : available.metrics ? "METRICS" : "EMPTY";
+      return `<option value="${escapeAttribute(item.run.run_id || item.run.name)}">${escapeText(item.run.run_id || item.run.name)} · ${source}</option>`;
+    }).join("");
+    return `<optgroup label="${escapeAttribute(experimentId)}">${options}</optgroup>`;
+  }).join("");
+}
+
+async function selectRun(runId) {
+  $("#runLoadStatus").textContent = "LOADING";
+  const data = await loadConfiguredRun(`/api/runs/${encodeURIComponent(runId)}`);
+  state.selectedRunId = runId;
+  $("#runSelect").value = runId;
+  initializeDashboard(data);
+  $("#runLoadStatus").textContent = data.run?.source_type === "episode_trace.jsonl" ? "TRACE + METRICS" : "METRICS";
 }
 
 function initializeDashboard(data) {
@@ -102,9 +159,17 @@ function selectedEpisode() {
 
 function renderEpisode() {
   const episode = selectedEpisode();
-  if (!episode) return renderEmptyTrajectory();
+  if (!episode) {
+    renderEmptyTrajectory();
+    $("#instructionText").textContent = "选择一个包含 trace 或 metrics 的 experiment run。";
+    $("#episodeStatus").textContent = "NO DATA";
+    $("#episodeStatus").className = "status-badge";
+    renderRecoveryLifecycle({});
+    return;
+  }
   const hasTrace = episode.trace_available !== false && Boolean(episode.path?.length);
   $("#instructionText").textContent = episode.instruction;
+  renderTaskBrief(episode);
   $("#episodeStatus").textContent = episode.success ? "SUCCESS" : "FAILED";
   $("#episodeStatus").className = `status-badge ${episode.success ? "success" : "failure"}`;
   const subtask = episode.subtasks?.[state.activeSubtaskIndex];
@@ -121,8 +186,93 @@ function renderEpisode() {
   renderScores(episode, subtask);
   renderActions(subtask || episode);
   renderInsights(episode);
+  renderRecoveryLifecycle(episode);
   renderSubtasks(episode);
   renderTargetImage(episode, subtask);
+}
+
+function renderTaskBrief(episode) {
+  const recovery = episode.recovery;
+  const container = $("#taskBrief");
+  if (!container) return;
+  const effectiveInstruction = recovery?.effective_instruction || episode.instruction;
+  if (!recovery?.injection_applied) {
+    container.innerHTML = `
+      <div class="task-brief-copy">
+        <span>执行指令</span>
+        <p>${escapeText(effectiveInstruction)}</p>
+      </div>
+      <span class="task-mode baseline">BASELINE</span>`;
+    return;
+  }
+  container.innerHTML = `
+    <div class="task-brief-copy">
+      <span>原始任务</span>
+      <p>${escapeText(recovery.original_instruction || "—")}</p>
+      <span>模型实际收到 · CONTROLLED INJECTION</span>
+      <p class="effective-instruction">${highlightInjectedLandmark(effectiveInstruction, recovery.injected_landmark)}</p>
+    </div>
+    <div class="injection-summary">
+      <span class="task-mode injected">INJECTED</span>
+      <b>${escapeText(recovery.original_landmark || "—")} → ${escapeText(recovery.injected_landmark || "—")}</b>
+      <small>${escapeText(recovery.injection_id || recovery.mismatch_type || "controlled landmark mismatch")}</small>
+    </div>`;
+}
+
+function highlightInjectedLandmark(instruction, landmark) {
+  const escapedInstruction = escapeText(instruction);
+  if (!landmark) return escapedInstruction;
+  const escapedLandmark = escapeText(landmark);
+  return escapedInstruction.replace(escapedLandmark, `<mark>${escapedLandmark}</mark>`);
+}
+
+function renderRecoveryLifecycle(episode) {
+  const recovery = episode.recovery;
+  const container = $("#recoveryLifecycle");
+  if (!recovery) {
+    container.innerHTML = `<div class="recovery-empty">该 run 没有 Mis-VLN lifecycle trace。</div>`;
+    return;
+  }
+  const status = recovery.validation_outcome !== "pending"
+    ? recovery.validation_outcome
+    : recovery.recovery_active ? "RECOVERING" : recovery.detected ? "DETECTED" : "OBSERVING";
+  const landmark = recovery.injected_landmark
+    ? `${escapeText(recovery.original_landmark || "—")} → ${escapeText(recovery.injected_landmark)}`
+    : "未注入 landmark mismatch";
+  const dialogue = recovery.questions.length
+    ? recovery.questions.map((turn, index) => `<li><b>Q${index + 1}</b><span>${escapeText(turn.question)}</span><small>STEP ${turn.step} · ${escapeText(turn.answer || "等待回答")}</small></li>`).join("")
+    : `<li class="quiet">尚未触发 Ask</li>`;
+  const trigger = recovery.ask_trigger || {};
+  const whyToAsk = recovery.question_count ? `
+    <div class="ask-reason">
+      <div class="ask-reason-heading"><span>WHY ASK · STEP ${recovery.ask_step}</span><b>Mismatch quorum reached</b></div>
+      <div class="ask-equation">
+        <span><b>${trigger.negative_evidence_count}/${trigger.evidence_threshold}</b> negative evidence</span>
+        <i>+</i><span><b>${trigger.source_count}/${trigger.required_sources}</b> evidence sources</span>
+        <i>+</i><span><b>${trigger.location_count}/${trigger.required_locations}</b> locations</span>
+        <strong>→ ASK</strong>
+      </div>
+      <p>已完成 ${escapeText((trigger.completed_autonomous_actions || []).join("、") || "自主检查")}；仍无法仅凭 geometry 判断正确 landmark，必须向人确认语义事实。</p>
+    </div>` : "";
+  container.innerHTML = `
+    <div class="recovery-state">
+      <span class="recovery-status">${escapeText(String(status).toUpperCase())}</span>
+      <strong>${landmark}</strong>
+      <small>${recovery.injection_applied ? `INJECTED AT EPISODE START · ${escapeText(recovery.injection_id || "CONTROLLED INJECTION")}` : "BASELINE / NO INJECTION"}</small>
+    </div>
+    <div class="evidence-grid">
+      <div><b>${recovery.negative_evidence_count}</b><span>negative evidence</span></div>
+      <div><b>${recovery.source_count}</b><span>sources</span></div>
+      <div><b>${recovery.location_count}</b><span>locations</span></div>
+      <div><b>${recovery.requery_count}</b><span>re-query</span></div>
+    </div>
+    ${whyToAsk}
+    <ol class="dialogue-turns">${dialogue}</ol>
+    <div class="recovery-footer">
+      <span>PATCH <b>${escapeText(recovery.fact_status)}</b></span>
+      <span>NEXT <b>${escapeText(recovery.next_action || "—")}</b></span>
+      <span>REPLAY <b>${recovery.replay_disabled ? "released" : "active / n.a."}</b></span>
+    </div>`;
 }
 
 function renderTrajectoryMetrics(episode, subtask) {
@@ -165,24 +315,61 @@ function renderTrajectory(episode) {
   const rooms = `<path d="M22 23H243V115H337V28H732V173H650V344H391V301H217V348H25Z" class="room"/>
     <path d="M243 24V115M337 28V172M24 170H218M218 115V301M391 172V301M650 173H731" class="wall"/>`;
   const areaLabels = `<g class="area-labels"><text x="64" y="51">START AREA</text><text x="555" y="53">TARGET ZONE</text><text x="250" y="327">OBSERVED SPACE</text></g>`;
-  const targets = (episode.targets || []).map(([x, y], index) => `<g class="target ${index === state.activeSubtaskIndex ? "active" : ""}" data-subtask-index="${index}"><circle cx="${x}" cy="${y}" r="12"/><circle cx="${x}" cy="${y}" r="4"/><text x="${x + 10}" y="${y - 10}">${index + 1}</text></g>`).join("");
+  const targets = (episode.targets || []).map(([x, y], index) => {
+    const subtask = episode.subtasks?.[index];
+    const snapshotClass = subtask?.detection_snapshot_available ? "has-detection" : "replay-target";
+    return `<g class="target ${snapshotClass} ${index === state.activeSubtaskIndex ? "active" : ""}" data-subtask-index="${index}" tabindex="0" role="button" aria-label="Waypoint ${index + 1}, step ${subtask?.start_step ?? "unknown"}"><circle cx="${x}" cy="${y}" r="12"/><circle cx="${x}" cy="${y}" r="4"/><text x="${x + 10}" y="${y - 10}">${index + 1}</text></g>`;
+  }).join("");
   const decisions = (episode.decisions || []).map((decision, index) => {
     const [x, y] = path[Math.min(decision.index, path.length - 1)];
     return `<circle class="decision-node" cx="${x}" cy="${y}" r="6" data-label="${escapeAttribute(decision.label)}" data-step="${decision.step ?? decision.index}" style="--delay:${index * 80}ms"/>`;
   }).join("");
+  const askStep = Number(episode.recovery?.ask_step);
+  const askMarker = Number.isFinite(askStep) && askStep >= 0
+    ? (() => {
+        const askIndex = findClosestEpisodePathIndex(episode, askStep);
+        const [x, y] = path[Math.min(askIndex, path.length - 1)];
+        const trigger = episode.recovery?.ask_trigger || {};
+        return `<g class="ask-marker" transform="translate(${x} ${y})" aria-label="Ask triggered at step ${askStep}">
+          <circle r="15"/><text y="4" text-anchor="middle">?</text>
+          <g class="ask-label"><rect x="18" y="-24" width="186" height="37" rx="4"/><text x="26" y="-9">ASK · STEP ${askStep}</text><text class="ask-evidence-label" x="26" y="5">${trigger.negative_evidence_count} negative · ${trigger.source_count} sources · ${trigger.location_count} locations</text></g>
+        </g>`;
+      })()
+    : "";
   svg.innerHTML = `<style>
     .grid path{stroke:#cbd1c8;stroke-width:.55;opacity:.55}.room{fill:#eef1eb;stroke:#aeb8ae;stroke-width:1.4}.wall{fill:none;stroke:#aeb8ae;stroke-width:4}
     .area-labels{font:700 7px DM Sans;letter-spacing:1.5px;fill:#9aa49d}.route-back{fill:none;stroke:#fff;stroke-width:10;stroke-linecap:round;stroke-linejoin:round}
     .route{fill:none;stroke:#172326;stroke-width:4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1200;stroke-dashoffset:0;opacity:${activeSubtask ? .2 : 1}}
     .focus-route{fill:none;stroke:#526eff;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}.target{cursor:pointer}.target circle:first-child{fill:#ff795922;stroke:#ff7959;stroke-width:1}.target circle:last-child{fill:#ff7959}
-    .target text{font:700 9px DM Sans;fill:#a83e27}.target.active circle:first-child{fill:#526eff33;stroke:#526eff;stroke-width:3}.target.active circle:last-child{fill:#526eff}
+    .target text{font:700 9px DM Sans;fill:#a83e27}.target.replay-target circle:first-child{stroke-dasharray:3 3}.target.active circle:first-child{fill:#526eff33;stroke:#526eff;stroke-width:3}.target.active circle:last-child{fill:#526eff}
     .decision-node{fill:#526eff;stroke:#fff;stroke-width:3;cursor:pointer;animation:pop .35s both;animation-delay:var(--delay)}
+    .ask-marker circle{fill:#172326;stroke:#b9f04b;stroke-width:4}.ask-marker>text{fill:#b9f04b;font:800 13px Manrope}.ask-label rect{fill:#172326}.ask-label text{fill:#fff;font:800 9px DM Sans;letter-spacing:.5px}.ask-label .ask-evidence-label{fill:#b9f04b;font-size:8px;letter-spacing:0}
     .start{fill:#b9f04b;stroke:#172326;stroke-width:3}.finish{fill:#172326;stroke:#b9f04b;stroke-width:5}
     @keyframes pop{from{r:0}to{r:6}} body.dark & .room{fill:#26312e}
-  </style><g class="grid">${grid}</g>${rooms}${areaLabels}<polyline class="route-back" points="${points}"/><polyline ${focusPoints ? "" : "id=\"activeRoute\""} class="route" points="${points}"/>${focusPoints ? `<polyline id="activeRoute" class="focus-route" points="${focusPoints}"/>` : ""}${targets}${decisions}
+  </style><g class="grid">${grid}</g>${rooms}${areaLabels}<polyline class="route-back" points="${points}"/><polyline ${focusPoints ? "" : "id=\"activeRoute\""} class="route" points="${points}"/>${focusPoints ? `<polyline id="activeRoute" class="focus-route" points="${focusPoints}"/>` : ""}${targets}${decisions}${askMarker}
   <circle class="start" cx="${path[0][0]}" cy="${path[0][1]}" r="8"/><circle class="finish" cx="${path.at(-1)[0]}" cy="${path.at(-1)[1]}" r="8"/>`;
   bindDecisionTooltips();
-  $$(".target").forEach((target) => target.addEventListener("click", () => selectSubtask(Number(target.dataset.subtaskIndex))));
+  $$(".target").forEach((target) => {
+    const select = () => selectSubtask(Number(target.dataset.subtaskIndex));
+    target.addEventListener("click", select);
+    target.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") select();
+    });
+  });
+}
+
+function findClosestEpisodePathIndex(episode, step) {
+  const candidates = episode.subtasks || [];
+  if (!candidates.length) return 0;
+  const containing = candidates.find((subtask) => step >= subtask.start_step && step <= subtask.end_step);
+  if (containing) {
+    const duration = Math.max(1, containing.end_step - containing.start_step);
+    const progress = Math.min(1, Math.max(0, (step - containing.start_step) / duration));
+    return Math.round(containing.path_start_index + (containing.path_end_index - containing.path_start_index) * progress);
+  }
+  return candidates.reduce((closest, candidate) =>
+    Math.abs(candidate.start_step - step) < Math.abs(closest.start_step - step) ? candidate : closest
+  ).path_start_index;
 }
 
 function escapeAttribute(value) {
@@ -259,7 +446,7 @@ function renderSubtasks(episode) {
     <button class="${index === state.activeSubtaskIndex ? "active" : ""}" data-index="${index}">
       <span>${String(index + 1).padStart(2, "0")}</span>
       <div><b>${escapeText(subtask.target)}</b><small>STEP ${subtask.start_step} → ${subtask.end_step}</small></div>
-      <i>${subtask.action === "STOP" ? "STOP" : "NAV"}</i>
+      <i class="${subtask.detection_snapshot_available ? "" : "replay"}">${subtask.action === "STOP" ? "STOP" : subtask.detection_snapshot_available ? "LIVE VISION QUERY" : "REPLAY DECISION"}</i>
     </button>`).join("") : `<p class="empty-subtasks">当前 Episode 没有记录 visual_target_projected 事件。</p>`;
   $$("#subtaskTabs button").forEach((button) => button.addEventListener("click", () => selectSubtask(Number(button.dataset.index))));
   const subtask = subtasks[state.activeSubtaskIndex];
@@ -308,13 +495,22 @@ function renderTargetImage(episode, subtask) {
   image.hidden = false;
   empty.hidden = true;
   image.onerror = () => {
+    if (state.imageMode === "bbox" && subtask.images.combined && image.dataset.fallback !== "combined") {
+      image.dataset.fallback = "combined";
+      image.src = subtask.images.combined;
+      $("#imageCaption").textContent = `Step ${subtask.start_step} 使用 replay decision，没有为本次运行重新生成 BBox snapshot；已显示该时刻的 RGB observation。`;
+      return;
+    }
     image.hidden = true;
     empty.hidden = false;
-    empty.textContent = `未找到 Episode ${episode.id} · Step ${subtask.start_step} 的图像`;
+    empty.textContent = `Episode ${episode.id} · Step ${subtask.start_step} 没有可用 snapshot`;
   };
+  image.dataset.fallback = "";
   image.src = subtask.images[state.imageMode];
   $("#imageStep").textContent = `EP ${episode.id} · STEP ${subtask.start_step}`;
-  $("#imageCaption").textContent = subtask.target;
+  $("#imageCaption").textContent = state.imageMode === "bbox" && !subtask.detection_snapshot_available
+    ? `该 waypoint 来自 deterministic replay，没有为本次运行重新生成 BBox snapshot；如加载失败会自动显示 RGB observation。`
+    : subtask.target;
 }
 
 function selectSubtask(index) {
@@ -424,3 +620,10 @@ document.addEventListener("keydown", (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); $("#searchInput").focus(); }
 });
 loadDataSource();
+$("#runSelect").addEventListener("change", (event) => {
+  if (!event.target.value) return;
+  selectRun(event.target.value).catch((error) => {
+    console.error(error);
+    $("#runLoadStatus").textContent = "LOAD FAILED";
+  });
+});

@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-006",
+  "title": "Repeated episode-312 dialogue recovery treatment",
+  "status": "precommitted",
+  "episode_id": "312",
+  "sample_size": 5,
+  "canonical_source_requirement": "one complete detector-only episode-312 run produced by eval_scripts/record_exp006_source.sh; its trace hash is fixed across every treatment trial",
+  "independent_variable": "post-Ask live model sampling",
+  "controls": {
+    "instruction_injection": "episode-312-incorrect-landmark-v1",
+    "pre_ask_decisions": "exact deterministic prefix from one canonical detector-only source",
+    "detector_quorum": {
+      "negative_observations": 3,
+      "sources": 2,
+      "locations": 2
+    },
+    "dialogue_provider": "scripted",
+    "question_budget": 4
+  },
+  "hypotheses": [
+    {
+      "id": "H1",
+      "claim": "Dialogue recovery produces a positive navigation signal after a fixed pre-Ask prefix."
+    },
+    {
+      "id": "H2",
+      "claim": "The interaction lifecycle is correct but navigation does not improve over the detector-only control."
+    },
+    {
+      "id": "H3",
+      "claim": "Post-Ask model stochasticity dominates and produces a mixed outcome distribution."
+    }
+  ],
+  "precommitted_interpretation": {
+    "lifecycle_verified": "all complete trials have identical replay prefixes, an approved Ask, an explicit patch status, and an explicit validation next_action",
+    "positive_navigation_signal": "at least 3 of 5 trials succeed and mean distance_to_goal is lower than the canonical control",
+    "navigation_signal_refuted": "0 of 5 trials succeed, or mean distance_to_goal is not lower and mean SPL is not higher than the canonical control",
+    "mixed_or_inconclusive": "all other outcomes; report the distribution without a general-effectiveness claim"
+  },
+  "required_trial_fields": [
+    "experiment_id",
+    "source_run_id",
+    "source_trace_sha256",
+    "prefix_identical",
+    "recovery_step",
+    "first_behavior_divergence",
+    "question_count",
+    "selected_action",
+    "patch_status",
+    "validation_next_action",
+    "requery_count",
+    "success",
+    "spl",
+    "ndtw",
+    "distance_to_goal",
+    "termination_reason"
+  ],
+  "stopping_rules": {
+    "smoke_phase": "run 2 trials and stop if either prefix comparison fails or required lifecycle fields are missing",
+    "pilot_complete": "5 valid completed trials",
+    "safety": "stop the batch on a source-trace hash mismatch"
+  }
+}

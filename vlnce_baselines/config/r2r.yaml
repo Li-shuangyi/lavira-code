@@ -4,11 +4,11 @@ TORCH_GPU_ID: 0
 TORCH_GPU_IDS: [0]
 GPU_NUMBERS: 1
 NUM_ENVIRONMENTS: 1
-TENSORBOARD_DIR: data/tensorboard_dirs/
-CHECKPOINT_FOLDER: data/checkpoints/
-EVAL_CKPT_PATH_DIR: data/checkpoints/
-RESULTS_DIR: data/logs/eval_results/
-VIDEO_DIR: data/logs/video/
+TENSORBOARD_DIR: artifacts/runs/unscoped/tensorboard
+CHECKPOINT_FOLDER: artifacts/runs/unscoped/checkpoints
+EVAL_CKPT_PATH_DIR: artifacts/runs/unscoped/metrics
+RESULTS_DIR: artifacts/runs/unscoped/images/maps
+VIDEO_DIR: artifacts/runs/unscoped/video
 
 SENSORS: ['RGB_SENSOR', 'DEPTH_SENSOR']
 
@@ -32,4 +32,4 @@ EVAL:
 
 SAVE_RGB: True
 LIVE_VIEW: False
-RGB_SAVE_DIR: "./saved_rgb_images"
+RGB_SAVE_DIR: "artifacts/runs/unscoped/images"

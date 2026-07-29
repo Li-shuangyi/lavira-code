@@ -495,7 +495,7 @@ class Semantic_Mapping(nn.Module):
 
         self.print_images = True
         if self.print_images:
-            result_dir = 'saved_rgb_images'
+            result_dir = self.args.RESULTS_DIR
             save_dir = "{}/visualization/eps_{}".format(result_dir, current_episode_id)
             os.makedirs(save_dir, exist_ok=True)
             fn = "{}/step-{}.png".format(save_dir, step)

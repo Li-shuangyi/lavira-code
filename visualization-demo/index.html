@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=metrics-v2">
+  <link rel="stylesheet" href="./styles.css?v=artifacts-v4">
 </head>
 <body>
   <div class="ambient ambient-one"></div>
@@ -34,6 +34,11 @@
         <h1>Navigation run <span>atlas</span></h1>
       </div>
       <div class="top-actions">
+        <label class="run-picker">
+          <span>EXP / RUN</span>
+          <select id="runSelect" aria-label="按 experiment 分组选择 run"></select>
+          <b id="runLoadStatus">DISCOVERING</b>
+        </label>
         <label class="search">
           <span>⌕</span>
           <input id="searchInput" type="search" placeholder="搜索 episode…" aria-label="搜索 episode">
@@ -96,13 +101,16 @@
             <p id="instructionText">Leave the sauna and enter the pool room…</p>
             <span class="status-badge success" id="episodeStatus">SUCCESS</span>
           </div>
+          <div class="task-brief" id="taskBrief" aria-live="polite"></div>
 
           <div class="trajectory-stage">
             <svg id="trajectoryChart" viewBox="0 0 760 370" role="img" aria-label="智能体二维轨迹图"></svg>
             <div class="map-legend">
               <span><i class="legend-agent"></i>Agent path</span>
-              <span><i class="legend-target"></i>VLM target</span>
+              <span><i class="legend-target"></i>VLM waypoint</span>
+              <span><i class="legend-replay"></i>Replay waypoint</span>
               <span><i class="legend-turn"></i>Decision</span>
+              <span><i class="legend-ask">?</i>Ask trigger</span>
             </div>
             <div class="trajectory-focus" id="trajectoryFocus"></div>
             <div class="node-tooltip" id="nodeTooltip"></div>
@@ -159,6 +167,13 @@
           </div>
           <div id="insightsList"></div>
         </article>
+
+        <article class="panel recovery-panel">
+          <div class="panel-heading compact">
+            <div><p class="kicker">MIS-VLN RECOVERY</p><h2>Evidence → Ask → Validate</h2></div>
+          </div>
+          <div id="recoveryLifecycle"></div>
+        </article>
       </div>
 
     </section>
@@ -167,15 +182,15 @@
       <header class="node-page-heading">
         <div>
           <p class="kicker">VLM TARGET INSPECTOR</p>
-          <h2>视觉节点与思考过程</h2>
-          <p>逐个检查模型看到的画面、目标投影与决策依据。</p>
+          <h2>VLM waypoint 与决策证据</h2>
+          <p>编号是 VLM 选择的局部 waypoint：虚线为 replay decision，实线为 Ask 后重新 query 得到的新 decision。</p>
         </div>
         <button class="back-overview" data-view="overview">← 返回概览</button>
       </header>
 
       <article class="panel node-chain-panel">
         <div class="panel-heading">
-          <div><p class="kicker">TARGET CHAIN</p><h2>Episode <span id="nodeEpisodeId">#312</span></h2></div>
+          <div><p class="kicker">WAYPOINT CHAIN</p><h2>Episode <span id="nodeEpisodeId">#312</span></h2></div>
           <button class="reset-focus" id="resetSubtaskButton">取消选择</button>
         </div>
         <div class="subtask-tabs" id="subtaskTabs"></div>
@@ -184,10 +199,10 @@
       <div class="node-content-grid">
         <article class="panel image-panel">
           <div class="panel-heading compact">
-            <div><p class="kicker">OBSERVATION</p><h2>节点实拍与检测</h2></div>
+            <div><p class="kicker">OBSERVATION</p><h2>Waypoint observation</h2></div>
             <div class="image-modes" id="imageModes">
-              <button class="active" data-mode="bbox">检测</button>
-              <button data-mode="combined">全景</button>
+              <button data-mode="bbox">BBox snapshot</button>
+              <button class="active" data-mode="combined">RGB observation</button>
             </div>
           </div>
           <div class="target-image-wrap">
@@ -205,7 +220,7 @@
     </section>
     <footer>LaViRA Evaluation Console <span>•</span> generated from static data <span>•</span> <b id="dataStatus">demo-data.json</b></footer>
   </main>
-  <script src="./trace-loader.js?v=metrics-v2"></script>
-  <script src="./dashboard.js?v=metrics-v2"></script>
+  <script src="./trace-loader.js?v=artifacts-v4"></script>
+  <script src="./dashboard.js?v=artifacts-v4"></script>
 </body>
 </html>

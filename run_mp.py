@@ -20,6 +20,11 @@ from habitat_baselines.common.baseline_registry import baseline_registry
 
 from vlnce_baselines.config.default import get_config
 from vlnce_baselines.common.utils import seed_everything
+from vlnce_baselines.common.artifact_layout import (
+    configure_artifact_paths,
+    file_sha256,
+    initialize_run_artifacts,
+)
     
 def get_episode_ids_from_config(config):
     data_path = config.TASK_CONFIG.DATASET.DATA_PATH
@@ -64,9 +69,12 @@ def _is_rxr_dataset(cfg) -> bool:
         pass
     return False
 
+
 def run_exp(exp_name: str, exp_config: str, 
             run_type: str, nprocesses: int, opts=None, use_rxr_100: bool = False,
-            episode_id: str = None) -> None:
+            episode_id: str = None, artifacts_dir: str = None,
+            protocol_id: str = None, trial_index: int = None,
+            source_run_id: str = None) -> None:
     r"""Runs experiment given mode and config
 
     Args:
@@ -78,19 +86,49 @@ def run_exp(exp_name: str, exp_config: str,
         None.
     """
     config = get_config(exp_config, opts)
-    config.defrost()
-    config.TENSORBOARD_DIR += exp_name
-    config.CHECKPOINT_FOLDER += exp_name
-    config.EVAL_CKPT_PATH_DIR += exp_name
-    config.RESULTS_DIR += exp_name
-    config.VIDEO_DIR += exp_name
-    config.LOG_FILE = exp_name + '_' + config.LOG_FILE
-    config.freeze()
-    
-    os.makedirs(config.RESULTS_DIR, exist_ok=True)
-    os.makedirs(config.EVAL_CKPT_PATH_DIR, exist_ok=True)
-    os.system("mkdir -p data/logs/running_log")
-    logger.add_filehandler('data/logs/running_log/' + config.LOG_FILE)
+    artifact_dir = configure_artifact_paths(
+        config,
+        exp_name,
+        artifacts_dir=artifacts_dir,
+    )
+    artifact_paths = initialize_run_artifacts(
+        config,
+        artifact_dir,
+        exp_name,
+        metadata={
+            "run_type": run_type,
+            "exp_config": exp_config,
+            "episode_id": episode_id,
+            "nprocesses": nprocesses,
+            "protocol_id": protocol_id,
+            "trial_index": trial_index,
+            "source_run_id": source_run_id,
+            "config_overrides": list(opts or []),
+            "decision_replay_source": (
+                config.DECISION_REPLAY.TRACE_PATH
+                if config.DECISION_REPLAY.ENABLED
+                else None
+            ),
+            "decision_replay_source_sha256": file_sha256(
+                config.DECISION_REPLAY.TRACE_PATH
+                if config.DECISION_REPLAY.ENABLED
+                else ""
+            ),
+            "injection_config": (
+                config.INJECTION.CONFIG_PATH
+                if config.INJECTION.ENABLED
+                else None
+            ),
+            "injection_config_sha256": file_sha256(
+                config.INJECTION.CONFIG_PATH
+                if config.INJECTION.ENABLED
+                else ""
+            ),
+        },
+    )
+    logger.add_filehandler(
+        os.path.join(artifact_paths["logs"], config.LOG_FILE)
+    )
     logger.info(f"hyper parameters:\n{config.EVAL}")
     
     # dataset split, start multi-processes
@@ -175,7 +213,7 @@ def run_exp(exp_name: str, exp_config: str,
         pool.join()
         print("All processes terminated")
         return
-    fns = glob.glob(config.CHECKPOINT_FOLDER + '/stats_ep_ckpt_*.json')
+    fns = glob.glob(config.EVAL_CKPT_PATH_DIR + '/stats_ep_ckpt_*.json')
     summary = {}
     for fn in fns:
         with open(fn, 'r') as f:
@@ -196,7 +234,7 @@ def run_exp(exp_name: str, exp_config: str,
     for k, v in summary_metrics.items():
         summary_metrics[k] = np.mean(v)
     pprint(summary_metrics)
-    with open(config.CHECKPOINT_FOLDER + '/stats_ckpt_val_unseen.json', 'w') as f:
+    with open(config.EVAL_CKPT_PATH_DIR + '/stats_ckpt_val_unseen.json', 'w') as f:
         json.dump(summary_metrics, f, indent=2)
     
     try:
@@ -204,13 +242,18 @@ def run_exp(exp_name: str, exp_config: str,
         print("\n" + "="*50)
         print("MERGING MODEL USAGE STATISTICS...")
         print("="*50)
-        merge_model_usage_stats(config.CHECKPOINT_FOLDER, "val_unseen")
+        merge_model_usage_stats(config.EVAL_CKPT_PATH_DIR, "val_unseen")
     except Exception as e:
         print(f"Error merging model usage statistics: {e}")
 
 def worker(config):
     try:
-        worker_log_file = f"data/logs/running_log/worker_{config.local_rank}_{config.LOG_FILE}"
+        artifact_dir = os.path.dirname(config.EVAL_CKPT_PATH_DIR)
+        worker_log_file = os.path.join(
+            artifact_dir,
+            "logs",
+            f"worker_{config.local_rank}.log",
+        )
         logger.add_filehandler(worker_log_file)
         
         print(f"Worker started: local_rank={config.local_rank}, device={config.TORCH_GPU_ID}")
@@ -278,6 +321,15 @@ if __name__ == "__main__":
         required=True,
         help="path to config yaml containing info about experiment",
     )
+    parser.add_argument(
+        "--artifacts-dir",
+        type=str,
+        default=None,
+        help="artifact root; runs are written under <root>/runs/<exp_name>",
+    )
+    parser.add_argument("--protocol-id", type=str, default=None)
+    parser.add_argument("--trial-index", type=int, default=None)
+    parser.add_argument("--source-run-id", type=str, default=None)
     parser.add_argument(
         "opts",
         default=None,

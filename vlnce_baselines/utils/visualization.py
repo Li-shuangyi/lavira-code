@@ -401,7 +401,17 @@ class LaViRAVisualizer:
             output_size=(1024, 1024), visited_targets=visited_targets, display_last=True
         ).copy()
 
-        cv2.imwrite(f'saved_rgb_images/{self.current_episode_id}/debug_vlm_map_step{step:04d}.png', vlm_map)
+        map_dir = os.path.join(
+            self.save_dir, str(self.current_episode_id)
+        )
+        os.makedirs(map_dir, exist_ok=True)
+        cv2.imwrite(
+            os.path.join(
+                map_dir,
+                f"debug_vlm_map_step{step:04d}.png",
+            ),
+            vlm_map,
+        )
 
         # Convert RGB image to proper format if needed
         if isinstance(rgb_image, np.ndarray):

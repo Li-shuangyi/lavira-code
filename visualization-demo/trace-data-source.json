@@ -1,10 +1,9 @@
 {
   "run": {
-    "name": "0727-173249",
-    "split": "val_unseen",
-    "generated_at": "2026-07-27",
-    "source_type": "episode_metrics"
+    "name": "artifact discovery fallback",
+    "split": "unknown",
+    "generated_at": "",
+    "source_type": "none"
   },
-  "metrics": "../data/checkpoints/0727-173249/stats_ep_ckpt_val_unseen_r0_w1.json",
   "traces": []
 }

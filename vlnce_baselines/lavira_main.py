@@ -7,6 +7,7 @@ import os
 import re
 import time
 from collections import defaultdict
+from dataclasses import asdict
 from typing import List, Dict
 
 import numpy as np
@@ -36,7 +37,17 @@ from vlnce_baselines.map.mapping import Semantic_Mapping
 from vlnce_baselines.models.Policy import FusionMapPolicy
 from vlnce_baselines.common.env_utils import construct_envs
 from vlnce_baselines.common.utils import get_device
+from vlnce_baselines.injection import (
+    apply_instruction_injection,
+    create_scripted_dialogue_recovery,
+    create_landmark_mismatch_recovery,
+    create_landmark_not_observed_detector,
+    LandmarkInteractionPolicy,
+    landmark_observation_is_relevant,
+    load_instruction_injections,
+)
 from vlnce_baselines.map.semantic_prediction import GroundedSAM
+from vlnce_baselines.replay import load_decision_replay
 from vlnce_baselines.utils.constant import base_classes, map_channels
 from .utils.api import LaViRA_API
 from .utils.depth_utils import get_world_xz_from_pixel
@@ -69,6 +80,10 @@ class VLMReasoningAgent:
         self.visualizer = visualizer
         self.todo_list = None
         self.latest_output = {}
+        self.decision_replay = None
+
+    def set_decision_replay(self, decision_replay):
+        self.decision_replay = decision_replay
 
     def _format_todo_for_prompt(self):
         if not self.todo_list:
@@ -160,11 +175,32 @@ class VLMReasoningAgent:
         img_base64 = base64.b64encode(buffered.getvalue()).decode('utf-8')
         return img_base64
 
-    def navigate_or_backtrack(self, instruction, visited_targets):
+    def navigate_or_backtrack(
+        self,
+        instruction,
+        visited_targets,
+        expected_landmark=None,
+        mismatch_recovery_context=None,
+    ):
         """
         Use Language Action Model to analyze instruction + history + 4-dir images，decide where to nav or backtrack
         return LA：navigate to [left, right, forward, behind] / backtrack to <waypoint_id>
         """
+
+        replay_step = (
+            visited_targets[-1]["step"] if visited_targets else 0
+        )
+        if self.decision_replay and self.decision_replay.active:
+            replayed = self.decision_replay.take("language", replay_step)
+            self.todo_list = replayed.todo_list_after
+            result = replayed.output
+            result["_decision_replay"] = {
+                "kind": replayed.kind,
+                "source_step": replayed.step,
+                "index": self.decision_replay.cursor - 1,
+            }
+            self.latest_output = result
+            return result
 
         if self.todo_list is None:
             self._generate_todo_list(instruction)
@@ -232,11 +268,21 @@ class VLMReasoningAgent:
 
             prompt = LA_PROMPT_BACKTRACK.format(
                 waypoint_list=waypoint_list,
-                todo_list=self._format_todo_for_prompt()
+                todo_list=self._format_todo_for_prompt(),
+                expected_landmark=expected_landmark or "none",
+                mismatch_recovery_context=(
+                    mismatch_recovery_context
+                    or "No landmark mismatch has been confirmed."
+                ),
             )
         else:
             prompt = LA_PROMPT_NO_BACKTRACK.format(
-                todo_list=self._format_todo_for_prompt()
+                todo_list=self._format_todo_for_prompt(),
+                expected_landmark=expected_landmark or "none",
+                mismatch_recovery_context=(
+                    mismatch_recovery_context
+                    or "No landmark mismatch has been confirmed."
+                ),
             )
 
         logger.info(prompt)
@@ -276,6 +322,12 @@ class VLMReasoningAgent:
             legacy_reasoning = response_data.get('reasoning', '')
             reasoning_todo = response_data.get('reasoning_todo', legacy_reasoning)
             reasoning = response_data.get('reasoning_action', legacy_reasoning)
+            landmark_visibility = response_data.get(
+                "expected_landmark_visibility", "unknown"
+            )
+            clarification_landmark_visibility = response_data.get(
+                "clarification_landmark_visibility", "unknown"
+            )
             self._apply_todo_updates(response_data.get('todo_updates', []))
             action = action.lower()
             if action.startswith('backtrack to'):
@@ -290,7 +342,11 @@ class VLMReasoningAgent:
                         'waypoint': waypoint_id,
                         'progress_analysis': progress_analysis,
                         'reasoning_todo': reasoning_todo,
-                        'reasoning': reasoning
+                        'reasoning': reasoning,
+                        'expected_landmark_visibility': landmark_visibility,
+                        'clarification_landmark_visibility': (
+                            clarification_landmark_visibility
+                        ),
                     }
                     self.latest_output = result
                     return result
@@ -313,7 +369,11 @@ class VLMReasoningAgent:
                 'direction': direction,
                 'progress_analysis': progress_analysis,
                 'reasoning_todo': reasoning_todo,
-                'reasoning': reasoning
+                'reasoning': reasoning,
+                'expected_landmark_visibility': landmark_visibility,
+                'clarification_landmark_visibility': (
+                    clarification_landmark_visibility
+                ),
             }
             self.latest_output = result
             return result
@@ -322,7 +382,9 @@ class VLMReasoningAgent:
             'action': 'NAVIGATE',
             'direction': 'forward',
             'progress_analysis': 'Unable to analyze due to parsing error',
-            'reasoning': 'Fallback to forward navigation'
+            'reasoning': 'Fallback to forward navigation',
+            'expected_landmark_visibility': 'unknown',
+            'clarification_landmark_visibility': 'unknown',
         }
         self.latest_output = result
         return result
@@ -334,7 +396,18 @@ class VLMReasoningAgent:
                   width: int,
                   height: int,
                   current_step: int,
-                  progress_analysis: str = None):
+                  progress_analysis: str = None,
+                  expected_landmark: str = None,
+                  mismatch_recovery_context: str = None):
+        if self.decision_replay and self.decision_replay.active:
+            replayed = self.decision_replay.take("vision", current_step)
+            result = replayed.output
+            result["_decision_replay"] = {
+                "kind": replayed.kind,
+                "source_step": replayed.step,
+                "index": self.decision_replay.cursor - 1,
+            }
+            return result
         try:
             if isinstance(rgb_image, np.ndarray):
                 if rgb_image.dtype != np.uint8:
@@ -370,6 +443,11 @@ class VLMReasoningAgent:
                                       width=width, height=height,
                                       visited_targets_str=visited_targets_str,
                                       progress_info=progress_info,
+                                      expected_landmark=expected_landmark or "none",
+                                      mismatch_recovery_context=(
+                                          mismatch_recovery_context
+                                          or "No landmark mismatch has been confirmed."
+                                      ),
                                       bbox_coordinate_instruction=self._bbox_coordinate_instruction(
                                           width, height
                                       ))
@@ -452,6 +530,12 @@ class VLMReasoningAgent:
                     'action': action_decision,
                     'reasoning': response_data.get('reasoning', 'No reasoning provided'),
                     'progress': response_data.get('progress', 'Unknown progress'),
+                    'expected_landmark_visibility': response_data.get(
+                        'expected_landmark_visibility', 'unknown'
+                    ),
+                    'clarification_landmark_visibility': response_data.get(
+                        'clarification_landmark_visibility', 'unknown'
+                    ),
                     'raw_bbox_2d': bbox_2d,
                     'bbox_format': bbox_format
                 }
@@ -530,7 +614,9 @@ class VLMReasoningAgent:
             'target': 'fallback target',
             'action': 'NAVIGATE',
             'reasoning': 'Fallback due to parsing error',
-            'progress': 'Unknown due to error'
+            'progress': 'Unknown due to error',
+            'expected_landmark_visibility': 'unknown',
+            'clarification_landmark_visibility': 'unknown',
         }
 
         self.visualizer._save_rgb_with_bbox(rgb_image, fallback_bbox)
@@ -589,7 +675,9 @@ class LaViRA(BaseTrainer):
         save_rgb = bool(getattr(config, 'SAVE_RGB', True))
         live_view = bool(getattr(config, 'LIVE_VIEW', True))
         self.visualize = save_rgb or live_view
-        self.save_dir = getattr(config, 'RGB_SAVE_DIR', './saved_rgb_images')
+        self.save_dir = getattr(
+            config, 'RGB_SAVE_DIR', 'artifacts/runs/unscoped/images'
+        )
         self.visualizer = LaViRAVisualizer(
             None, self.visualize, self.save_dir, self.width, self.height,
             save_images=save_rgb, live_view=live_view
@@ -605,7 +693,18 @@ class LaViRA(BaseTrainer):
         self.agent = VLMReasoningAgent(self.visualizer)
         self.trace_enabled = bool(getattr(getattr(config, "TRACE", None), "ENABLED", False))
         trace_name = getattr(getattr(config, "TRACE", None), "FILENAME", "episode_trace.jsonl")
-        self.trace_path = os.path.join(config.EVAL_CKPT_PATH_DIR, trace_name)
+        self.trace_path = os.path.join(config.TRACE.DIR, trace_name)
+        self.landmark_not_observed_detector = None
+        self.landmark_not_observed = False
+        self.landmark_mismatch_recovery = None
+        self.dialogue_recovery = None
+        self.interaction_policy = LandmarkInteractionPolicy()
+        self.decision_replay = load_decision_replay(
+            enabled=self.config.DECISION_REPLAY.ENABLED,
+            trace_path=self.config.DECISION_REPLAY.TRACE_PATH,
+            mode=self.config.DECISION_REPLAY.MODE,
+        )
+        self.agent.set_decision_replay(self.decision_replay)
 
 
     @staticmethod
@@ -635,6 +734,197 @@ class LaViRA(BaseTrainer):
         with open(self.trace_path, "a", encoding="utf-8") as trace_file:
             trace_file.write(json.dumps(record, ensure_ascii=False) + "\n")
         logger.info(f"TRACE {event}: {payload}")
+
+    def _record_landmark_observation(
+        self,
+        visibility,
+        source,
+        location_id,
+        relevant,
+    ):
+        if not self.landmark_not_observed_detector:
+            return None
+        observation = self.landmark_not_observed_detector.observe(
+            visibility if relevant else "unknown",
+            source=source,
+            location_id=location_id,
+        )
+        self.landmark_not_observed = observation.episode_detected
+        metadata = observation.trace_metadata()
+        self._trace(
+            "landmark_observation",
+            relevant=relevant,
+            **metadata,
+        )
+        if observation.newly_detected:
+            self._trace(
+                "landmark_not_observed",
+                relevant=relevant,
+                **metadata,
+            )
+            if (
+                self.landmark_mismatch_recovery
+                and self.landmark_mismatch_recovery.activate(
+                    source=observation.source,
+                    location_id=observation.location_id,
+                    negative_evidence_count=(
+                        observation.negative_evidence_count
+                    ),
+                )
+            ):
+                self._trace(
+                    "landmark_mismatch_recovery_activated",
+                    applies_from="next_model_decision",
+                    **self.landmark_mismatch_recovery.activation.trace_metadata(),
+                )
+                if self.dialogue_recovery:
+                    assessment, query_gate = (
+                        self.interaction_policy.assess(
+                            landmark=observation.landmark,
+                            negative_evidence_count=(
+                                observation.negative_evidence_count
+                            ),
+                            source_count=len(
+                                observation.negative_sources
+                            ),
+                            location_count=len(
+                                observation.negative_locations
+                            ),
+                        )
+                    )
+                    self._trace(
+                        "autonomous_recovery_assessed",
+                        **assessment.trace_metadata(),
+                    )
+                    self._trace(
+                        "interaction_query_selected",
+                        **query_gate.trace_metadata(),
+                    )
+                    turn = (
+                        self.dialogue_recovery.ask_for_help()
+                        if query_gate.approved
+                        else None
+                    )
+                    if turn is not None:
+                        self._trace_dialogue_turn(
+                            turn,
+                            trigger="mismatch_quorum",
+                        )
+                if (
+                    self.decision_replay
+                    and self.decision_replay.disable_after_recovery()
+                ):
+                    self._trace(
+                        "decision_replay_disabled",
+                        **self.decision_replay.trace_metadata(),
+                    )
+        if observation.newly_cleared:
+            self._trace(
+                "landmark_observed_confirmed",
+                relevant=relevant,
+                **metadata,
+            )
+        return observation
+
+    def _recovery_prompt_context(self):
+        contexts = []
+        if self.landmark_mismatch_recovery:
+            contexts.append(
+                self.landmark_mismatch_recovery.prompt_context()
+            )
+        if self.dialogue_recovery:
+            contexts.append(self.dialogue_recovery.prompt_context())
+        return "\n\n".join(contexts) if contexts else None
+
+    def _trace_dialogue_turn(self, turn, *, trigger):
+        self._trace(
+            "dialogue_help_requested",
+            question_index=turn.question_index,
+            question=turn.question,
+            trigger=trigger,
+        )
+        self._trace(
+            "dialogue_help_answered",
+            question_index=turn.question_index,
+            answer=turn.answer,
+            trigger=trigger,
+        )
+        self._trace(
+            "dialogue_facts_updated",
+            question_index=turn.question_index,
+            trusted_fact=turn.trusted_fact,
+            fact_status=turn.fact_status,
+            instruction_patch=asdict(turn.instruction_patch),
+            number_of_questions=len(self.dialogue_recovery.turns),
+            trigger=trigger,
+        )
+
+    def _validate_dialogue_stop_proposal(self, bbox):
+        proposed_stop = bbox.get("action", "NAVIGATE") == "STOP"
+        if (
+            not proposed_stop
+            or not self.dialogue_recovery
+            or not self.dialogue_recovery.resolved
+        ):
+            return proposed_stop
+
+        visibility = bbox.get(
+            "clarification_landmark_visibility", "unknown"
+        )
+        outcome = self.dialogue_recovery.validate_stop_proposal(visibility)
+        self._trace(
+            "dialogue_execution_validated",
+            **outcome.trace_metadata(),
+            boundary="stop_proposal",
+            clarification_landmark_visibility=visibility,
+        )
+        if outcome.next_action != "requery":
+            return True
+
+        turn = self.dialogue_recovery.ask_for_help()
+        if turn is None:
+            self._trace(
+                "dialogue_requery_unavailable",
+                question_budget_remaining=(
+                    self.dialogue_recovery.question_budget_remaining
+                ),
+            )
+            return True
+
+        self._trace_dialogue_turn(
+            turn,
+            trigger="failed_stop_validation",
+        )
+        self._trace(
+            "dialogue_requery_executed",
+            previous_question_index=outcome.question_index,
+            question_index=turn.question_index,
+            question_budget_remaining=(
+                self.dialogue_recovery.question_budget_remaining
+            ),
+        )
+        return False
+
+    def _validate_dialogue_observation(self, decision, *, source):
+        if not self.dialogue_recovery:
+            return None
+        visibility = decision.get(
+            "clarification_landmark_visibility", "unknown"
+        )
+        outcome = (
+            self.dialogue_recovery.validate_clarification_observation(
+                visibility
+            )
+        )
+        if outcome is not None:
+            self._trace(
+                "dialogue_execution_validated",
+                **outcome.trace_metadata(),
+                boundary="replacement_observation",
+                evidence_source=source,
+                clarification_landmark_visibility=visibility,
+            )
+        return outcome
 
     def _set_eval_config(self) -> None:
         self.config.defrost()
@@ -692,6 +982,21 @@ class LaViRA(BaseTrainer):
         metric['ndtw'] = np.exp(-dtw_distance / (len(gt_path) * 3.))
         metric['sdtw'] = metric['ndtw'] * metric['success']
         self.state_eps[ep_id] = metric
+        if self.decision_replay:
+            self.decision_replay.validate_episode_end()
+        if (
+            self.dialogue_recovery
+            and self.dialogue_recovery.has_provisional_patch
+        ):
+            validated_turn = self.dialogue_recovery.validate_execution(
+                bool(metric["success"]),
+                can_requery=False,
+            )
+            self._trace(
+                "dialogue_execution_validated",
+                **validated_turn.trace_metadata(),
+                distance_to_goal=metric["distance_to_goal"],
+            )
         self._trace("episode_end", metrics=metric)
         split = self.config.TASK_CONFIG.DATASET.SPLIT
         fname = os.path.join(self.config.EVAL_CKPT_PATH_DIR,
@@ -754,8 +1059,17 @@ class LaViRA(BaseTrainer):
         masks, labels, annotated_images, self.current_detections = \
             self.segment_module.segment(rgb, classes=cls2)
         if self.visualize:
-            cv2.imwrite(f'saved_rgb_images/{self.current_episode_id}/step{self.current_step}_mask.png',
-                        annotated_images)
+            mask_dir = os.path.join(
+                self.save_dir, str(self.current_episode_id)
+            )
+            os.makedirs(mask_dir, exist_ok=True)
+            cv2.imwrite(
+                os.path.join(
+                    mask_dir,
+                    f"step{self.current_step}_mask.png",
+                ),
+                annotated_images,
+            )
         self.mapping_module.rgb_vis = annotated_images
         assert len(masks) == len(labels), f"The number of masks not equal to the number of labels!"
         # logger.info("current step detected classes (before filtering): ", labels)
@@ -926,11 +1240,108 @@ class LaViRA(BaseTrainer):
 
     def _maps_initialization(self):
         obs = self.envs.reset()  # type(obs): list
-        self.instruction = obs[0]['instruction']['text']
+        original_instruction = obs[0]['instruction']['text']
         self.destination = "goal"
         self.classes = self.base_classes.copy()
         self.current_episode_id = self.envs.current_episodes()[0].episode_id
-        self._trace("episode_start", instruction=self.instruction, rgb_shape=obs[0]["rgb"].shape, depth_shape=obs[0]["depth"].shape, sensor_pose=obs[0].get("sensor_pose"), map_resolution_cm=self.resolution, max_episode_steps=self.max_step)
+        if self.decision_replay:
+            self.decision_replay.prepare_episode(self.current_episode_id)
+        if self.config.INJECTION.ENABLED:
+            injections = load_instruction_injections(
+                self.config.INJECTION.CONFIG_PATH
+            )
+        else:
+            injections = []
+        injection_result = apply_instruction_injection(
+            original_instruction,
+            self.current_episode_id,
+            injections,
+        )
+        self.instruction = injection_result.effective_instruction
+        injected_landmark = (
+            injection_result.injection.injected_landmark
+            if injection_result.applied and injection_result.injection
+            else None
+        )
+        original_landmark = (
+            injection_result.injection.original_landmark
+            if injection_result.applied and injection_result.injection
+            else None
+        )
+        self.landmark_not_observed_detector = (
+            create_landmark_not_observed_detector(
+                enabled=self.config.LANDMARK_NOT_OBSERVED.ENABLED,
+                injected_landmark=injected_landmark,
+                threshold=self.config.LANDMARK_NOT_OBSERVED.THRESHOLD,
+                required_sources=self.config.LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES,
+                required_locations=self.config.LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS,
+                positive_confirmation_threshold=(
+                    self.config.LANDMARK_NOT_OBSERVED.POSITIVE_CONFIRMATION_THRESHOLD
+                ),
+            )
+        )
+        self.landmark_not_observed = False
+        self.landmark_mismatch_recovery = create_landmark_mismatch_recovery(
+            enabled=self.config.LANDMARK_MISMATCH_RECOVERY.ENABLED,
+            injected_landmark=injected_landmark,
+        )
+        dialogue_provider = str(
+            self.config.DIALOGUE_RECOVERY.PROVIDER
+        ).lower()
+        if (
+            self.config.DIALOGUE_RECOVERY.ENABLED
+            and dialogue_provider != "scripted"
+        ):
+            raise ValueError(
+                "Only DIALOGUE_RECOVERY.PROVIDER=scripted is supported"
+            )
+        self.dialogue_recovery = create_scripted_dialogue_recovery(
+            enabled=self.config.DIALOGUE_RECOVERY.ENABLED,
+            unreliable_landmark=injected_landmark,
+            replacement_landmark=original_landmark,
+            max_questions=self.config.DIALOGUE_RECOVERY.MAX_QUESTIONS,
+        )
+        if injection_result.applied:
+            logger.info(
+                "Applied instruction injection %s to episode %s",
+                injection_result.injection.injection_id,
+                self.current_episode_id,
+            )
+        self._trace(
+            "episode_start",
+            instruction=self.instruction,
+            instruction_injection=injection_result.trace_metadata(),
+            landmark_not_observed_detector={
+                "enabled": self.landmark_not_observed_detector is not None,
+                "landmark": injected_landmark,
+                "threshold": self.config.LANDMARK_NOT_OBSERVED.THRESHOLD,
+                "required_sources": self.config.LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES,
+                "required_locations": self.config.LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS,
+                "positive_confirmation_threshold": (
+                    self.config.LANDMARK_NOT_OBSERVED.POSITIVE_CONFIRMATION_THRESHOLD
+                ),
+            },
+            landmark_mismatch_recovery={
+                "enabled": self.landmark_mismatch_recovery is not None,
+            },
+            dialogue_recovery={
+                "enabled": self.dialogue_recovery is not None,
+                "provider": dialogue_provider,
+                "max_questions": (
+                    self.config.DIALOGUE_RECOVERY.MAX_QUESTIONS
+                ),
+            },
+            decision_replay=(
+                self.decision_replay.trace_metadata()
+                if self.decision_replay
+                else {"enabled": False}
+            ),
+            rgb_shape=obs[0]["rgb"].shape,
+            depth_shape=obs[0]["depth"].shape,
+            sensor_pose=obs[0].get("sensor_pose"),
+            map_resolution_cm=self.resolution,
+            max_episode_steps=self.max_step,
+        )
 
         self.visualizer._save_rgb_frame(obs[0], 0, None, self.current_episode_id)
 
@@ -1238,11 +1649,54 @@ class LaViRA(BaseTrainer):
 
                     self.visualizer._save_waypoint_panorama_rgb(panorama_frames, waypoint_id, step)
 
+                    landmark_relevant_before_language_decision = (
+                        self.landmark_not_observed_detector is not None
+                        and landmark_observation_is_relevant(
+                            self.agent.todo_list,
+                            self.landmark_not_observed_detector.landmark,
+                        )
+                    )
                     decision = self.agent.navigate_or_backtrack(
                         instruction=self.instruction,
-                        visited_targets=self.visited_targets
+                        visited_targets=self.visited_targets,
+                        expected_landmark=(
+                            self.landmark_not_observed_detector.landmark
+                            if landmark_relevant_before_language_decision
+                            else None
+                        ),
+                        mismatch_recovery_context=(
+                            self._recovery_prompt_context()
+                        ),
                     )
-                    self._trace("language_action_decision", waypoint_id=waypoint_id, agent_map=[agent_map_x, agent_map_y], decision=decision)
+                    self._trace(
+                        "language_action_decision",
+                        waypoint_id=waypoint_id,
+                        agent_map=[agent_map_x, agent_map_y],
+                        decision=decision,
+                        todo_list_after=copy.deepcopy(self.agent.todo_list),
+                    )
+                    self._validate_dialogue_observation(
+                        decision,
+                        source="language_panorama",
+                    )
+                    landmark_relevant_after_language_decision = (
+                        self.landmark_not_observed_detector is not None
+                        and landmark_observation_is_relevant(
+                            self.agent.todo_list,
+                            self.landmark_not_observed_detector.landmark,
+                        )
+                    )
+                    self._record_landmark_observation(
+                        visibility=decision.get(
+                            "expected_landmark_visibility", "unknown"
+                        ),
+                        source="language_panorama",
+                        location_id=waypoint_id,
+                        relevant=(
+                            landmark_relevant_before_language_decision
+                            and landmark_relevant_after_language_decision
+                        ),
+                    )
                     # logger.info(f"Navigation decision: {decision}")
 
                     if decision.get('action', 'NAVIGATE') == 'BACKTRACK':
@@ -1296,6 +1750,13 @@ class LaViRA(BaseTrainer):
                     # logger.info("Step 2: Querying LLM for specific target...")
 
                     progress_analysis = self.visited_targets[-1].get('progress_analysis', '')
+                    landmark_observation_relevant = (
+                        self.landmark_not_observed_detector is not None
+                        and landmark_observation_is_relevant(
+                            self.agent.todo_list,
+                            self.landmark_not_observed_detector.landmark,
+                        )
+                    )
 
                     bbox = self.agent.query_llm(
                         instruction=self.instruction,
@@ -1305,8 +1766,28 @@ class LaViRA(BaseTrainer):
                         height=self.height,
                         current_step=self.current_step,
                         progress_analysis=progress_analysis,
+                        expected_landmark=(
+                            self.landmark_not_observed_detector.landmark
+                            if landmark_observation_relevant
+                            else None
+                        ),
+                        mismatch_recovery_context=(
+                            self._recovery_prompt_context()
+                        ),
                     )
                     self._trace("vision_action_decision", bbox=bbox, image_size=[self.width, self.height])
+                    self._validate_dialogue_observation(
+                        bbox,
+                        source="vision_frame",
+                    )
+                    self._record_landmark_observation(
+                        visibility=bbox.get(
+                            "expected_landmark_visibility", "unknown"
+                        ),
+                        source="vision_frame",
+                        location_id=len(self.visited_targets) - 1,
+                        relevant=landmark_observation_relevant,
+                    )
                     # logger.info(f"LLM response: {bbox}")
 
                     self.visited_targets[-1].update({
@@ -1316,9 +1797,28 @@ class LaViRA(BaseTrainer):
                         'llm_progress': bbox.get('progress', '')
                     })
 
-                    if bbox.get('action', 'NAVIGATE') == 'STOP':
-                        # logger.info("LLM decided STOP - going last")
+                    if self._validate_dialogue_stop_proposal(bbox):
+                        # Execute the accepted terminal decision directly on
+                        # the next loop iteration. Do not project the STOP
+                        # bbox into a new navigation target.
                         going_to_stop = True
+                        navigate_or_not = False
+                        action_list.append(0)
+                        self._trace(
+                            "stop_action_queued",
+                            reason="accepted_model_stop",
+                            clarification_landmark_visibility=bbox.get(
+                                "clarification_landmark_visibility",
+                                "unknown",
+                            ),
+                        )
+                        continue
+                    elif bbox.get('action', 'NAVIGATE') == 'STOP':
+                        bbox['action'] = 'NAVIGATE'
+                        bbox['target'] = (
+                            'continue gathering evidence after failed '
+                            'clarification validation'
+                        )
 
                     depth_image = self._preprocess_depth(obs[0]['depth'], 0.1, 5.0) / 100.0
                     coords, selected_depth = self._select_bbox_target_pixel(

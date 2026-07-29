@@ -12,12 +12,22 @@ async function loadConfiguredRun(manifestUrl) {
   const manifest = await fetchJson(manifestUrl);
   if (manifest.traces?.length) {
     const eventGroups = await Promise.all(manifest.traces.map(fetchJsonLines));
-    return buildDashboardRun(eventGroups.flat(), manifest.run || {});
+    const run = buildDashboardRun(eventGroups.flat(), manifest.run || {});
+    if (manifest.metrics) {
+      mergeEpisodeMetrics(run, await loadMetricsSources(manifest.metrics));
+    }
+    return run;
   }
   if (manifest.metrics) {
-    return buildMetricsRun(await fetchJson(manifest.metrics), manifest.run || {});
+    return buildMetricsRun(await loadMetricsSources(manifest.metrics), manifest.run || {});
   }
   throw new Error("No trace or metrics source configured");
+}
+
+async function loadMetricsSources(sources) {
+  const urls = Array.isArray(sources) ? sources : [sources];
+  const metricGroups = await Promise.all(urls.map(fetchJson));
+  return Object.assign({}, ...metricGroups);
 }
 
 async function fetchJson(url) {
@@ -103,7 +113,7 @@ function groupEventsByEpisode(events) {
   return groups;
 }
 
-function buildEpisode(episodeId, events, imageRoot = "../saved_rgb_images") {
+function buildEpisode(episodeId, events, imageRoot = "../artifacts/runs/unscoped/images") {
   const start = events.find((event) => event.event === TRACE_EVENT.START) || {};
   const end = [...events].reverse().find((event) => event.event === TRACE_EVENT.END) || {};
   const metrics = end.metrics || {};
@@ -143,8 +153,81 @@ function buildEpisode(episodeId, events, imageRoot = "../saved_rgb_images") {
     decisions,
     subtasks,
     event_count: events.length,
-    trace_duration: formatDuration((end.time || events.at(-1)?.time || 0) - (start.time || events[0]?.time || 0))
+    trace_duration: formatDuration((end.time || events.at(-1)?.time || 0) - (start.time || events[0]?.time || 0)),
+    recovery: buildRecoveryLifecycle(events, start)
   };
+}
+
+function buildRecoveryLifecycle(events, start) {
+  const byType = (type) => events.filter((event) => event.event === type);
+  const observations = byType("landmark_observation");
+  const detection = byType("landmark_not_observed").at(-1);
+  const triggerDetection = byType("landmark_not_observed").find((event) => event.newly_detected) || detection;
+  const activation = byType("landmark_mismatch_recovery_activated").at(-1);
+  const autonomousAssessment = byType("autonomous_recovery_assessed").at(-1);
+  const questions = byType("dialogue_help_requested");
+  const answers = byType("dialogue_help_answered");
+  const factUpdates = byType("dialogue_facts_updated");
+  const validations = byType("dialogue_execution_validated");
+  const requeryEvents = byType("dialogue_requery_executed");
+  const latestFact = factUpdates.at(-1);
+  const latestValidation = validations.at(-1);
+  const injection = start.instruction_injection || {};
+  const injectionDetail = injection.injection || {};
+  return {
+    injection_applied: Boolean(injection.applied),
+    injection_id: injectionDetail.injection_id || injection.injection_id || "",
+    mismatch_type: injectionDetail.mismatch_type || "",
+    original_instruction: injection.original_instruction || injectionDetail.original_instruction || start.instruction || "",
+    effective_instruction: injection.effective_instruction || injectionDetail.modified_instruction || start.instruction || "",
+    original_landmark: injectionDetail.original_landmark || injection.original_landmark || "",
+    injected_landmark: injectionDetail.injected_landmark || injection.injected_landmark || detection?.landmark || "",
+    observation_count: observations.length,
+    negative_evidence_count: Number(detection?.negative_evidence_count || 0),
+    source_count: Number(detection?.source_count || detection?.negative_sources?.length || 0),
+    location_count: Number(detection?.location_count || detection?.negative_locations?.length || 0),
+    detected: Boolean(detection),
+    recovery_active: Boolean(activation),
+    question_count: questions.length,
+    questions: questions.map((question, index) => ({
+      step: Number(question.step),
+      question: question.question || "",
+      answer: answers[index]?.answer || ""
+    })),
+    ask_step: Number(questions[0]?.step ?? -1),
+    ask_trigger: {
+      negative_evidence_count: Number(triggerDetection?.negative_evidence_count || 0),
+      evidence_threshold: Number(triggerDetection?.evidence_threshold || 0),
+      source_count: Number(triggerDetection?.negative_sources?.length || 0),
+      required_sources: Number(triggerDetection?.required_sources || 0),
+      location_count: Number(triggerDetection?.negative_locations?.length || 0),
+      required_locations: Number(triggerDetection?.required_locations || 0),
+      completed_autonomous_actions: autonomousAssessment?.completed_actions || [],
+      unresolved_evidence_gap: autonomousAssessment?.unresolved_evidence_gap || ""
+    },
+    fact_status: latestFact?.fact_status || "none",
+    replacement_landmark: latestFact?.instruction_patch?.replacement_landmark || "",
+    validation_outcome: latestValidation?.outcome || latestValidation?.next_action || "pending",
+    next_action: latestValidation?.next_action || "",
+    requery_count: requeryEvents.length,
+    replay_disabled: byType("decision_replay_disabled").length > 0
+  };
+}
+
+function mergeEpisodeMetrics(run, metricsByEpisode) {
+  run.episodes.forEach((episode) => {
+    const metrics = metricsByEpisode[episode.id];
+    if (!metrics) return;
+    episode.success = Boolean(metrics.success);
+    episode.oracle_success = Boolean(metrics.oracle_success);
+    episode.spl = Number(metrics.spl || 0);
+    episode.ndtw = Number(metrics.ndtw || 0);
+    episode.sdtw = Number(metrics.sdtw || 0);
+    episode.steps = Number(metrics.steps_taken || episode.steps || 0);
+    episode.path_length = Number(metrics.path_length || 0);
+    episode.distance_to_goal = Number(metrics.distance_to_goal || 0);
+  });
+  run.run.health = calculateRunHealth(run.episodes);
 }
 
 function buildTargetSubtasks(events, targetEvents, stepStates, actionEvents, transform, stepToPathIndex, imageRoot, episodeId) {
@@ -192,7 +275,8 @@ function buildTargetSubtasks(events, targetEvents, stepStates, actionEvents, tra
       images: {
         bbox: `${episodeImageRoot}/bbox_step${paddedStep}.png`,
         combined: `${episodeImageRoot}/combined_step${paddedStep}.png`
-      }
+      },
+      detection_snapshot_available: !visionData._decision_replay
     };
   });
 }

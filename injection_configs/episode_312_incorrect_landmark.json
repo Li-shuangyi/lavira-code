@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "injections": [
+    {
+      "injection_id": "episode-312-incorrect-landmark-v1",
+      "episode_id": "312",
+      "mismatch_type": "incorrect_landmark",
+      "original_instruction": "Leave the sauna and enter the pool room. Stand on the platform at the end of the pool near the lounge chairs. ",
+      "modified_instruction": "Leave the sauna and enter the pool room. Stand on the platform at the end of the pool near the red sofa. ",
+      "original_landmark": "lounge chairs",
+      "injected_landmark": "red sofa",
+      "enabled": true
+    }
+  ]
+}

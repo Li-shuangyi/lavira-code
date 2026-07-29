@@ -1,0 +1,203 @@
+"""Fuse multi-source evidence that an injected landmark is not observed."""
+
+from dataclasses import asdict, dataclass
+from enum import Enum
+from typing import Any, Dict, Iterable, Mapping, Optional, Set, Tuple
+
+
+class LandmarkVisibility(str, Enum):
+    OBSERVED = "observed"
+    NOT_OBSERVED = "not_observed"
+    UNKNOWN = "unknown"
+
+    @classmethod
+    def parse(cls, value: Any) -> "LandmarkVisibility":
+        try:
+            return cls(str(value).strip().lower())
+        except ValueError:
+            return cls.UNKNOWN
+
+
+EvidenceKey = Tuple[str, str]
+
+
+@dataclass(frozen=True)
+class LandmarkObservation:
+    landmark: str
+    source: str
+    location_id: str
+    visibility: LandmarkVisibility
+    negative_evidence_count: int
+    negative_sources: Tuple[str, ...]
+    negative_locations: Tuple[str, ...]
+    positive_evidence_count: int
+    positive_sources: Tuple[str, ...]
+    positive_locations: Tuple[str, ...]
+    evidence_threshold: int
+    required_sources: int
+    required_locations: int
+    positive_confirmation_threshold: int
+    detected: bool
+    newly_detected: bool
+    newly_cleared: bool
+    episode_detected: bool
+
+    def trace_metadata(self) -> Dict[str, Any]:
+        value = asdict(self)
+        value["visibility"] = self.visibility.value
+        return value
+
+
+class LandmarkNotObservedDetector:
+    """Fuse independent negative and positive landmark observations."""
+
+    def __init__(
+        self,
+        landmark: str,
+        threshold: int = 3,
+        required_sources: int = 2,
+        required_locations: int = 2,
+        positive_confirmation_threshold: int = 3,
+    ) -> None:
+        landmark = str(landmark).strip()
+        if not landmark:
+            raise ValueError("landmark must not be empty")
+        for name, value in (
+            ("threshold", threshold),
+            ("required_sources", required_sources),
+            ("required_locations", required_locations),
+            ("positive_confirmation_threshold", positive_confirmation_threshold),
+        ):
+            if value < 1:
+                raise ValueError(f"{name} must be at least 1")
+
+        self.landmark = landmark
+        self.threshold = int(threshold)
+        self.required_sources = int(required_sources)
+        self.required_locations = int(required_locations)
+        self.positive_confirmation_threshold = int(
+            positive_confirmation_threshold
+        )
+        self.negative_evidence: Set[EvidenceKey] = set()
+        self.positive_evidence: Set[EvidenceKey] = set()
+        self.detected = False
+        self.episode_detected = False
+
+    @staticmethod
+    def _diversity(evidence: Set[EvidenceKey]) -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
+        sources = tuple(sorted({source for source, _ in evidence}))
+        locations = tuple(sorted({location for _, location in evidence}))
+        return sources, locations
+
+    def _negative_quorum(self) -> bool:
+        sources, locations = self._diversity(self.negative_evidence)
+        return (
+            len(self.negative_evidence) >= self.threshold
+            and len(sources) >= self.required_sources
+            and len(locations) >= self.required_locations
+        )
+
+    def _positive_quorum(self) -> bool:
+        sources, locations = self._diversity(self.positive_evidence)
+        return (
+            len(self.positive_evidence) >= self.positive_confirmation_threshold
+            and len(sources) >= self.required_sources
+            and len(locations) >= self.required_locations
+        )
+
+    def observe(
+        self,
+        visibility: Any,
+        source: str = "vision_frame",
+        location_id: Any = "unknown",
+    ) -> LandmarkObservation:
+        parsed_visibility = LandmarkVisibility.parse(visibility)
+        evidence_key = (str(source), str(location_id))
+        previously_detected = self.detected
+
+        if parsed_visibility is LandmarkVisibility.NOT_OBSERVED:
+            self.negative_evidence.add(evidence_key)
+            self.positive_evidence.discard(evidence_key)
+        elif parsed_visibility is LandmarkVisibility.OBSERVED:
+            self.positive_evidence.add(evidence_key)
+            self.negative_evidence.discard(evidence_key)
+
+        newly_cleared = False
+        if self._positive_quorum():
+            newly_cleared = self.detected
+            self.detected = False
+            self.negative_evidence.clear()
+        elif self._negative_quorum():
+            self.detected = True
+            self.episode_detected = True
+
+        negative_sources, negative_locations = self._diversity(
+            self.negative_evidence
+        )
+        positive_sources, positive_locations = self._diversity(
+            self.positive_evidence
+        )
+        return LandmarkObservation(
+            landmark=self.landmark,
+            source=evidence_key[0],
+            location_id=evidence_key[1],
+            visibility=parsed_visibility,
+            negative_evidence_count=len(self.negative_evidence),
+            negative_sources=negative_sources,
+            negative_locations=negative_locations,
+            positive_evidence_count=len(self.positive_evidence),
+            positive_sources=positive_sources,
+            positive_locations=positive_locations,
+            evidence_threshold=self.threshold,
+            required_sources=self.required_sources,
+            required_locations=self.required_locations,
+            positive_confirmation_threshold=self.positive_confirmation_threshold,
+            detected=self.detected,
+            newly_detected=self.detected and not previously_detected,
+            newly_cleared=newly_cleared,
+            episode_detected=self.episode_detected,
+        )
+
+
+def create_landmark_not_observed_detector(
+    enabled: bool,
+    injected_landmark: Optional[str],
+    threshold: int,
+    required_sources: int = 2,
+    required_locations: int = 2,
+    positive_confirmation_threshold: int = 3,
+) -> Optional[LandmarkNotObservedDetector]:
+    if not enabled or not injected_landmark:
+        return None
+    return LandmarkNotObservedDetector(
+        injected_landmark,
+        threshold,
+        required_sources,
+        required_locations,
+        positive_confirmation_threshold,
+    )
+
+
+def landmark_observation_is_relevant(
+    todo_items: Optional[Iterable[Mapping[str, Any]]],
+    landmark: str,
+) -> bool:
+    """Require completion of every sub-goal before the landmark sub-goal."""
+    if not todo_items:
+        return False
+
+    normalized_landmark = str(landmark).strip().lower()
+    items = list(todo_items)
+    target_indexes = [
+        index
+        for index, item in enumerate(items)
+        if normalized_landmark in str(item.get("content", "")).lower()
+    ]
+    if len(target_indexes) != 1:
+        return False
+
+    target_index = target_indexes[0]
+    return all(
+        item.get("status") == "completed"
+        for item in items[:target_index]
+    )

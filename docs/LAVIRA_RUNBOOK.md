@@ -108,7 +108,8 @@ source ./activate_env.sh
 3. 清理 `httpx` 不支持的 `socks://` 类型 `ALL_PROXY`。
 4. 调用 `eval_scripts/r2r.sh`。
 5. 创建时间戳实验 ID，例如 `0726-134723`。
-6. 将终端输出同时写入 `logs/<实验ID>.log`。
+6. 将终端输出同时写入
+   `artifacts/runs/<实验ID>/logs/console.log`。
 
 前台模式下关闭终端可能终止评测，不适合长时间运行。
 
@@ -253,7 +254,7 @@ kill -TERM <run_mp.py的PID>
 ### 6.1 主终端日志
 
 ```text
-logs/<实验ID>.log
+artifacts/runs/<实验ID>/logs/console.log
 ```
 
 包含：
@@ -282,7 +283,7 @@ data/logs/running_log/
 ### 6.3 Episode 指标 checkpoint
 
 ```text
-data/checkpoints/<实验ID>/stats_ep_ckpt_val_unseen_r0_w1.json
+artifacts/runs/<实验ID>/metrics/stats_ep_ckpt_val_unseen_r0_w1.json
 ```
 
 `r0` 表示 worker/local rank 0，`w1` 表示总 worker 数为 1。文件在每个 episode 完成并计算指标后重写，因此异常退出前已经完成的 episode 指标通常仍会保留。
@@ -301,7 +302,7 @@ data/checkpoints/<实验ID>/stats_ep_ckpt_val_unseen_r0_w1.json
 全部 worker 正常结束后还会生成：
 
 ```text
-data/checkpoints/<实验ID>/stats_ckpt_val_unseen.json
+artifacts/runs/<实验ID>/metrics/stats_ckpt_val_unseen.json
 ```
 
 这是所有已完成 episodes 的平均指标。
@@ -311,8 +312,8 @@ data/checkpoints/<实验ID>/stats_ckpt_val_unseen.json
 worker 正常完成全部任务后会生成：
 
 ```text
-data/checkpoints/<实验ID>/model_usage_stats_val_unseen_r0_w1.json
-data/checkpoints/<实验ID>/merged_model_usage_stats_val_unseen.json
+artifacts/runs/<实验ID>/metrics/model_usage_stats_val_unseen_r0_w1.json
+artifacts/runs/<实验ID>/metrics/merged_model_usage_stats_val_unseen.json
 ```
 
 包含 Language Action 和 Vision Action 模型各自的：
@@ -327,13 +328,13 @@ data/checkpoints/<实验ID>/merged_model_usage_stats_val_unseen.json
 ### 6.5 RGB 和 waypoint 图像
 
 ```text
-saved_rgb_images/<episode_id>/
+artifacts/runs/<实验ID>/images/<episode_id>/
 ```
 
 其中可能包含逐步 RGB 图像以及：
 
 ```text
-saved_rgb_images/<episode_id>/waypoints/waypoint_<编号>_step<步数>/
+artifacts/runs/<实验ID>/images/<episode_id>/waypoints/waypoint_<编号>_step<步数>/
 ```
 
 这些图像用于视觉模型观察、导航决策、调试和后续可视化。长时间评测会占用较多磁盘空间。
@@ -456,4 +457,3 @@ result.get()
 - 直接重新启动会创建新的实验 ID；
 - 它不会自动从 12/100 接着跑第 13 个；
 - 若需要真正断点续跑，需要在 `run_mp.py` 分配 episode 前读取 checkpoint，并从 `episode_ids` 中排除已完成 ID。
-

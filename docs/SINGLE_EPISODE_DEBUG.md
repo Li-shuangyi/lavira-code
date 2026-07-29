@@ -15,11 +15,14 @@ Run another episode:
 Each run uses one worker and creates an isolated experiment ID. Read the
 outputs in this order:
 
-1. `logs/<experiment>.log`: model prompts, replies, timing, and errors.
-2. `data/checkpoints/<experiment>/episode_trace.jsonl`: structured data flow.
-3. `saved_rgb_images/<experiment>/<episode_id>/`: RGB, maps, bounding boxes,
-   and four-direction waypoint images.
-4. `data/checkpoints/<experiment>/stats_ckpt_val_unseen.json`: final metrics.
+1. `artifacts/runs/<experiment>/logs/console.log`: model prompts, replies,
+   timing, and errors.
+2. `artifacts/runs/<experiment>/traces/episode_trace.jsonl`: structured data
+   flow.
+3. `artifacts/runs/<experiment>/images/<episode_id>/`: RGB, maps, bounding
+   boxes, and four-direction waypoint images.
+4. `artifacts/runs/<experiment>/metrics/stats_ckpt_val_unseen.json`: final
+   metrics.
 
 ## Trace event sequence
 
@@ -68,4 +71,3 @@ and frequently returned bounding boxes outside the 640x480 image. The parser
 bounded those boxes, but degenerate edge boxes produced poor projected
 targets. A traced repetition also entered a semantic loop near the sauna
 doorway and was manually stopped to avoid unnecessary API usage.
-

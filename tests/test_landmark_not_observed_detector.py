@@ -1,0 +1,155 @@
+import unittest
+
+from vlnce_baselines.injection.landmark_not_observed_detector import (
+    LandmarkNotObservedDetector,
+    LandmarkVisibility,
+    create_landmark_not_observed_detector,
+    landmark_observation_is_relevant,
+)
+from vlnce_baselines.utils.prompts import (
+    LA_PROMPT_BACKTRACK,
+    LA_PROMPT_NO_BACKTRACK,
+    VA_PROMPT,
+)
+
+
+class LandmarkNotObservedDetectorTest(unittest.TestCase):
+    def test_observation_prompts_forbid_inferred_visual_matches(self):
+        for prompt in (
+            LA_PROMPT_BACKTRACK,
+            LA_PROMPT_NO_BACKTRACK,
+            VA_PROMPT,
+        ):
+            self.assertIn("lighting", prompt)
+            self.assertIn("visual", prompt)
+            self.assertIn("attributes", prompt)
+
+    def test_negative_quorum_requires_count_source_and_location_diversity(self):
+        detector = LandmarkNotObservedDetector("red sofa")
+
+        first = detector.observe(
+            "not_observed", "language_panorama", "waypoint-1"
+        )
+        duplicate = detector.observe(
+            "not_observed", "language_panorama", "waypoint-1"
+        )
+        second_source = detector.observe(
+            "not_observed", "vision_frame", "waypoint-1"
+        )
+        second_location = detector.observe(
+            "not_observed", "language_panorama", "waypoint-2"
+        )
+
+        self.assertEqual(duplicate.negative_evidence_count, 1)
+        self.assertFalse(first.detected)
+        self.assertFalse(second_source.detected)
+        self.assertTrue(second_location.detected)
+        self.assertTrue(second_location.newly_detected)
+        self.assertEqual(
+            set(second_location.negative_sources),
+            {"language_panorama", "vision_frame"},
+        )
+        self.assertEqual(
+            set(second_location.negative_locations),
+            {"waypoint-1", "waypoint-2"},
+        )
+
+    def test_single_source_cannot_trigger_even_above_count_threshold(self):
+        detector = LandmarkNotObservedDetector("red sofa")
+
+        detector.observe("not_observed", "vision_frame", "waypoint-1")
+        detector.observe("not_observed", "vision_frame", "waypoint-2")
+        result = detector.observe(
+            "not_observed", "vision_frame", "waypoint-3"
+        )
+
+        self.assertEqual(result.negative_evidence_count, 3)
+        self.assertFalse(result.detected)
+
+    def test_single_false_positive_does_not_clear_detection(self):
+        detector = LandmarkNotObservedDetector("red sofa")
+        detector.observe("not_observed", "language_panorama", "waypoint-1")
+        detector.observe("not_observed", "vision_frame", "waypoint-1")
+        detector.observe("not_observed", "language_panorama", "waypoint-2")
+
+        result = detector.observe("observed", "vision_frame", "waypoint-3")
+
+        self.assertTrue(result.detected)
+        self.assertFalse(result.newly_cleared)
+        self.assertEqual(result.positive_evidence_count, 1)
+
+    def test_positive_quorum_clears_current_detection_but_not_episode_latch(self):
+        detector = LandmarkNotObservedDetector("red sofa")
+        detector.observe("not_observed", "language_panorama", "waypoint-1")
+        detector.observe("not_observed", "vision_frame", "waypoint-1")
+        detector.observe("not_observed", "language_panorama", "waypoint-2")
+
+        detector.observe("observed", "language_panorama", "waypoint-3")
+        detector.observe("observed", "vision_frame", "waypoint-3")
+        result = detector.observe(
+            "observed", "language_panorama", "waypoint-4"
+        )
+
+        self.assertFalse(result.detected)
+        self.assertTrue(result.newly_cleared)
+        self.assertTrue(result.episode_detected)
+
+    def test_unknown_does_not_change_evidence(self):
+        detector = LandmarkNotObservedDetector("red sofa")
+        detector.observe("not_observed", "language_panorama", "waypoint-1")
+
+        result = detector.observe("malformed", "vision_frame", "waypoint-1")
+
+        self.assertEqual(result.visibility, LandmarkVisibility.UNKNOWN)
+        self.assertEqual(result.negative_evidence_count, 1)
+        self.assertEqual(result.positive_evidence_count, 0)
+
+    def test_factory_requires_enabled_detector_and_landmark(self):
+        self.assertIsNone(
+            create_landmark_not_observed_detector(False, "red sofa", 3)
+        )
+        self.assertIsNone(
+            create_landmark_not_observed_detector(True, None, 3)
+        )
+        self.assertIsInstance(
+            create_landmark_not_observed_detector(True, "red sofa", 3),
+            LandmarkNotObservedDetector,
+        )
+
+    def test_invalid_configuration_fails_loudly(self):
+        with self.assertRaisesRegex(ValueError, "must not be empty"):
+            LandmarkNotObservedDetector("", threshold=3)
+        with self.assertRaisesRegex(ValueError, "threshold must be at least 1"):
+            LandmarkNotObservedDetector("red sofa", threshold=0)
+        with self.assertRaisesRegex(
+            ValueError, "required_sources must be at least 1"
+        ):
+            LandmarkNotObservedDetector("red sofa", required_sources=0)
+
+    def test_landmark_evidence_waits_for_prior_todos(self):
+        todos = [
+            {"content": "Exit the sauna", "status": "completed"},
+            {"content": "Enter the pool room", "status": "pending"},
+            {"content": "Stand near the red sofa", "status": "pending"},
+        ]
+
+        self.assertFalse(landmark_observation_is_relevant(todos, "red sofa"))
+
+        todos[1]["status"] = "completed"
+
+        self.assertTrue(landmark_observation_is_relevant(todos, "red sofa"))
+
+    def test_ambiguous_or_missing_landmark_todo_is_not_relevant(self):
+        ambiguous = [
+            {"content": "Find red sofa", "status": "pending"},
+            {"content": "Stand near red sofa", "status": "pending"},
+        ]
+
+        self.assertFalse(landmark_observation_is_relevant(None, "red sofa"))
+        self.assertFalse(
+            landmark_observation_is_relevant(ambiguous, "red sofa")
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
