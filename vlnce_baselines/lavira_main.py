@@ -48,6 +48,11 @@ from vlnce_baselines.injection import (
 )
 from vlnce_baselines.map.semantic_prediction import GroundedSAM
 from vlnce_baselines.replay import load_decision_replay
+from vlnce_baselines.evidence.contracts import DecisionKind
+from vlnce_baselines.evidence.envelope_builder import (
+    ObserveOnlyEnvelopeBuilder,
+    load_run_identity,
+)
 from vlnce_baselines.utils.constant import base_classes, map_channels
 from .utils.api import LaViRA_API
 from .utils.depth_utils import get_world_xz_from_pixel
@@ -694,6 +699,13 @@ class LaViRA(BaseTrainer):
         self.trace_enabled = bool(getattr(getattr(config, "TRACE", None), "ENABLED", False))
         trace_name = getattr(getattr(config, "TRACE", None), "FILENAME", "episode_trace.jsonl")
         self.trace_path = os.path.join(config.TRACE.DIR, trace_name)
+        envelope_run_id, envelope_experiment_id = load_run_identity(
+            self.trace_path
+        )
+        self.evidence_envelope_builder = ObserveOnlyEnvelopeBuilder(
+            run_id=envelope_run_id,
+            experiment_id=envelope_experiment_id,
+        )
         self.landmark_not_observed_detector = None
         self.landmark_not_observed = False
         self.landmark_mismatch_recovery = None
@@ -733,6 +745,22 @@ class LaViRA(BaseTrainer):
         os.makedirs(os.path.dirname(self.trace_path), exist_ok=True)
         with open(self.trace_path, "a", encoding="utf-8") as trace_file:
             trace_file.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    def _observe_high_level_decision(self, decision, decision_kind):
+        observed, envelope = self.evidence_envelope_builder.observe(
+            decision=decision,
+            decision_kind=decision_kind,
+            episode_id=str(self.current_episode_id),
+            step=int(self.current_step),
+            belief_id=(
+                f"belief:{self.current_episode_id}:{self.current_step}"
+            ),
+        )
+        self._trace(
+            "evidence_envelope_observed",
+            envelope=envelope.to_dict(),
+        )
+        return observed
         logger.info(f"TRACE {event}: {payload}")
 
     def _record_landmark_observation(
@@ -1668,6 +1696,10 @@ class LaViRA(BaseTrainer):
                             self._recovery_prompt_context()
                         ),
                     )
+                    decision = self._observe_high_level_decision(
+                        decision,
+                        DecisionKind.LANGUAGE_ACTION,
+                    )
                     self._trace(
                         "language_action_decision",
                         waypoint_id=waypoint_id,
@@ -1774,6 +1806,10 @@ class LaViRA(BaseTrainer):
                         mismatch_recovery_context=(
                             self._recovery_prompt_context()
                         ),
+                    )
+                    bbox = self._observe_high_level_decision(
+                        bbox,
+                        DecisionKind.VISION_ACTION,
                     )
                     self._trace("vision_action_decision", bbox=bbox, image_size=[self.width, self.height])
                     self._validate_dialogue_observation(
