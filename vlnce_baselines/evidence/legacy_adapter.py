@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, Optional, Tuple
 
-from .contracts import ActionProposal, DecisionKind
+from .contracts import (
+    ActionProposal,
+    DecisionKind,
+    EvidenceItem,
+    EvidenceLevel,
+    EvidenceModality,
+    EvidenceRelation,
+    EvidenceStatus,
+)
 
 
 class LegacyDecisionAdapter:
@@ -19,6 +27,8 @@ class LegacyDecisionAdapter:
         step: int,
         sequence: int,
         belief_id: str,
+        evidence_ids: Tuple[str, ...] = (),
+        uncertainty_state_id: Optional[str] = None,
     ) -> ActionProposal:
         if decision_kind == DecisionKind.LANGUAGE_ACTION:
             parameters = {
@@ -26,7 +36,7 @@ class LegacyDecisionAdapter:
                 for key in ("direction", "waypoint")
                 if key in decision
             }
-        else:
+        elif decision_kind == DecisionKind.VISION_ACTION:
             parameters = {
                 key: decision[key]
                 for key in (
@@ -39,6 +49,40 @@ class LegacyDecisionAdapter:
                 )
                 if key in decision
             }
+        elif decision_kind == DecisionKind.RECOVERY_ACTION:
+            parameters = {
+                key: decision[key]
+                for key in (
+                    "landmark",
+                    "source",
+                    "location_id",
+                    "negative_evidence_count",
+                    "aggregate_evidence_id",
+                )
+                if key in decision
+            }
+        elif decision_kind == DecisionKind.INTERACTION_ACTION:
+            parameters = {
+                key: decision[key]
+                for key in (
+                    "question_index",
+                    "question",
+                    "landmark",
+                    "aggregate_evidence_id",
+                    "necessary",
+                    "answerable",
+                    "grounded",
+                    "useful_for_execution",
+                    "information_source",
+                    "distinguishes_hypotheses",
+                    "question_budget_remaining",
+                )
+                if key in decision
+            }
+        else:
+            raise ValueError(
+                f"unsupported decision_kind: {decision_kind}"
+            )
         action = str(decision.get("action", "NAVIGATE"))
         return ActionProposal(
             proposal_id=(
@@ -50,14 +94,180 @@ class LegacyDecisionAdapter:
             decision_kind=decision_kind,
             action=action,
             parameters=parameters,
-            evidence_ids=(),
+            evidence_ids=evidence_ids,
             belief_id=belief_id,
-            expected_outcome={
-                "status": "not_declared_by_legacy_producer",
-            },
-            producer=(
-                "decision_replay"
-                if "_decision_replay" in decision
-                else "existing_lavira"
+            expected_outcome=self._expected_outcome(
+                decision_kind,
+                action,
             ),
+            producer=self._producer(decision_kind, decision),
+            uncertainty_state_id=uncertainty_state_id,
+        )
+
+    @staticmethod
+    def _expected_outcome(
+        decision_kind: DecisionKind,
+        action: str,
+    ) -> Dict[str, Any]:
+        if decision_kind == DecisionKind.RECOVERY_ACTION:
+            return {"status": "recovery_context_activated"}
+        if decision_kind == DecisionKind.INTERACTION_ACTION:
+            return {
+                "status": (
+                    "human_clarification_received"
+                    if action.upper() == "REQUEST_HUMAN_CLARIFICATION"
+                    else "interaction_skipped"
+                )
+            }
+        return {"status": "not_declared_by_legacy_producer"}
+
+    @staticmethod
+    def _producer(
+        decision_kind: DecisionKind,
+        decision: Dict[str, Any],
+    ) -> str:
+        if decision_kind == DecisionKind.RECOVERY_ACTION:
+            return "existing_lavira_recovery"
+        if decision_kind == DecisionKind.INTERACTION_ACTION:
+            return "existing_lavira_interaction"
+        return (
+            "decision_replay"
+            if "_decision_replay" in decision
+            else "existing_lavira"
+        )
+
+    def landmark_observation_to_evidence(
+        self,
+        *,
+        observation: Any,
+        episode_id: str,
+        step: int,
+        sequence: int,
+        relevant: bool,
+    ) -> Optional[EvidenceItem]:
+        visibility = getattr(observation.visibility, "value", None)
+        if not relevant or visibility not in {"observed", "not_observed"}:
+            return None
+        relation = (
+            EvidenceRelation.SUPPORTS
+            if visibility == "observed"
+            else EvidenceRelation.CONFLICTS
+        )
+        source = str(observation.source)
+        location_id = str(observation.location_id)
+        return EvidenceItem(
+            evidence_id=(
+                f"evidence:{episode_id}:{step}:landmark:{sequence}"
+            ),
+            episode_id=str(episode_id),
+            step=int(step),
+            node_id=f"node:{episode_id}:{location_id}",
+            source_modality=EvidenceModality.VISION,
+            evidence_level=EvidenceLevel.ATOMIC,
+            producer="legacy_landmark_observation_adapter",
+            claim={
+                "subject": observation.landmark,
+                "predicate": "visible_at",
+                "object": f"node:{episode_id}:{location_id}",
+            },
+            relation=relation,
+            status=EvidenceStatus.PROVISIONAL,
+            observation={"visibility": visibility},
+            provenance={
+                "legacy_event": "landmark_observation",
+                "source": source,
+                "location_id": location_id,
+            },
+        )
+
+    def dialogue_turn_to_evidence(
+        self,
+        *,
+        turn: Any,
+        episode_id: str,
+        step: int,
+        sequence: int,
+    ) -> EvidenceItem:
+        patch = turn.instruction_patch
+        return EvidenceItem(
+            evidence_id=(
+                f"evidence:{episode_id}:{step}:human:"
+                f"{turn.question_index}:{sequence}"
+            ),
+            episode_id=str(episode_id),
+            step=int(step),
+            node_id=f"node:{episode_id}:dialogue",
+            source_modality=EvidenceModality.HUMAN_FEEDBACK,
+            evidence_level=EvidenceLevel.ATOMIC,
+            producer="legacy_dialogue_turn_adapter",
+            claim={
+                "subject": patch.replacement_landmark,
+                "predicate": "replaces_unreliable_landmark",
+                "object": patch.unreliable_landmark,
+            },
+            relation=EvidenceRelation.SUPPORTS,
+            status=EvidenceStatus.PROVISIONAL,
+            observation={
+                "question": turn.question,
+                "answer": turn.answer,
+                "trusted_fact": turn.trusted_fact,
+            },
+            provenance={
+                "legacy_event": "dialogue_help_answered",
+                "question_index": turn.question_index,
+                "source": patch.source,
+                "provenance": patch.provenance,
+            },
+        )
+
+    def dialogue_validation_to_evidence(
+        self,
+        *,
+        outcome: Any,
+        turn: Any,
+        episode_id: str,
+        step: int,
+        sequence: int,
+        boundary: str,
+        observation: Dict[str, Any],
+    ) -> EvidenceItem:
+        succeeded = bool(outcome.success)
+        patch = turn.instruction_patch
+        return EvidenceItem(
+            evidence_id=(
+                f"evidence:{episode_id}:{step}:validation:"
+                f"{turn.question_index}:{sequence}"
+            ),
+            episode_id=str(episode_id),
+            step=int(step),
+            node_id=f"node:{episode_id}:{boundary}",
+            source_modality=(
+                EvidenceModality.VISION
+                if boundary == "replacement_observation"
+                else EvidenceModality.EXECUTION
+            ),
+            evidence_level=EvidenceLevel.DERIVED,
+            producer="legacy_dialogue_validation_adapter",
+            claim={
+                "subject": patch.replacement_landmark,
+                "predicate": "validates_instruction_patch",
+                "object": patch.unreliable_landmark,
+            },
+            relation=(
+                EvidenceRelation.SUPPORTS
+                if succeeded
+                else EvidenceRelation.CONFLICTS
+            ),
+            status=EvidenceStatus.CONFIRMED,
+            observation={
+                **observation,
+                "success": succeeded,
+                "next_action": outcome.next_action,
+                "reason": outcome.reason,
+            },
+            provenance={
+                "legacy_event": "dialogue_execution_validated",
+                "question_index": turn.question_index,
+                "boundary": boundary,
+            },
         )

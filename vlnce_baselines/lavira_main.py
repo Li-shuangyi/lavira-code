@@ -48,11 +48,24 @@ from vlnce_baselines.injection import (
 )
 from vlnce_baselines.map.semantic_prediction import GroundedSAM
 from vlnce_baselines.replay import load_decision_replay
-from vlnce_baselines.evidence.contracts import DecisionKind
+from vlnce_baselines.evidence.contracts import (
+    DecisionKind,
+    ExecutionDisposition,
+    GateDecision,
+    GateMode,
+    OutcomeStatus,
+)
 from vlnce_baselines.evidence.envelope_builder import (
-    ObserveOnlyEnvelopeBuilder,
+    EvidenceEnvelopeBuilder,
     load_run_identity,
 )
+from vlnce_baselines.evidence.shadow_decision_gate import (
+    InstructionMismatchShadowDecisionGate,
+)
+from vlnce_baselines.evidence.selective_enforcement import (
+    InstructionMismatchSelectiveDecisionGate,
+)
+from vlnce_baselines.workflows import RecoveryInteractionWorkflow
 from vlnce_baselines.utils.constant import base_classes, map_channels
 from .utils.api import LaViRA_API
 from .utils.depth_utils import get_world_xz_from_pixel
@@ -702,9 +715,25 @@ class LaViRA(BaseTrainer):
         envelope_run_id, envelope_experiment_id = load_run_identity(
             self.trace_path
         )
-        self.evidence_envelope_builder = ObserveOnlyEnvelopeBuilder(
+        gate_mode = str(config.EVIDENCE_GATE.MODE).strip().lower()
+        if gate_mode == "observe_only":
+            gate_policy = None
+        elif gate_mode == "shadow":
+            gate_policy = InstructionMismatchShadowDecisionGate(
+                policy_id=config.EVIDENCE_GATE.POLICY_ID,
+                policy_version=config.EVIDENCE_GATE.POLICY_VERSION,
+            )
+        elif gate_mode == "selective_enforced":
+            gate_policy = InstructionMismatchSelectiveDecisionGate()
+        else:
+            raise ValueError(
+                "EVIDENCE_GATE.MODE must be observe_only, shadow, or "
+                "selective_enforced"
+            )
+        self.evidence_envelope_builder = EvidenceEnvelopeBuilder(
             run_id=envelope_run_id,
             experiment_id=envelope_experiment_id,
+            gate_policy=gate_policy,
         )
         self.landmark_not_observed_detector = None
         self.landmark_not_observed = False
@@ -745,23 +774,177 @@ class LaViRA(BaseTrainer):
         os.makedirs(os.path.dirname(self.trace_path), exist_ok=True)
         with open(self.trace_path, "a", encoding="utf-8") as trace_file:
             trace_file.write(json.dumps(record, ensure_ascii=False) + "\n")
+        logger.info(f"TRACE {event}: {payload}")
 
-    def _observe_high_level_decision(self, decision, decision_kind):
+    def _observe_high_level_decision(
+        self,
+        decision,
+        decision_kind,
+        *,
+        belief_suffix=None,
+        return_envelope=False,
+    ):
+        active_patches = ()
+        if getattr(self, "dialogue_recovery", None):
+            active_patches = tuple(
+                asdict(turn.instruction_patch)
+                for turn in self.dialogue_recovery.turns
+                if turn.fact_status != "rolled_back"
+            )
+        belief_id = f"belief:{self.current_episode_id}:{self.current_step}"
+        if belief_suffix:
+            belief_id = f"{belief_id}:{belief_suffix}"
         observed, envelope = self.evidence_envelope_builder.observe(
             decision=decision,
             decision_kind=decision_kind,
             episode_id=str(self.current_episode_id),
             step=int(self.current_step),
-            belief_id=(
-                f"belief:{self.current_episode_id}:{self.current_step}"
+            belief_id=belief_id,
+            original_instruction=getattr(
+                self,
+                "original_instruction",
+                getattr(
+                    self,
+                    "instruction",
+                    "not_available_at_adapter_boundary",
+                ),
             ),
+            active_instruction_patches=active_patches,
+        )
+        self._trace_finalized_outcomes()
+        belief = self.evidence_envelope_builder.belief_store.get(
+            envelope.belief_ref
+        )
+        self._trace(
+            "belief_snapshot_recorded",
+            belief_snapshot=belief.to_dict(),
         )
         self._trace(
             "evidence_envelope_observed",
             envelope=envelope.to_dict(),
         )
+        self._latest_action_proposal_id = (
+            envelope.proposal.proposal_id
+        )
+        if envelope.gate_result.mode == GateMode.SHADOW:
+            recommendation_matches_actual = (
+                self._shadow_recommendation_matches_actual(
+                    envelope.proposal,
+                    envelope.gate_result.decision,
+                )
+            )
+            self._trace(
+                "shadow_gate_recommendation",
+                proposal_id=envelope.proposal.proposal_id,
+                actual_action=envelope.proposal.action,
+                recommendation=envelope.gate_result.decision.value,
+                decision_kind=envelope.proposal.decision_kind.value,
+                recommendation_matches_actual=(
+                    recommendation_matches_actual
+                ),
+                would_intervene=not recommendation_matches_actual,
+                recommendation_applied=(
+                    envelope.gate_result.recommendation_applied
+                ),
+                support_status=(
+                    envelope.gate_result.support_status.value
+                ),
+                reason_codes=envelope.gate_result.reason_codes,
+                missing_evidence=(
+                    envelope.gate_result.missing_evidence
+                ),
+                conflicting_evidence_ids=(
+                    envelope.gate_result.conflicting_evidence_ids
+                ),
+                mode=envelope.gate_result.mode.value,
+                policy_id=envelope.gate_result.policy_id,
+                policy_version=envelope.gate_result.policy_version,
+            )
+        elif envelope.gate_result.mode == GateMode.ENFORCED:
+            self._trace(
+                "enforced_gate_disposition",
+                proposal_id=envelope.proposal.proposal_id,
+                decision_kind=envelope.proposal.decision_kind.value,
+                candidate_action=envelope.proposal.action,
+                gate_decision=envelope.gate_result.decision.value,
+                recommendation_applied=(
+                    envelope.gate_result.recommendation_applied
+                ),
+                execution=envelope.execution.to_dict(),
+                support_status=(
+                    envelope.gate_result.support_status.value
+                ),
+                reason_codes=envelope.gate_result.reason_codes,
+                mode=envelope.gate_result.mode.value,
+                policy_id=envelope.gate_result.policy_id,
+                policy_version=envelope.gate_result.policy_version,
+            )
+            if (
+                envelope.execution.disposition
+                == ExecutionDisposition.NOT_EVALUATED
+            ):
+                self.selective_enforcement_run_rejected = True
+                self._trace(
+                    "selective_enforcement_run_rejected",
+                    proposal_id=envelope.proposal.proposal_id,
+                    decision_kind=(
+                        envelope.proposal.decision_kind.value
+                    ),
+                    reason_codes=envelope.execution.reason_codes,
+                )
+        if return_envelope:
+            return observed, envelope
         return observed
-        logger.info(f"TRACE {event}: {payload}")
+
+    @staticmethod
+    def _candidate_executes(envelope):
+        if envelope.gate_result.mode != GateMode.ENFORCED:
+            return True
+        return (
+            envelope.execution.disposition
+            == ExecutionDisposition.EXECUTED
+        )
+
+    @staticmethod
+    def _shadow_recommendation_matches_actual(
+        proposal,
+        recommendation,
+    ):
+        if (
+            proposal.decision_kind == DecisionKind.RECOVERY_ACTION
+            and proposal.action.upper()
+            == "ACTIVATE_INSTRUCTION_MISMATCH_RECOVERY"
+        ):
+            return recommendation == GateDecision.SUSPICIOUS
+        if (
+            proposal.decision_kind == DecisionKind.INTERACTION_ACTION
+            and proposal.action.upper()
+            == "REQUEST_HUMAN_CLARIFICATION"
+        ):
+            return recommendation == GateDecision.ASK
+        if (
+            proposal.decision_kind == DecisionKind.INTERACTION_ACTION
+            and proposal.action.upper()
+            == "SKIP_HUMAN_CLARIFICATION"
+        ):
+            return recommendation == GateDecision.ALLOW
+        return recommendation == GateDecision.ALLOW
+
+    def _trace_finalized_outcomes(self):
+        for outcome in (
+            self.evidence_envelope_builder.drain_finalized_outcomes()
+        ):
+            self._trace(
+                "outcome_observation_recorded",
+                outcome_observation=outcome.to_dict(),
+            )
+        for envelope in (
+            self.evidence_envelope_builder.drain_finalized_envelopes()
+        ):
+            self._trace(
+                "evidence_envelope_finalized",
+                envelope=envelope.to_dict(),
+            )
 
     def _record_landmark_observation(
         self,
@@ -777,6 +960,14 @@ class LaViRA(BaseTrainer):
             source=source,
             location_id=location_id,
         )
+        evidence_item = (
+            self.evidence_envelope_builder.record_landmark_observation(
+                observation=observation,
+                episode_id=str(self.current_episode_id),
+                step=int(self.current_step),
+                relevant=bool(relevant),
+            )
+        )
         self.landmark_not_observed = observation.episode_detected
         metadata = observation.trace_metadata()
         self._trace(
@@ -784,27 +975,112 @@ class LaViRA(BaseTrainer):
             relevant=relevant,
             **metadata,
         )
+        if evidence_item is not None:
+            self._trace(
+                "evidence_item_recorded",
+                evidence_item=evidence_item.to_dict(),
+            )
+        aggregated_items = (
+            self.evidence_envelope_builder.drain_aggregated_evidence()
+        )
+        for aggregate in aggregated_items:
+            self._trace(
+                "evidence_item_recorded",
+                evidence_item=aggregate.to_dict(),
+            )
+            self._trace(
+                "landmark_conflict_quorum_recorded",
+                evidence_id=aggregate.evidence_id,
+                atomic_evidence_ids=(
+                    aggregate.provenance["atomic_evidence_ids"]
+                ),
+                observation=aggregate.observation,
+            )
+        for hypothesis, transition in (
+            self.evidence_envelope_builder
+            .drain_aggregate_hypothesis_transitions()
+        ):
+            self._trace(
+                "hypothesis_transition_recorded",
+                hypothesis=hypothesis.to_dict(),
+                transition=transition.to_dict(),
+            )
         if observation.newly_detected:
             self._trace(
                 "landmark_not_observed",
                 relevant=relevant,
                 **metadata,
             )
-            if (
-                self.landmark_mismatch_recovery
-                and self.landmark_mismatch_recovery.activate(
-                    source=observation.source,
-                    location_id=observation.location_id,
-                    negative_evidence_count=(
+            if self.landmark_mismatch_recovery:
+                aggregate_evidence_id = (
+                    self.evidence_envelope_builder
+                    .landmark_conflict_aggregate_id(
+                        episode_id=str(self.current_episode_id),
+                        landmark=observation.landmark,
+                    )
+                )
+                recovery_decision = {
+                    "action": (
+                        "ACTIVATE_INSTRUCTION_MISMATCH_RECOVERY"
+                    ),
+                    "landmark": observation.landmark,
+                    "source": observation.source,
+                    "location_id": observation.location_id,
+                    "negative_evidence_count": (
                         observation.negative_evidence_count
                     ),
+                    "aggregate_evidence_id": aggregate_evidence_id,
+                }
+                recovery_decision, recovery_envelope = (
+                    self._observe_high_level_decision(
+                        recovery_decision,
+                        DecisionKind.RECOVERY_ACTION,
+                        belief_suffix="recovery_activation",
+                        return_envelope=True,
+                    )
                 )
-            ):
+                recovery_proposal_id = (
+                    recovery_envelope.proposal.proposal_id
+                )
                 self._trace(
-                    "landmark_mismatch_recovery_activated",
-                    applies_from="next_model_decision",
-                    **self.landmark_mismatch_recovery.activation.trace_metadata(),
+                    "recovery_action_decision",
+                    decision=recovery_decision,
+                    proposal_id=recovery_proposal_id,
                 )
+                activated = False
+                if self._candidate_executes(recovery_envelope):
+                    activated = self.landmark_mismatch_recovery.activate(
+                        source=observation.source,
+                        location_id=observation.location_id,
+                        negative_evidence_count=(
+                            observation.negative_evidence_count
+                        ),
+                    )
+                if activated:
+                    self._trace(
+                        "landmark_mismatch_recovery_activated",
+                        proposal_id=recovery_proposal_id,
+                        applies_from="next_model_decision",
+                        **self.landmark_mismatch_recovery.activation.trace_metadata(),
+                    )
+                self.evidence_envelope_builder.finalize_action_outcome(
+                    episode_id=str(self.current_episode_id),
+                    proposal_id=recovery_proposal_id,
+                    end_step=int(self.current_step),
+                    observations={
+                        "boundary": "recovery_activation",
+                        "activated": bool(activated),
+                    },
+                    outcome_status=(
+                        OutcomeStatus.MATCHED
+                        if activated
+                        else OutcomeStatus.VIOLATED
+                    ),
+                )
+                self._trace_finalized_outcomes()
+            else:
+                activated = False
+            if activated:
                 if self.dialogue_recovery:
                     assessment, query_gate = (
                         self.interaction_policy.assess(
@@ -828,16 +1104,110 @@ class LaViRA(BaseTrainer):
                         "interaction_query_selected",
                         **query_gate.trace_metadata(),
                     )
+                    question_index = (
+                        len(self.dialogue_recovery.turns) + 1
+                    )
+                    question = (
+                        self.dialogue_recovery.prepare_question()
+                    )
+                    request_approved = (
+                        query_gate.approved and question is not None
+                    )
+                    interaction_decision = {
+                        "action": (
+                            "REQUEST_HUMAN_CLARIFICATION"
+                            if request_approved
+                            else "SKIP_HUMAN_CLARIFICATION"
+                        ),
+                        "question_index": question_index,
+                        "question": question,
+                        "landmark": observation.landmark,
+                        "aggregate_evidence_id": (
+                            aggregate_evidence_id
+                        ),
+                        "necessary": query_gate.necessary,
+                        "answerable": query_gate.answerable,
+                        "grounded": query_gate.grounded,
+                        "useful_for_execution": (
+                            query_gate.useful_for_execution
+                        ),
+                        "information_source": (
+                            query_gate.information_source
+                        ),
+                        "distinguishes_hypotheses": (
+                            query_gate.distinguishes_hypotheses
+                        ),
+                        "question_budget_remaining": (
+                            self.dialogue_recovery.question_budget_remaining
+                        ),
+                    }
+                    (
+                        interaction_decision,
+                        interaction_envelope,
+                    ) = (
+                        self._observe_high_level_decision(
+                            interaction_decision,
+                            DecisionKind.INTERACTION_ACTION,
+                            belief_suffix=(
+                                f"interaction_query:{question_index}"
+                            ),
+                            return_envelope=True,
+                        )
+                    )
+                    interaction_proposal_id = (
+                        interaction_envelope.proposal.proposal_id
+                    )
+                    request_approved = (
+                        request_approved
+                        and self._candidate_executes(
+                            interaction_envelope
+                        )
+                    )
+                    self._trace(
+                        "interaction_action_decision",
+                        decision=interaction_decision,
+                        proposal_id=interaction_proposal_id,
+                    )
+                    if request_approved:
+                        self._trace_dialogue_request(
+                            question_index=question_index,
+                            question=question,
+                            trigger="mismatch_quorum",
+                            proposal_id=interaction_proposal_id,
+                        )
                     turn = (
-                        self.dialogue_recovery.ask_for_help()
-                        if query_gate.approved
+                        self.dialogue_recovery
+                        .answer_prepared_question(question)
+                        if request_approved
                         else None
                     )
                     if turn is not None:
                         self._trace_dialogue_turn(
                             turn,
                             trigger="mismatch_quorum",
+                            request_already_traced=True,
+                            proposal_id=interaction_proposal_id,
                         )
+                    else:
+                        self.evidence_envelope_builder.finalize_action_outcome(
+                            episode_id=str(self.current_episode_id),
+                            proposal_id=interaction_proposal_id,
+                            end_step=int(self.current_step),
+                            observations={
+                                "boundary": (
+                                    "human_clarification_unavailable"
+                                    if request_approved
+                                    else "interaction_skipped"
+                                ),
+                                "question_index": question_index,
+                            },
+                            outcome_status=(
+                                OutcomeStatus.VIOLATED
+                                if request_approved
+                                else OutcomeStatus.MATCHED
+                            ),
+                        )
+                        self._trace_finalized_outcomes()
                 if (
                     self.decision_replay
                     and self.decision_replay.disable_after_recovery()
@@ -864,19 +1234,81 @@ class LaViRA(BaseTrainer):
             contexts.append(self.dialogue_recovery.prompt_context())
         return "\n\n".join(contexts) if contexts else None
 
-    def _trace_dialogue_turn(self, turn, *, trigger):
-        self._trace(
-            "dialogue_help_requested",
-            question_index=turn.question_index,
-            question=turn.question,
-            trigger=trigger,
-        )
+    def _trace_dialogue_request(
+        self,
+        *,
+        question_index,
+        question,
+        trigger,
+        proposal_id=None,
+    ):
+        payload = {
+            "question_index": question_index,
+            "question": question,
+            "trigger": trigger,
+        }
+        if proposal_id is not None:
+            payload["proposal_id"] = proposal_id
+        self._trace("dialogue_help_requested", **payload)
+
+    def _trace_dialogue_turn(
+        self,
+        turn,
+        *,
+        trigger,
+        request_already_traced=False,
+        proposal_id=None,
+    ):
+        if not request_already_traced:
+            self._trace_dialogue_request(
+                question_index=turn.question_index,
+                question=turn.question,
+                trigger=trigger,
+                proposal_id=proposal_id,
+            )
         self._trace(
             "dialogue_help_answered",
             question_index=turn.question_index,
             answer=turn.answer,
             trigger=trigger,
+            proposal_id=proposal_id,
         )
+        envelope_builder = getattr(
+            self, "evidence_envelope_builder", None
+        )
+        if envelope_builder is not None:
+            if proposal_id is None:
+                raise ValueError(
+                    "canonical dialogue turn requires interaction proposal"
+                )
+            evidence_item, hypothesis, transition = (
+                envelope_builder.record_dialogue_turn(
+                    turn=turn,
+                    episode_id=str(self.current_episode_id),
+                    step=int(self.current_step),
+                )
+            )
+            self._trace(
+                "evidence_item_recorded",
+                evidence_item=evidence_item.to_dict(),
+            )
+            self._trace(
+                "hypothesis_transition_recorded",
+                hypothesis=hypothesis.to_dict(),
+                transition=transition.to_dict(),
+            )
+            recovery_attempt = envelope_builder.record_recovery_attempt(
+                episode_id=str(self.current_episode_id),
+                step=int(self.current_step),
+                question_index=turn.question_index,
+                produced_evidence_ids=(evidence_item.evidence_id,),
+                hypothesis_ids=(hypothesis.hypothesis_id,),
+                proposal_id=proposal_id,
+            )
+            self._trace(
+                "recovery_attempt_recorded",
+                recovery_attempt=recovery_attempt.to_dict(),
+            )
         self._trace(
             "dialogue_facts_updated",
             question_index=turn.question_index,
@@ -885,6 +1317,64 @@ class LaViRA(BaseTrainer):
             instruction_patch=asdict(turn.instruction_patch),
             number_of_questions=len(self.dialogue_recovery.turns),
             trigger=trigger,
+            proposal_id=proposal_id,
+        )
+        if envelope_builder is not None:
+            envelope_builder.finalize_action_outcome(
+                episode_id=str(self.current_episode_id),
+                proposal_id=proposal_id,
+                end_step=int(self.current_step),
+                observations={
+                    "boundary": "human_clarification_answer",
+                    "question_index": turn.question_index,
+                    "answer_received": True,
+                },
+                outcome_status=OutcomeStatus.MATCHED,
+            )
+            self._trace_finalized_outcomes()
+
+    def _trace_dialogue_validation(
+        self,
+        outcome,
+        *,
+        boundary,
+        observation,
+        **trace_payload,
+    ):
+        self._trace(
+            "dialogue_execution_validated",
+            **outcome.trace_metadata(),
+            boundary=boundary,
+            **trace_payload,
+        )
+        envelope_builder = getattr(
+            self, "evidence_envelope_builder", None
+        )
+        if envelope_builder is None:
+            return
+        turn = next(
+            turn
+            for turn in reversed(self.dialogue_recovery.turns)
+            if turn.question_index == outcome.question_index
+        )
+        evidence_item, hypothesis, transition = (
+            envelope_builder.record_dialogue_validation(
+                outcome=outcome,
+                turn=turn,
+                episode_id=str(self.current_episode_id),
+                step=int(self.current_step),
+                boundary=boundary,
+                observation=observation,
+            )
+        )
+        self._trace(
+            "evidence_item_recorded",
+            evidence_item=evidence_item.to_dict(),
+        )
+        self._trace(
+            "hypothesis_transition_recorded",
+            hypothesis=hypothesis.to_dict(),
+            transition=transition.to_dict(),
         )
 
     def _validate_dialogue_stop_proposal(self, bbox):
@@ -899,18 +1389,148 @@ class LaViRA(BaseTrainer):
         visibility = bbox.get(
             "clarification_landmark_visibility", "unknown"
         )
-        outcome = self.dialogue_recovery.validate_stop_proposal(visibility)
-        self._trace(
-            "dialogue_execution_validated",
-            **outcome.trace_metadata(),
+        workflow = RecoveryInteractionWorkflow(self.dialogue_recovery)
+        directive = workflow.evaluate_stop_proposal(visibility)
+        outcome = directive.validation
+        self._trace_dialogue_validation(
+            outcome,
             boundary="stop_proposal",
+            observation={
+                "clarification_landmark_visibility": visibility,
+            },
             clarification_landmark_visibility=visibility,
         )
+        if outcome.terminal_reason == "clarification_budget_exhausted":
+            self.recovery_terminal_reason = outcome.terminal_reason
+            failed_count = (
+                self.dialogue_recovery.failed_clarification_count
+            )
+            self._trace(
+                "recovery_terminal_selected",
+                success=False,
+                terminal_reason=outcome.terminal_reason,
+                question_index=outcome.question_index,
+                failed_clarification_count=failed_count,
+            )
         if outcome.next_action != "requery":
             return True
 
-        turn = self.dialogue_recovery.ask_for_help()
+        question = directive.prepared_question
+        if question is None:
+            self._trace(
+                "dialogue_requery_unavailable",
+                question_budget_remaining=(
+                    self.dialogue_recovery.question_budget_remaining
+                ),
+            )
+            return True
+
+        question_index = len(self.dialogue_recovery.turns) + 1
+        envelope_builder = getattr(
+            self, "evidence_envelope_builder", None
+        )
+        interaction_proposal_id = None
+        if envelope_builder is not None:
+            landmark = self.dialogue_recovery.unreliable_landmark
+            aggregate_evidence_id = (
+                envelope_builder.landmark_conflict_aggregate_id(
+                    episode_id=str(self.current_episode_id),
+                    landmark=landmark,
+                )
+            )
+            interaction_decision = {
+                "action": "REQUEST_HUMAN_CLARIFICATION",
+                "question_index": question_index,
+                "question": question,
+                "landmark": landmark,
+                "aggregate_evidence_id": aggregate_evidence_id,
+                "necessary": True,
+                "answerable": True,
+                "grounded": True,
+                "useful_for_execution": True,
+                "information_source": "user",
+                "distinguishes_hypotheses": (
+                    "the previous clarification is incorrect",
+                    "a different landmark or location is required",
+                ),
+                "question_budget_remaining": (
+                    self.dialogue_recovery.question_budget_remaining
+                ),
+            }
+            (
+                interaction_decision,
+                interaction_envelope,
+            ) = self._observe_high_level_decision(
+                interaction_decision,
+                DecisionKind.INTERACTION_ACTION,
+                belief_suffix=(
+                    f"interaction_requery:{question_index}"
+                ),
+                return_envelope=True,
+            )
+            interaction_proposal_id = (
+                interaction_envelope.proposal.proposal_id
+            )
+            self._trace(
+                "interaction_action_decision",
+                decision=interaction_decision,
+                proposal_id=interaction_proposal_id,
+                trigger="failed_stop_validation",
+            )
+            if not self._candidate_executes(interaction_envelope):
+                disposition = (
+                    interaction_envelope.execution.disposition
+                )
+                terminal_reason = (
+                    "selective_enforcement_policy_error"
+                    if disposition
+                    == ExecutionDisposition.NOT_EVALUATED
+                    else "clarification_requery_rejected"
+                )
+                self.recovery_terminal_reason = terminal_reason
+                envelope_builder.finalize_action_outcome(
+                    episode_id=str(self.current_episode_id),
+                    proposal_id=interaction_proposal_id,
+                    end_step=int(self.current_step),
+                    observations={
+                        "boundary": "interaction_candidate_rejected",
+                        "question_index": question_index,
+                        "execution_disposition": disposition.value,
+                    },
+                    outcome_status=OutcomeStatus.VIOLATED,
+                )
+                self._trace_finalized_outcomes()
+                self._trace(
+                    "recovery_terminal_selected",
+                    success=False,
+                    terminal_reason=terminal_reason,
+                    question_index=outcome.question_index,
+                    failed_clarification_count=(
+                        self.dialogue_recovery
+                        .failed_clarification_count
+                    ),
+                )
+                return True
+        self._trace_dialogue_request(
+            question_index=question_index,
+            question=question,
+            trigger="failed_stop_validation",
+            proposal_id=interaction_proposal_id,
+        )
+        turn = workflow.request_prepared_clarification(question)
         if turn is None:
+            if envelope_builder is not None:
+                envelope_builder.finalize_action_outcome(
+                    episode_id=str(self.current_episode_id),
+                    proposal_id=interaction_proposal_id,
+                    end_step=int(self.current_step),
+                    observations={
+                        "boundary": "human_clarification_unavailable",
+                        "question_index": question_index,
+                    },
+                    outcome_status=OutcomeStatus.VIOLATED,
+                )
+                self._trace_finalized_outcomes()
             self._trace(
                 "dialogue_requery_unavailable",
                 question_budget_remaining=(
@@ -922,6 +1542,8 @@ class LaViRA(BaseTrainer):
         self._trace_dialogue_turn(
             turn,
             trigger="failed_stop_validation",
+            request_already_traced=True,
+            proposal_id=interaction_proposal_id,
         )
         self._trace(
             "dialogue_requery_executed",
@@ -945,10 +1567,13 @@ class LaViRA(BaseTrainer):
             )
         )
         if outcome is not None:
-            self._trace(
-                "dialogue_execution_validated",
-                **outcome.trace_metadata(),
+            self._trace_dialogue_validation(
+                outcome,
                 boundary="replacement_observation",
+                observation={
+                    "clarification_landmark_visibility": visibility,
+                    "evidence_source": source,
+                },
                 evidence_source=source,
                 clarification_landmark_visibility=visibility,
             )
@@ -1009,6 +1634,14 @@ class LaViRA(BaseTrainer):
         metric['spl'] = metric['success'] * gt_length / max(gt_length, metric['path_length'])
         metric['ndtw'] = np.exp(-dtw_distance / (len(gt_path) * 3.))
         metric['sdtw'] = metric['ndtw'] * metric['success']
+        terminal_reason = getattr(self, "recovery_terminal_reason", None)
+        if self.dialogue_recovery:
+            RecoveryInteractionWorkflow(
+                self.dialogue_recovery
+            ).apply_terminal_result(
+                metric,
+                terminal_reason=terminal_reason,
+            )
         self.state_eps[ep_id] = metric
         if self.decision_replay:
             self.decision_replay.validate_episode_end()
@@ -1020,11 +1653,21 @@ class LaViRA(BaseTrainer):
                 bool(metric["success"]),
                 can_requery=False,
             )
-            self._trace(
-                "dialogue_execution_validated",
-                **validated_turn.trace_metadata(),
+            self._trace_dialogue_validation(
+                validated_turn,
+                boundary="episode_outcome",
+                observation={
+                    "success": bool(metric["success"]),
+                    "distance_to_goal": metric["distance_to_goal"],
+                },
                 distance_to_goal=metric["distance_to_goal"],
             )
+        self.evidence_envelope_builder.finalize_episode(
+            episode_id=str(ep_id),
+            end_step=int(self.current_step),
+            metrics=metric,
+        )
+        self._trace_finalized_outcomes()
         self._trace("episode_end", metrics=metric)
         split = self.config.TASK_CONFIG.DATASET.SPLIT
         fname = os.path.join(self.config.EVAL_CKPT_PATH_DIR,
@@ -1272,6 +1915,7 @@ class LaViRA(BaseTrainer):
         self.destination = "goal"
         self.classes = self.base_classes.copy()
         self.current_episode_id = self.envs.current_episodes()[0].episode_id
+        self.recovery_terminal_reason = None
         if self.decision_replay:
             self.decision_replay.prepare_episode(self.current_episode_id)
         if self.config.INJECTION.ENABLED:
@@ -1286,6 +1930,7 @@ class LaViRA(BaseTrainer):
             injections,
         )
         self.instruction = injection_result.effective_instruction
+        self.original_instruction = self.instruction
         injected_landmark = (
             injection_result.injection.injected_landmark
             if injection_result.applied and injection_result.injection

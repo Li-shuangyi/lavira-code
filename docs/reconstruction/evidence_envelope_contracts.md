@@ -1,6 +1,6 @@
 # Evidence Envelope Data Contracts
 
-Status: **stable v1 — confirmed 2026-07-29**
+Status: **stable v1 + experimental R3 schema 2.0 — 2026-07-29**
 
 ## Terminology
 
@@ -26,7 +26,8 @@ Required fields:
   `human_feedback`.
 - `evidence_level`: `atomic`, `aggregated`, or `derived`. Temporal persistence
   is represented as aggregated/derived evidence, not as a source modality.
-- `source`: producing component or information source.
+- `producer`: canonical component that produced the EvidenceItem. Source
+  details from upstream observations remain in `provenance`.
 - `episode_id`, `step`: temporal scope.
 - `claim`: normalized proposition being supported or challenged.
 - `relation`: `supports`, `conflicts`, or `unknown`.
@@ -44,6 +45,10 @@ Required fields:
 - `active_instruction_patches`.
 - `active_hypotheses`.
 - `evidence_ids`.
+- `hypothesis_revision_refs`: one
+  `hypothesis_id + through_transition_id` pair for every active hypothesis.
+  The transition watermark identifies the exact append-only state visible to
+  this decision, including when multiple transitions share one step.
 
 ### `HypothesisState`
 
@@ -120,8 +125,9 @@ policy.
 Required fields:
 
 - `proposal_id`, `episode_id`, `step`.
-- `decision_kind`: `language_action` or `vision_action`; each kind selects a
-  validated typed parameters payload.
+- `decision_kind`: `language_action`, `vision_action`, `recovery_action`, or
+  `interaction_action`; each kind selects a validated typed parameters
+  payload.
 - `action`: normalized high-level action.
 - `parameters`: direction, target, waypoint, or terminal reason.
 - `evidence_ids`.
@@ -138,13 +144,42 @@ Required fields:
 - `proposal_id`.
 - `mode`: `observe_only`, `shadow`, or `enforced`.
 - `decision`: `allow`, `gather_evidence`, `suspicious`, `ask`, or `terminate`.
-- `support_status`: `sufficient`, `insufficient`, or `conflicting`.
+- `support_status`: `sufficient`, `insufficient`, `conflicting`, or `unknown`.
 - `reason_codes`.
 - `missing_evidence`.
 - `conflicting_evidence_ids`.
+- `policy_id`, `policy_version`.
+- `recommendation_applied`.
 
-In the first prototype, `mode` must be `observe_only` and `decision` cannot
-change the existing action.
+In observe-only mode, `decision` must be `allow`. In both observe-only and
+shadow mode, `recommendation_applied` must be false. In shadow mode,
+`decision` is a counterfactual recommendation; `EvidenceEnvelope.proposal`
+remains the existing LaViRA action and the runtime action.
+
+In enforced mode, `recommendation_applied` means the Gate had authority over
+the candidate disposition. It does not mean the Gate disagreed with legacy
+behavior.
+
+### `ActionExecution` (experimental schema 2.0)
+
+The runtime disposition of one enforced candidate.
+
+Required fields:
+
+- `proposal_id`.
+- `disposition`: `executed`, `deferred`, `rejected`, or `not_evaluated`.
+- `executed_action`, present only for `executed`.
+- `reason_codes`.
+
+An `executed_action` contains the candidate `proposal_id`, exact `action` and
+`parameters`, and the runtime `executor`. Schema 2.0 rejects an executed
+identity that differs from the candidate. Non-executed dispositions cannot
+contain an executed action.
+
+`executed`, `deferred`, and `rejected` require
+`recommendation_applied=true`. `not_evaluated` is reserved for contained
+policy/contract errors, requires `recommendation_applied=false`, and rejects
+the candidate Run.
 
 ### `OutcomeObservation`
 
@@ -172,14 +207,28 @@ Required fields:
 - `gate_result`.
 - `outcome_ref`, nullable until validation.
 
+The existing `EvidenceEnvelope` class retains schema-1 semantics and rejects
+an enforced GateResult.
+
+### `EnforcedEvidenceEnvelope` (experimental schema 2.0)
+
+Schema 2.0 represents an enforced candidate, not a historical action already
+executed by LaViRA. It adds the required `execution` record and accepts only
+`recovery_action` or `interaction_action`. LA/VA remain schema-1 shadow
+records and cannot enter this contract.
+
 ## Compatibility policy
 
 - Additive optional fields are backward compatible within a major version.
 - Removing a field, changing its meaning, or tightening accepted values
   requires a major version.
 - Producers must emit an explicit `schema_version`.
-- Consumers must reject unsupported major versions instead of silently
-  guessing.
+- Correctness-sensitive consumers must hard-reject every unsupported exact
+  version; they may not interpret 1.2 as 1.1.
+- Non-authoritative observability consumers may skip an unsupported record
+  only when they append an audit containing schema name, version,
+  decision kind, action, and reason.
+- Supported records dispatch on exact `schema_version + decision_kind`.
 - Unknown optional fields must be preserved by pass-through adapters.
 - Legacy trace events remain valid inputs through explicit adapters; they are
   not silently reinterpreted as native contract records.
@@ -197,3 +246,25 @@ semantics silently:
 3. Calibrated numeric confidence, after a calibration protocol exists.
 4. Expansion of normalized actions beyond current LA/VA decisions.
 5. Additional provenance fields for new producers.
+
+## R2 experimental extensions
+
+Schema 1.2 remains experimental. R2 verifies its exact historical belief
+addressing and mixed-version consumer policy without promoting 1.2 to the
+stable v1 contract. Promotion requires the separately reviewed R3 gate.
+
+## R3.0 experimental extension
+
+Schema 2.0 is intentionally a separate major-version dataclass rather than an
+in-place reinterpretation of schema 1.x. Its current scope is local contract
+and policy-error tests only:
+
+- exact candidate → GateResult → execution linkage;
+- enforced authority restricted to recovery/interaction;
+- LA/VA remain shadow and unapplied;
+- policy errors do not Ask, apply a patch, or claim execution;
+- bounded gather is preferred, otherwise safe termination, and the Run is
+  rejected.
+
+This does not authorize runtime enforcement, deterministic parity replay, or
+a live navigation experiment.

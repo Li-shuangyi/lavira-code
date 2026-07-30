@@ -1,0 +1,14 @@
+# Documentation Archive
+
+Archived documents preserve historical experiment evidence, pre-registered
+proposals, superseded mechanism descriptions, and milestone records. They are
+not current operating instructions or project consensus.
+
+## Collections
+
+- [`2026-07-r0-r2/`](2026-07-r0-r2/) — controlled mismatch experiments,
+  pre-reconstruction mechanism notes, and detailed R1/R2 audit records
+
+Historical paths, commands, configuration values, and links inside archived
+documents may describe the repository state at the time they were written.
+Use active documentation and the project ISA for current behavior.

@@ -64,6 +64,7 @@ class ExecutionValidation:
     success: bool
     next_action: str
     reason: str
+    terminal_reason: Optional[str] = None
 
     def trace_metadata(self) -> Dict[str, Any]:
         return asdict(self)
@@ -76,7 +77,7 @@ class DialogueRecovery:
         self,
         unreliable_landmark: str,
         provider: HumanHelpProvider,
-        max_questions: int = 4,
+        max_questions: int = 3,
     ) -> None:
         unreliable_landmark = str(unreliable_landmark).strip()
         if not unreliable_landmark:
@@ -100,6 +101,12 @@ class DialogueRecovery:
         return max(0, self.max_questions - len(self.turns))
 
     @property
+    def failed_clarification_count(self) -> int:
+        return sum(
+            turn.fact_status == "rolled_back" for turn in self.turns
+        )
+
+    @property
     def active_fact_status(self) -> Optional[str]:
         return self.turns[-1].fact_status if self.turns else None
 
@@ -107,21 +114,39 @@ class DialogueRecovery:
     def has_provisional_patch(self) -> bool:
         return self.active_fact_status == "provisional"
 
-    def ask_for_help(self) -> Optional[DialogueTurn]:
+    def prepare_question(self) -> Optional[str]:
+        """Return the next question without contacting the provider."""
         if self.resolved or len(self.turns) >= self.max_questions:
             return None
-        if self.turns:
-            question = (
+        if len(self.turns) == 1:
+            return (
                 "The previous clarification did not match the subsequent "
-                "navigation evidence. What different landmark or location "
-                "should I use to complete the task?"
+                "navigation evidence. Name a different visible landmark or "
+                "location, and describe where it is relative to the route."
             )
-        else:
-            question = (
-                f"I cannot verify the landmark '{self.unreliable_landmark}' "
-                "after checking multiple views. What landmark or location "
-                "should I use instead to complete the navigation task?"
+        if self.turns:
+            return (
+                "The previous two clarifications both failed execution "
+                "validation. Give one exact currently visible landmark, "
+                "together with the turn direction and approximate distance "
+                "from it to the destination."
             )
+        return (
+            f"I cannot verify the landmark '{self.unreliable_landmark}' "
+            "after checking multiple views. What landmark or location "
+            "should I use instead to complete the navigation task?"
+        )
+
+    def answer_prepared_question(
+        self,
+        question: str,
+    ) -> Optional[DialogueTurn]:
+        """Execute a previously prepared request against the provider."""
+        expected_question = self.prepare_question()
+        if expected_question is None:
+            return None
+        if str(question) != expected_question:
+            raise ValueError("prepared question is no longer current")
         answer = str(self.provider.answer(question)).strip()
         if not answer:
             raise ValueError("human help provider returned an empty answer")
@@ -139,6 +164,13 @@ class DialogueRecovery:
         )
         self.turns.append(turn)
         return turn
+
+    def ask_for_help(self) -> Optional[DialogueTurn]:
+        """Backward-compatible prepare-and-answer convenience boundary."""
+        question = self.prepare_question()
+        if question is None:
+            return None
+        return self.answer_prepared_question(question)
 
     def prompt_context(self) -> str:
         if not self.resolved:
@@ -203,6 +235,18 @@ class DialogueRecovery:
                     "another useful query is available within budget."
                 ),
             )
+        if can_requery and self.question_budget_remaining == 0:
+            return ExecutionValidation(
+                question_index=turn.question_index,
+                fact_status=turn.fact_status,
+                success=False,
+                next_action="safe_terminate",
+                reason=(
+                    "All allowed clarification answers failed execution "
+                    "validation; the clarification budget is exhausted."
+                ),
+                terminal_reason="clarification_budget_exhausted",
+            )
         return ExecutionValidation(
             question_index=turn.question_index,
             fact_status=turn.fact_status,
@@ -253,7 +297,7 @@ def create_scripted_dialogue_recovery(
     enabled: bool,
     unreliable_landmark: Optional[str],
     replacement_landmark: Optional[str],
-    max_questions: int = 4,
+    max_questions: int = 3,
 ) -> Optional[DialogueRecovery]:
     if not enabled or not unreliable_landmark or not replacement_landmark:
         return None

@@ -1,23 +1,44 @@
-"""L1 observe-only Evidence Envelope builder."""
+"""Transitional Evidence Envelope construction and workflow seam."""
 
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, Tuple
 
 from .contracts import (
+    BeliefSnapshot,
     DecisionGateResult,
     DecisionKind,
+    EnforcedEvidenceEnvelope,
     EvidenceEnvelope,
+    EvidenceModality,
     GateDecision,
     GateMode,
+    HypothesisRevisionRef,
+    OutcomeObservation,
+    OutcomeStatus,
+    RecoveryAttempt,
+    RecoveryAttemptStatus,
+    RECOVERY_SCHEMA_VERSION,
+    SHADOW_SCHEMA_VERSION,
+    SCHEMA_VERSION,
     SupportStatus,
 )
+from .belief_store import BeliefStore
 from .legacy_adapter import LegacyDecisionAdapter
+from .evidence_store import EvidenceStore
+from .hypothesis_store import HypothesisStore
+from .landmark_conflict_aggregator import (
+    LandmarkConflictEvidenceAggregator,
+)
+from .outcome_store import OutcomeStore
+from .recovery_attempt_store import RecoveryAttemptStore
+from .selective_enforcement import SelectiveEnforcementDispatcher
 
 
-class ObserveOnlyEnvelopeBuilder:
+class EvidenceEnvelopeBuilder:
     """Build an envelope and preserve the exact source decision object."""
 
     def __init__(
@@ -25,11 +46,43 @@ class ObserveOnlyEnvelopeBuilder:
         run_id: str,
         experiment_id: str,
         adapter: LegacyDecisionAdapter = None,
+        evidence_store: EvidenceStore = None,
+        hypothesis_store: HypothesisStore = None,
+        belief_store: BeliefStore = None,
+        outcome_store: OutcomeStore = None,
+        recovery_attempt_store: RecoveryAttemptStore = None,
+        gate_policy=None,
+        conflict_aggregator: LandmarkConflictEvidenceAggregator = None,
+        enforcement_dispatcher: SelectiveEnforcementDispatcher = None,
     ) -> None:
         self.run_id = run_id
         self.experiment_id = experiment_id
         self.adapter = adapter or LegacyDecisionAdapter()
+        self.evidence_store = evidence_store or EvidenceStore()
+        self.hypothesis_store = hypothesis_store or HypothesisStore()
+        self.belief_store = belief_store or BeliefStore()
+        self.outcome_store = outcome_store or OutcomeStore()
+        self.recovery_attempt_store = (
+            recovery_attempt_store or RecoveryAttemptStore()
+        )
+        self.gate_policy = gate_policy
+        self.conflict_aggregator = (
+            conflict_aggregator
+            or LandmarkConflictEvidenceAggregator()
+        )
+        self.enforcement_dispatcher = (
+            enforcement_dispatcher or SelectiveEnforcementDispatcher()
+        )
         self.sequence = 0
+        self._pending_proposals = {}
+        self._proposals_by_id = {}
+        self._envelopes_by_proposal = {}
+        self._finalized_outcomes = []
+        self._finalized_envelopes = []
+        self._aggregated_landmark_keys = set()
+        self._landmark_conflict_aggregate_ids = {}
+        self._new_aggregated_evidence = []
+        self._new_aggregate_hypothesis_transitions = []
 
     def observe(
         self,
@@ -39,7 +92,32 @@ class ObserveOnlyEnvelopeBuilder:
         episode_id: str,
         step: int,
         belief_id: str,
-    ) -> Tuple[Dict[str, Any], EvidenceEnvelope]:
+        original_instruction: str = "not_available_at_adapter_boundary",
+        active_instruction_patches: Tuple[Dict[str, Any], ...] = (),
+    ) -> Tuple[
+        Dict[str, Any],
+        EvidenceEnvelope | EnforcedEvidenceEnvelope,
+    ]:
+        self._finalize_pending(
+            episode_id=str(episode_id),
+            end_step=int(step),
+            observations={"boundary": "next_high_level_decision"},
+            outcome_status=OutcomeStatus.INCONCLUSIVE,
+        )
+        active_hypothesis_ids = (
+            self.hypothesis_store.active_ids_for_episode(episode_id)
+        )
+        hypothesis_revision_refs = tuple(
+            HypothesisRevisionRef(
+                hypothesis_id=hypothesis_id,
+                through_transition_id=(
+                    self.hypothesis_store.get(
+                        hypothesis_id
+                    ).transition_ids[-1]
+                ),
+            )
+            for hypothesis_id in active_hypothesis_ids
+        )
         proposal = self.adapter.to_action_proposal(
             decision=decision,
             decision_kind=decision_kind,
@@ -47,28 +125,418 @@ class ObserveOnlyEnvelopeBuilder:
             step=step,
             sequence=self.sequence,
             belief_id=belief_id,
+            evidence_ids=self.evidence_store.ids_for_episode(episode_id),
+            uncertainty_state_id=(
+                active_hypothesis_ids[0]
+                if active_hypothesis_ids
+                else None
+            ),
         )
-        self.sequence += 1
-        gate_result = DecisionGateResult(
-            proposal_id=proposal.proposal_id,
-            mode=GateMode.OBSERVE_ONLY,
-            decision=GateDecision.ALLOW,
-            support_status=SupportStatus.UNKNOWN,
-            reason_codes=("legacy_decision_observed",),
-            missing_evidence=(),
-            conflicting_evidence_ids=(),
-        )
-        envelope = EvidenceEnvelope(
-            run_id=self.run_id,
-            experiment_id=self.experiment_id,
+        belief = BeliefSnapshot(
+            belief_id=belief_id,
             episode_id=str(episode_id),
             step=int(step),
-            proposal=proposal,
-            belief_ref=belief_id,
-            evidence_refs=proposal.evidence_ids,
-            gate_result=gate_result,
+            original_instruction=str(original_instruction),
+            active_instruction_patches=active_instruction_patches,
+            active_hypotheses=active_hypothesis_ids,
+            evidence_ids=proposal.evidence_ids,
+            hypothesis_revision_refs=hypothesis_revision_refs,
         )
+        if proposal.proposal_id in self._proposals_by_id:
+            raise ValueError(
+                f"duplicate proposal_id: {proposal.proposal_id}"
+            )
+        self.belief_store.append(belief)
+        self._proposals_by_id[proposal.proposal_id] = proposal
+        self.sequence += 1
+        gate_result = self._evaluate_gate(proposal, belief)
+        common_envelope = {
+            "run_id": self.run_id,
+            "experiment_id": self.experiment_id,
+            "episode_id": str(episode_id),
+            "step": int(step),
+            "proposal": proposal,
+            "belief_ref": belief_id,
+            "evidence_refs": proposal.evidence_ids,
+            "gate_result": gate_result,
+        }
+        if gate_result.mode == GateMode.ENFORCED:
+            envelope = EnforcedEvidenceEnvelope(
+                **common_envelope,
+                execution=self.enforcement_dispatcher.disposition(
+                    proposal=proposal,
+                    gate_result=gate_result,
+                ),
+            )
+        else:
+            envelope = EvidenceEnvelope(
+                **common_envelope,
+                schema_version=(
+                    RECOVERY_SCHEMA_VERSION
+                    if proposal.decision_kind
+                    in {
+                        DecisionKind.RECOVERY_ACTION,
+                        DecisionKind.INTERACTION_ACTION,
+                    }
+                    else SHADOW_SCHEMA_VERSION
+                    if gate_result.mode == GateMode.SHADOW
+                    else SCHEMA_VERSION
+                ),
+            )
+        self._pending_proposals[str(episode_id)] = proposal
+        self._envelopes_by_proposal[proposal.proposal_id] = envelope
         return decision, envelope
+
+    def _evaluate_gate(
+        self,
+        proposal,
+        belief,
+    ) -> DecisionGateResult:
+        if self.gate_policy is None:
+            return DecisionGateResult(
+                proposal_id=proposal.proposal_id,
+                mode=GateMode.OBSERVE_ONLY,
+                decision=GateDecision.ALLOW,
+                support_status=SupportStatus.UNKNOWN,
+                reason_codes=("legacy_decision_observed",),
+                missing_evidence=(),
+                conflicting_evidence_ids=(),
+            )
+        evidence_items = tuple(
+            self.evidence_store.get(evidence_id)
+            for evidence_id in proposal.evidence_ids
+        )
+        hypotheses = tuple(
+            self.hypothesis_store.get(hypothesis_id)
+            for hypothesis_id in belief.active_hypotheses
+        )
+        try:
+            return self.gate_policy.evaluate(
+                proposal=proposal,
+                belief=belief,
+                evidence_items=evidence_items,
+                hypotheses=hypotheses,
+            )
+        except Exception as error:
+            return self.gate_policy.fail_open(proposal, error)
+
+    def record_landmark_observation(
+        self,
+        *,
+        observation: Any,
+        episode_id: str,
+        step: int,
+        relevant: bool,
+    ):
+        item = self.adapter.landmark_observation_to_evidence(
+            observation=observation,
+            episode_id=episode_id,
+            step=step,
+            sequence=len(self.evidence_store.ids_for_episode(episode_id)),
+            relevant=relevant,
+        )
+        if item is not None:
+            self.evidence_store.append(item)
+            aggregate_key = (
+                str(episode_id),
+                str(item.claim.get("subject")),
+            )
+            if aggregate_key not in self._aggregated_landmark_keys:
+                episode_items = tuple(
+                    self.evidence_store.get(evidence_id)
+                    for evidence_id
+                    in self.evidence_store.ids_for_episode(episode_id)
+                )
+                aggregate = self.conflict_aggregator.aggregate(
+                    trigger_item=item,
+                    evidence_items=episode_items,
+                    episode_id=episode_id,
+                    step=step,
+                    sequence=len(episode_items),
+                )
+                if aggregate is not None:
+                    self.evidence_store.append(aggregate)
+                    self._aggregated_landmark_keys.add(aggregate_key)
+                    self._landmark_conflict_aggregate_ids[
+                        aggregate_key
+                    ] = aggregate.evidence_id
+                    self._new_aggregated_evidence.append(aggregate)
+                    state, transition = (
+                        self.hypothesis_store.open_instruction_mismatch(
+                            episode_id=episode_id,
+                            step=step,
+                            evidence_ids=(aggregate.evidence_id,),
+                        )
+                    )
+                    self._new_aggregate_hypothesis_transitions.append(
+                        (state, transition)
+                    )
+        return item
+
+    def drain_aggregated_evidence(self):
+        items = tuple(self._new_aggregated_evidence)
+        self._new_aggregated_evidence.clear()
+        return items
+
+    def drain_aggregate_hypothesis_transitions(self):
+        transitions = tuple(
+            self._new_aggregate_hypothesis_transitions
+        )
+        self._new_aggregate_hypothesis_transitions.clear()
+        return transitions
+
+    def landmark_conflict_aggregate_id(
+        self,
+        *,
+        episode_id: str,
+        landmark: str,
+    ):
+        return self._landmark_conflict_aggregate_ids.get(
+            (str(episode_id), str(landmark))
+        )
+
+    def get_proposal(self, proposal_id: str):
+        return self._proposals_by_id[str(proposal_id)]
+
+    def record_dialogue_turn(
+        self,
+        *,
+        turn: Any,
+        episode_id: str,
+        step: int,
+    ):
+        item = self.adapter.dialogue_turn_to_evidence(
+            turn=turn,
+            episode_id=episode_id,
+            step=step,
+            sequence=len(self.evidence_store.ids_for_episode(episode_id)),
+        )
+        self.evidence_store.append(item)
+        state, transition = self.hypothesis_store.open_instruction_mismatch(
+            episode_id=episode_id,
+            step=step,
+            evidence_ids=(item.evidence_id,),
+        )
+        return item, state, transition
+
+    def record_recovery_attempt(
+        self,
+        *,
+        episode_id: str,
+        step: int,
+        question_index: int,
+        produced_evidence_ids: Tuple[str, ...],
+        hypothesis_ids: Tuple[str, ...],
+        proposal_id: str,
+    ) -> RecoveryAttempt:
+        if not produced_evidence_ids or not hypothesis_ids:
+            raise ValueError(
+                "completed recovery attempt requires produced evidence "
+                "and a hypothesis"
+            )
+        proposal = self._proposals_by_id.get(str(proposal_id))
+        if proposal is None:
+            raise ValueError(
+                "recovery attempt proposal_id does not resolve"
+            )
+        if (
+            proposal.episode_id != str(episode_id)
+            or proposal.decision_kind
+            != DecisionKind.INTERACTION_ACTION
+            or proposal.action.upper()
+            != "REQUEST_HUMAN_CLARIFICATION"
+        ):
+            raise ValueError(
+                "recovery attempt must reference a same-episode "
+                "human-clarification interaction proposal"
+            )
+        if int(proposal.parameters.get("question_index", -1)) != int(
+            question_index
+        ):
+            raise ValueError(
+                "recovery attempt question_index does not match proposal"
+            )
+        for evidence_id in produced_evidence_ids:
+            item = self.evidence_store.get(evidence_id)
+            if (
+                item.episode_id != str(episode_id)
+                or item.step != int(step)
+                or item.step < proposal.step
+                or evidence_id in proposal.evidence_ids
+                or item.source_modality
+                != EvidenceModality.HUMAN_FEEDBACK
+                or int(item.provenance.get("question_index", -1))
+                != int(question_index)
+                or item.observation.get("question")
+                != proposal.parameters.get("question")
+            ):
+                raise ValueError(
+                    "recovery attempt evidence must be the matching "
+                    "post-proposal human answer"
+                )
+        for hypothesis_id in hypothesis_ids:
+            hypothesis = self.hypothesis_store.get(hypothesis_id)
+            if hypothesis.episode_id != str(episode_id):
+                raise ValueError(
+                    "recovery attempt hypothesis episode mismatch"
+                )
+        if (
+            proposal.uncertainty_state_id is not None
+            and proposal.uncertainty_state_id not in hypothesis_ids
+        ):
+            raise ValueError(
+                "recovery attempt does not reference proposal uncertainty"
+            )
+        attempt = RecoveryAttempt(
+            recovery_attempt_id=(
+                f"recovery:{episode_id}:{step}:human_clarification:"
+                f"{question_index}"
+            ),
+            episode_id=str(episode_id),
+            step=int(step),
+            action="request_human_clarification",
+            expected_information_or_recovery=(
+                "obtain a replacement for the unreliable instruction "
+                "landmark"
+            ),
+            status=RecoveryAttemptStatus.COMPLETED,
+            produced_evidence_ids=produced_evidence_ids,
+            hypothesis_ids=hypothesis_ids,
+            proposal_id=proposal_id,
+        )
+        self.recovery_attempt_store.append(attempt)
+        return attempt
+
+    def finalize_action_outcome(
+        self,
+        *,
+        episode_id: str,
+        proposal_id: str,
+        end_step: int,
+        observations: Dict[str, Any],
+        outcome_status: OutcomeStatus,
+    ) -> None:
+        pending = self._pending_proposals.get(str(episode_id))
+        if pending is None or pending.proposal_id != str(proposal_id):
+            raise ValueError(
+                "typed outcome must finalize the current pending proposal"
+            )
+        self._finalize_pending(
+            episode_id=str(episode_id),
+            end_step=int(end_step),
+            observations=observations,
+            outcome_status=outcome_status,
+        )
+
+    def record_dialogue_validation(
+        self,
+        *,
+        outcome: Any,
+        turn: Any,
+        episode_id: str,
+        step: int,
+        boundary: str,
+        observation: Dict[str, Any],
+    ):
+        item = self.adapter.dialogue_validation_to_evidence(
+            outcome=outcome,
+            turn=turn,
+            episode_id=episode_id,
+            step=step,
+            sequence=len(self.evidence_store.ids_for_episode(episode_id)),
+            boundary=boundary,
+            observation=observation,
+        )
+        self.evidence_store.append(item)
+        state, transition = (
+            self.hypothesis_store.resolve_instruction_mismatch(
+                episode_id=episode_id,
+                step=step,
+                evidence_ids=(item.evidence_id,),
+                validation_succeeded=bool(outcome.success),
+            )
+        )
+        return item, state, transition
+
+    def finalize_episode(
+        self,
+        *,
+        episode_id: str,
+        end_step: int,
+        metrics: Dict[str, Any],
+    ) -> None:
+        proposal = self._pending_proposals.get(str(episode_id))
+        if proposal is None:
+            return
+        is_stop = proposal.action.upper() == "STOP"
+        success = bool(metrics.get("success"))
+        status = (
+            OutcomeStatus.MATCHED
+            if is_stop and success
+            else OutcomeStatus.VIOLATED
+            if is_stop and not success
+            else OutcomeStatus.INCONCLUSIVE
+        )
+        self._finalize_pending(
+            episode_id=str(episode_id),
+            end_step=int(end_step),
+            observations={
+                "boundary": "episode_end",
+                "metrics": metrics,
+            },
+            outcome_status=status,
+        )
+
+    def drain_finalized_outcomes(self) -> Tuple[OutcomeObservation, ...]:
+        outcomes = tuple(self._finalized_outcomes)
+        self._finalized_outcomes.clear()
+        return outcomes
+
+    def drain_finalized_envelopes(
+        self,
+    ) -> Tuple[
+        EvidenceEnvelope | EnforcedEvidenceEnvelope,
+        ...,
+    ]:
+        envelopes = tuple(self._finalized_envelopes)
+        self._finalized_envelopes.clear()
+        return envelopes
+
+    def _finalize_pending(
+        self,
+        *,
+        episode_id: str,
+        end_step: int,
+        observations: Dict[str, Any],
+        outcome_status: OutcomeStatus,
+    ) -> None:
+        proposal = self._pending_proposals.pop(str(episode_id), None)
+        if proposal is None:
+            return
+        current_ids = self.evidence_store.ids_for_episode(episode_id)
+        prior_ids = set(proposal.evidence_ids)
+        outcome = OutcomeObservation(
+            outcome_id=f"outcome:{proposal.proposal_id}",
+            proposal_id=proposal.proposal_id,
+            episode_id=str(episode_id),
+            start_step=proposal.step,
+            end_step=int(end_step),
+            observations=observations,
+            outcome_status=outcome_status,
+            evidence_ids=tuple(
+                evidence_id
+                for evidence_id in current_ids
+                if evidence_id not in prior_ids
+            ),
+        )
+        self.outcome_store.append(outcome)
+        self._finalized_outcomes.append(outcome)
+        initial_envelope = self._envelopes_by_proposal.pop(
+            proposal.proposal_id
+        )
+        self._finalized_envelopes.append(
+            replace(initial_envelope, outcome_ref=outcome.outcome_id)
+        )
 
 
 def load_run_identity(trace_path: str) -> Tuple[str, str]:
@@ -86,3 +554,8 @@ def load_run_identity(trace_path: str) -> Tuple[str, str]:
         or "UNREGISTERED"
     )
     return run_id, experiment_id
+
+
+# Backward-compatible R1 name. New integrations should use the mode-neutral
+# builder name because the same envelope boundary now supports shadow mode.
+ObserveOnlyEnvelopeBuilder = EvidenceEnvelopeBuilder

@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R3-PARITY",
+  "title": "Selective-enforcement deterministic parity replay",
+  "status": "precommitted",
+  "date": "2026-07-29",
+  "precommitted_at": "2026-07-29",
+  "confirmed_by": "ShuangYi",
+  "registry": "../experiments/registry.md",
+  "path_base": "lavira_code_repository_root",
+  "rigor": "V3 deterministic integration replay",
+  "research_question": "Can schema-2 Gate authority execute only the registered recovery and interaction candidates while all 24 replayed LA/VA decisions remain exact, shadow, and unapplied?",
+  "episode_id": "312",
+  "sample_size": 1,
+  "sample_size_rationale": "This is a deterministic parity and authority-isolation check against one frozen trace. One replay can falsify isolation or establish parity for this trace, but cannot establish navigation benefit, robustness, or general effectiveness.",
+  "control": {
+    "behavior_source_run_id": "exp008-effective-loop-demo-02",
+    "behavior_source_trace": "artifacts/runs/exp008-effective-loop-demo-02/traces/episode_trace.jsonl",
+    "behavior_source_trace_sha256": "09f53350f081de9c6659e6a0df32091b27a79968aceab5b1421207e812dc2678",
+    "representation_source_run_id": "reconstruction-r2-recovery-boundary-03",
+    "representation_source_trace": "artifacts/runs/reconstruction-r2-recovery-boundary-03/traces/episode_trace.jsonl",
+    "representation_source_trace_sha256": "e8cc7badc91af0de1f75d3d30ae65bf670158f7f5d192867f915d5cb12bb9117",
+    "representation_source_manifest": "artifacts/runs/reconstruction-r2-recovery-boundary-03/manifest.json",
+    "representation_source_manifest_sha256": "fec38fd1012ee402dc96a47147b338efcbffb5af7b2025cf20961ec7ca74bc23",
+    "baseline_artifact": "docs/reconstruction/exp008_behavioral_baseline_v2.json",
+    "baseline_artifact_sha256": "6fd2465f4badd89f7cc02370f7809a495d59e1482fb9254a650a7c78abaaa5bc"
+  },
+  "treatment": {
+    "description": "Run the full deterministic EXP-008 replay with LA/VA remaining under the schema-1 shadow path and recovery/interaction candidates passing through the schema-2 selective-enforcement dispatcher.",
+    "la_va_gate_mode": "shadow",
+    "recovery_interaction_gate_mode": "enforced",
+    "policy_id": "instruction_mismatch_selective_gate",
+    "policy_version": "2.0.0",
+    "synthetic_navigation_allowed": false,
+    "runtime_action_source_after_stop_deferral": "LaViRA only"
+  },
+  "hypotheses": [
+    {
+      "id": "H1",
+      "claim": "Selective enforcement is isolated: both registered recovery/interaction candidates execute, all LA/VA remain exact shadow decisions, and terminal behavior matches the frozen trace."
+    },
+    {
+      "id": "H2",
+      "claim": "Introducing applied authority at recovery/interaction changes later LA/VA sequencing or terminal behavior despite agreement with the legacy path."
+    },
+    {
+      "id": "H3",
+      "claim": "The dispatcher lacks sufficient typed context or reference integrity to reproduce one or both accepted boundary decisions."
+    },
+    {
+      "id": "H4",
+      "claim": "An enforcement error, provider-ordering violation, or candidate/execution ambiguity is silently contained as success instead of rejecting the Run."
+    }
+  ],
+  "independent_variable": "Gate authority at recovery and interaction boundaries",
+  "dependent_variables": [
+    "LA/VA behavior signature",
+    "Gate mode and recommendation_applied by decision_kind",
+    "candidate execution disposition",
+    "synthetic movement count",
+    "provider-call ordering",
+    "terminal metric dictionary",
+    "policy and contract error count"
+  ],
+  "controlled_variables": [
+    "episode 312",
+    "EXP-008 full decision replay",
+    "injection configuration",
+    "landmark evidence producers and quorum thresholds",
+    "scripted clarification answer",
+    "500 environment-step budget",
+    "current three-answer clarification budget"
+  ],
+  "confounders": [
+    "enforcement changing state before the next replayed LA/VA decision",
+    "interaction consuming environment steps",
+    "schema conversion being mistaken for runtime execution",
+    "provider contact occurring before applied ask authority",
+    "source worktree or artifact drift"
+  ],
+  "candidate_run": {
+    "run_id": "reconstruction-r3-selective-enforcement-parity-01",
+    "trial_index": 1,
+    "artifact_path": "artifacts/runs/reconstruction-r3-selective-enforcement-parity-01/",
+    "replay_mode": "full",
+    "dialogue_provider": "scripted",
+    "question_budget": 3,
+    "max_episode_steps": 500,
+    "expected_api_calls": 0,
+    "expected_la_va_model_calls": 0,
+    "expected_gpu": "GPU 0",
+    "expected_runtime": "approximately 4 minutes"
+  },
+  "registered_config": {
+    "injection_config": "injection_configs/episode_312_incorrect_landmark.json",
+    "landmark_not_observed": true,
+    "landmark_mismatch_recovery": true,
+    "dialogue_recovery": true,
+    "decision_replay": true,
+    "decision_replay_mode": "full",
+    "evidence_gate_mode": "selective_enforced"
+  },
+  "primary_acceptance": {
+    "proposal_counts": {
+      "language_action": 12,
+      "vision_action": 12,
+      "recovery_action": 1,
+      "interaction_action": 1
+    },
+    "schema_counts": {
+      "1.1.0": 24,
+      "2.0.0": 2
+    },
+    "mode_counts": {
+      "shadow": 24,
+      "enforced": 2
+    },
+    "applied_counts": {
+      "language_action": 0,
+      "vision_action": 0,
+      "recovery_action": 1,
+      "interaction_action": 1
+    },
+    "execution_dispositions": {
+      "executed": 2,
+      "deferred": 0,
+      "rejected": 0,
+      "not_evaluated": 0
+    },
+    "exact_la_va_action_identity_count": 24,
+    "synthetic_movement_count": 0,
+    "provider_call_count": 1,
+    "provider_calls_without_prior_applied_ask": 0,
+    "policy_error_count": 0,
+    "contract_error_count": 0,
+    "behavior_signature": "exact",
+    "terminal_metrics": "exact_full_dict",
+    "la_va_model_calls_and_tokens": 0,
+    "source_state_provenance": "required_and_hash_verified",
+    "targeted_tests": "pass",
+    "full_regression": "pass",
+    "git_diff_check": "pass"
+  },
+  "analysis": {
+    "planned_verifier": "eval_scripts/verify_selective_enforcement_parity.py",
+    "future_evidence": "reject candidate",
+    "unresolved_reference": "reject candidate",
+    "missing_required_artifact": "reject candidate",
+    "extra_or_missing_terminal_metric": "reject candidate",
+    "unexpected_record_count_or_order": "reject candidate",
+    "provider_without_applied_ask": "reject candidate",
+    "la_va_applied_or_mutated": "reject candidate",
+    "synthetic_movement": "reject candidate",
+    "policy_error": "reject candidate",
+    "missing_data_imputation": "none"
+  },
+  "stopping_rules": {
+    "implementation": "stop if selective authority cannot be isolated without changing the LA/VA decision path or synthesizing a navigation target",
+    "runtime": "stop on process failure, policy error, replay divergence, source hash mismatch, provider-ordering violation, or unexpected model/API use",
+    "post_run": "any failed primary acceptance check rejects the immutable candidate Run; fixes require a new Run ID and visible protocol-deviation note"
+  },
+  "exclusion_rules": {
+    "candidate_run": "no post hoc exclusions; incomplete or invalid output remains diagnostic evidence",
+    "source_records": "no source record is dropped or imputed"
+  },
+  "registered_source_deviation": {
+    "field": "DIALOGUE_RECOVERY.MAX_QUESTIONS",
+    "source_value": 4,
+    "candidate_value": 3,
+    "reason": "The current codebase has one confirmed three-answer clarification contract. The parity trace succeeds after its first answer, so the upper bound is not reached and cannot affect the registered path.",
+    "impact_if_observed_path_differs": "If more than one answer is requested, parity is inconclusive and the candidate Run is rejected."
+  },
+  "maximum_claim": "For the frozen episode-312 deterministic replay, selective enforcement was isolated to the registered recovery/interaction boundaries while the 24 LA/VA decisions and terminal behavior remained exact. This does not establish navigation benefit, robustness, calibrated uncertainty, or general effectiveness.",
+  "command": "LAVIRA_EXP_NAME=reconstruction-r3-selective-enforcement-parity-01 LAVIRA_PROTOCOL_ID=RECONSTRUCTION-R3-PARITY LAVIRA_TRIAL_INDEX=1 LAVIRA_SOURCE_RUN_ID=exp008-effective-loop-demo-02 ./eval_scripts/debug_r2r_episode.sh 312 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/episode_312_incorrect_landmark.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/runs/exp008-effective-loop-demo-02/traces/episode_trace.jsonl DECISION_REPLAY.MODE full EVIDENCE_GATE.MODE selective_enforced"
+}

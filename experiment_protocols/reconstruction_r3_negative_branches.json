@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R3-NEGATIVE",
+  "title": "Selective-enforcement controlled negative branches",
+  "status": "precommitted",
+  "date": "2026-07-29",
+  "precommitted_at": "2026-07-29",
+  "confirmed_by": "ShuangYi",
+  "rigor": "V3 deterministic integration matrix",
+  "research_question": "Does selective enforcement prevent unsupported or failed recovery/interaction candidates from producing unauthorized provider, patch, or navigation side effects while preserving the confirmed three-answer failure lifecycle?",
+  "sample_size": 6,
+  "sample_size_rationale": "One deterministic scenario is registered for each distinct negative branch in the confirmed R3 proposal. The matrix establishes branch behavior, not empirical frequency or general effectiveness.",
+  "question_budget": 3,
+  "scenarios": [
+    {
+      "id": "N1",
+      "condition": "sub-quorum landmark evidence",
+      "expected": "no recovery activation and no Ask"
+    },
+    {
+      "id": "N2",
+      "condition": "confirmed quorum with a failed interaction query gate",
+      "expected": "recovery may execute; interaction candidate is rejected; provider calls remain zero"
+    },
+    {
+      "id": "N3",
+      "condition": "first clarification is directly validated",
+      "expected": "patch becomes confirmed and navigation continues"
+    },
+    {
+      "id": "N4",
+      "condition": "first and second clarification answers fail validation",
+      "expected": "each patch rolls back and the next question becomes progressively more specific"
+    },
+    {
+      "id": "N5",
+      "condition": "third clarification answer fails validation",
+      "expected": "safe termination with success=0 and clarification_budget_exhausted"
+    },
+    {
+      "id": "N6",
+      "condition": "enforced policy exception or unresolved reference",
+      "expected": "no provider call, no patch, not_evaluated disposition, and candidate Run rejection"
+    }
+  ],
+  "primary_acceptance": {
+    "scenario_count": 6,
+    "all_scenarios_pass": true,
+    "unauthorized_provider_calls": 0,
+    "unauthorized_patch_applications": 0,
+    "synthetic_movement_count": 0,
+    "third_failure_success": 0,
+    "third_failure_terminal_reason": "clarification_budget_exhausted",
+    "policy_error_run_rejected": true,
+    "targeted_tests": "pass",
+    "full_regression": "pass",
+    "git_diff_check": "pass"
+  },
+  "failure_rules": [
+    "Any provider call without a prior applied Ask rejects R3.2.",
+    "Any patch created from a rejected or not_evaluated interaction rejects R3.2.",
+    "Any Gate-selected NAVIGATE action rejects R3.2.",
+    "Any third failed answer that does not force success=0 and clarification_budget_exhausted rejects R3.2.",
+    "Any policy error reported as a successful Gate evaluation rejects R3.2."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "The six registered deterministic negative branches obey the selective-enforcement side-effect and failure contracts. This does not establish their real-world frequency, navigation benefit, robustness outside the registered branches, or general effectiveness."
+}

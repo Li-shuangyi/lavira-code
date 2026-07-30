@@ -24,7 +24,7 @@ L1 Building Blocks
                          ↓
 L0 Contracts
   EvidenceItem, BeliefSnapshot, ActionProposal, DecisionGateResult,
-  OutcomeObservation, EvidenceEnvelope
+  ActionExecution, OutcomeObservation, EvidenceEnvelope
 ```
 
 Dependencies point downward only. L0 contains no navigation control flow. L1
@@ -52,7 +52,10 @@ No `DecisionGate` policy is active in R1.
 ### R2 — Shadow Decision Gate
 
 Compute a gate recommendation and log disagreement with the existing action,
-but never change runtime behavior.
+but never change runtime behavior. Recovery and interaction cross the same
+typed boundary; BeliefSnapshots address exact hypothesis history through
+transition watermarks; mixed-version consumers reject or skip-with-audit
+according to their authority.
 
 ### R3 — Selective enforcement
 
@@ -91,3 +94,11 @@ consume the same versioned contracts.
 5. The stable vocabulary reserves seven hypothesis types, while the current
    implementation and experiment scope activates only
    `instruction_mismatch`.
+6. Historical hypothesis state is addressed by
+   `hypothesis_id + through_transition_id`; step alone is not a revision key.
+7. Correctness-sensitive consumers hard-reject unsupported exact schema
+   versions. Non-authoritative observability consumers may skip only with an
+   audit record.
+8. Schema 1.x remains historical/observational. Experimental schema 2.0
+   records enforced recovery/interaction candidates with an explicit
+   execution disposition; it cannot carry LA/VA authority.

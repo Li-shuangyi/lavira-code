@@ -80,6 +80,18 @@ class ArtifactLayoutTest(unittest.TestCase):
             self.assertIsNone(manifest["experiment_id"])
             self.assertEqual(manifest["paths"], paths)
             self.assertEqual(manifest["run"]["run_type"], "eval")
+            provenance = manifest["source_provenance"]
+            self.assertIn("available", provenance)
+            if provenance["available"]:
+                self.assertTrue(
+                    os.path.isfile(
+                        provenance["tracked_diff_path"]
+                    )
+                )
+                self.assertEqual(
+                    len(provenance["source_state_sha256"]),
+                    64,
+                )
 
     def test_manifest_separates_run_and_experiment_ids(self):
         config = FakeConfig()

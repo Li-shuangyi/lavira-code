@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R2",
+  "title": "Recovery and interaction ActionProposal boundary preservation replay",
+  "status": "precommitted",
+  "date": "2026-07-29",
+  "precommitted_at": "2026-07-29",
+  "confirmed_by": "ShuangYi",
+  "registry": "../experiments/registry.md",
+  "path_base": "lavira_code_repository_root",
+  "research_question": "Can the prototype represent the registered episode-312 recovery and human-interaction boundaries with typed Evidence Envelopes while preserving the exact EXP-008 replay behavior and terminal metrics?",
+  "episode_id": "312",
+  "sample_size": 1,
+  "sample_size_rationale": "This is a deterministic behavior-preservation and representation check for one registered episode. It cannot support a comparative navigation-benefit or general-effectiveness claim.",
+  "control": {
+    "source_run_id": "exp008-effective-loop-demo-02",
+    "source_trace": "artifacts/runs/exp008-effective-loop-demo-02/traces/episode_trace.jsonl",
+    "source_trace_sha256": "09f53350f081de9c6659e6a0df32091b27a79968aceab5b1421207e812dc2678",
+    "decision_count": 24,
+    "behavior_sha256": "84d4cfe55dfdeafd7ffc5fb22d53ad38fbec0caacc6a652be4cd3913de4a3b34",
+    "baseline_artifact": "docs/reconstruction/exp008_behavioral_baseline_v2.json",
+    "baseline_correction_strategy": "versioned_corrected_revision",
+    "superseded_baseline_artifact": "docs/reconstruction/exp008_behavioral_baseline.json"
+  },
+  "treatment": {
+    "description": "Add recovery_action and interaction_action ActionProposal boundaries, schema-1.2 records, typed outcomes, exact reference validation, and instruction_mismatch_shadow_gate@1.1.0.",
+    "gate_mode": "shadow",
+    "recommendation_applied": false,
+    "legacy_runtime_action_mutation": false
+  },
+  "hypotheses": [
+    {
+      "id": "H1",
+      "claim": "The additive boundary exposes the causal chain while the frozen 24-decision behavior and all terminal metrics remain exact."
+    },
+    {
+      "id": "H2",
+      "claim": "Same-step proposal/outcome bookkeeping or question preparation perturbs legacy behavior or metrics."
+    },
+    {
+      "id": "H3",
+      "claim": "The happy path passes while forged aggregates, stale references, unknown interaction actions, or requery ordering remain invalid."
+    }
+  ],
+  "candidate_run": {
+    "run_id": "reconstruction-r2-recovery-boundary-03",
+    "trial_index": 5,
+    "artifact_path": "artifacts/runs/reconstruction-r2-recovery-boundary-03/",
+    "replay_mode": "full",
+    "dialogue_provider": "scripted",
+    "question_budget": 4,
+    "max_episode_steps": 500,
+    "expected_api_calls": 0,
+    "expected_gpu": "GPU 0",
+    "expected_runtime": "approximately 4 minutes"
+  },
+  "registered_config": {
+    "injection_config": "injection_configs/episode_312_incorrect_landmark.json",
+    "landmark_not_observed": true,
+    "landmark_mismatch_recovery": true,
+    "dialogue_recovery": true,
+    "decision_replay": true,
+    "decision_replay_mode": "full",
+    "evidence_gate_mode": "shadow"
+  },
+  "primary_acceptance": {
+    "proposal_counts": {
+      "language_action": 12,
+      "vision_action": 12,
+      "recovery_action": 1,
+      "interaction_action": 1
+    },
+    "schema_counts": {
+      "1.1.0": 24,
+      "1.2.0": 2
+    },
+    "gate_counts": {
+      "allow": 12,
+      "gather_evidence": 12,
+      "suspicious": 1,
+      "ask": 1
+    },
+    "recommendation_applied_count": 0,
+    "policy_error_count": 0,
+    "typed_recovery_outcome": "matched_context_activation",
+    "typed_interaction_outcome": "matched_answer_recording",
+    "behavior_signature": "exact",
+    "terminal_metrics": "exact_full_dict",
+    "la_model_calls_and_tokens": 0,
+    "va_model_calls_and_tokens": 0,
+    "source_state_provenance": "required_and_hash_verified",
+    "targeted_tests": "pass",
+    "full_regression": "pass",
+    "git_diff_check": "pass"
+  },
+  "analysis": {
+    "verifier": "eval_scripts/verify_recovery_boundary.py",
+    "future_evidence": "reject candidate",
+    "unresolved_reference": "reject candidate",
+    "missing_required_artifact": "reject candidate",
+    "extra_or_missing_terminal_metric": "reject candidate",
+    "unexpected_record_count_or_order": "reject candidate",
+    "missing_data_imputation": "none"
+  },
+  "stopping_rules": {
+    "runtime": "stop on process failure, policy error, replay divergence, source hash mismatch, or unexpected external model/API use",
+    "post_run": "any failed primary acceptance check rejects the immutable candidate Run; fixes require a new Run ID and protocol deviation note"
+  },
+  "diagnostic_predecessors": [
+    {
+      "run_id": "reconstruction-r2-recovery-boundary-01",
+      "status": "incomplete",
+      "reason": "sandbox/GPU startup failure; no acceptance trace"
+    },
+    {
+      "run_id": "reconstruction-r2-recovery-boundary-02",
+      "status": "diagnostic_rejected",
+      "reason": "exposed typed-outcome, reference, requery, aggregate-authenticity, and policy-version gaps; trace used policy 1.0.0"
+    }
+  ],
+  "maximum_claim": "The prototype represents this registered episode's recovery and interaction boundaries without changing its replayed navigation behavior. It does not establish stability, comparative navigation benefit, or general effectiveness.",
+  "command": "LAVIRA_EXP_NAME=reconstruction-r2-recovery-boundary-03 LAVIRA_PROTOCOL_ID=RECONSTRUCTION-R2 LAVIRA_TRIAL_INDEX=5 LAVIRA_SOURCE_RUN_ID=exp008-effective-loop-demo-02 ./eval_scripts/debug_r2r_episode.sh 312 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/episode_312_incorrect_landmark.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 4 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/runs/exp008-effective-loop-demo-02/traces/episode_trace.jsonl DECISION_REPLAY.MODE full EVIDENCE_GATE.MODE shadow"
+}

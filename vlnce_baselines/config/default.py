@@ -69,6 +69,14 @@ _C.TRACE.ENABLED = True
 _C.TRACE.FILENAME = "episode_trace.jsonl"
 _C.TRACE.DIR = "artifacts/runs/unscoped/traces"
 
+# Evidence gate rollout. Observe-only remains the compatibility default;
+# shadow mode records recommendations but never applies them. Selective
+# enforcement is restricted to typed recovery/interaction boundaries.
+_C.EVIDENCE_GATE = CN()
+_C.EVIDENCE_GATE.MODE = "observe_only"
+_C.EVIDENCE_GATE.POLICY_ID = "instruction_mismatch_shadow_gate"
+_C.EVIDENCE_GATE.POLICY_VERSION = "1.1.0"
+
 # Controlled instruction mismatch injection. Disabled by default so baseline
 # evaluation remains unchanged.
 _C.INJECTION = CN()
@@ -92,7 +100,7 @@ _C.LANDMARK_MISMATCH_RECOVERY.ENABLED = False
 _C.DIALOGUE_RECOVERY = CN()
 _C.DIALOGUE_RECOVERY.ENABLED = False
 _C.DIALOGUE_RECOVERY.PROVIDER = "scripted"
-_C.DIALOGUE_RECOVERY.MAX_QUESTIONS = 4
+_C.DIALOGUE_RECOVERY.MAX_QUESTIONS = 3
 
 # Strict LA/VA decision replay. Prefix mode switches back to live models after
 # recovery activation so treatment can affect subsequent decisions.

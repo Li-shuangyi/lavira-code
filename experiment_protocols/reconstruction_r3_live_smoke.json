@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R3-LIVE-SMOKE",
+  "title": "Selective-enforcement live post-recovery operational smoke",
+  "status": "precommitted",
+  "date": "2026-07-29",
+  "confirmed_by": "ShuangYi",
+  "rigor": "V3 single-Run operational smoke",
+  "research_question": "Can the accepted selective-enforcement path complete one live post-recovery episode-312 Run while preserving LA/VA authority isolation and auditable recovery/interaction side effects?",
+  "run_id": "reconstruction-r3-live-smoke-02",
+  "episode_id": "312",
+  "sample_size": 1,
+  "sample_size_rationale": "This is an operational integration smoke, not an effect-size or navigation-benefit experiment. Repetition would primarily resample post-recovery model stochasticity because the current Shadow and enforced positive paths have no effective decision contrast.",
+  "source": {
+    "run_id": "exp006-source-0728-174305",
+    "trace_path": "artifacts/runs/exp006-source-0728-174305/traces/episode_trace.jsonl",
+    "trace_sha256": "64f8c2523ba665fa78c69907c63616c6d3b9fe050931b383a07c0418cf0cd4da",
+    "replay_mode": "prefix_until_recovery"
+  },
+  "controls": {
+    "injection_config": "injection_configs/episode_312_incorrect_landmark.json",
+    "injection_config_sha256": "f8d21b3092d14bcffdb932e7ae09a7623f64cf368aba7b79aed0e032f9f13766",
+    "evidence_gate_mode": "selective_enforced",
+    "question_budget": 3,
+    "dialogue_provider": "scripted",
+    "maximum_episode_steps": 500,
+    "negative_observation_quorum": 3,
+    "minimum_sources": 2,
+    "minimum_locations": 2,
+    "gpu_id": 0
+  },
+  "primary_acceptance": {
+    "prefix_identical": true,
+    "la_va_applied_recommendations": 0,
+    "synthetic_movement_count": 0,
+    "provider_calls_without_prior_applied_ask": 0,
+    "policy_error_count": 0,
+    "recovery_interaction_side_effects_require_executed_disposition": true,
+    "terminal_metrics_complete": true,
+    "run_reported_regardless_of_navigation_success": true
+  },
+  "stop_rules": [
+    "Stop and reject before provider contact if an Ask lacks a prior applied executed disposition.",
+    "Reject if any LA/VA Gate recommendation is applied or the Gate synthesizes a movement action.",
+    "Reject on source-trace hash mismatch or deterministic-prefix divergence.",
+    "Reject on a selective-enforcement policy error or incomplete canonical artifacts.",
+    "Do not retry a navigation failure under this protocol; sample size is exactly one valid attempted Run."
+  ],
+  "execution_history": [
+    {
+      "run_id": "reconstruction-r3-live-smoke-01",
+      "status": "infrastructure_prelaunch_rejected",
+      "reason": "The restricted execution context exposed zero CUDA devices to PyTorch and run_mp.py failed before simulator, replay, provider, or model execution.",
+      "scientific_sample": false,
+      "side_effects": "No episode trace, provider call, or model call was produced. The incomplete canonical artifact directory is retained for audit."
+    }
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "Selective enforcement completed one auditable live post-recovery Run for the registered episode-312 case. This does not establish navigation improvement, robustness, an effect relative to Shadow authority, or general effectiveness.",
+  "command": "LAVIRA_EXP_NAME=reconstruction-r3-live-smoke-02 LAVIRA_PROTOCOL_ID=RECONSTRUCTION-R3-LIVE-SMOKE LAVIRA_TRIAL_INDEX=1 LAVIRA_SOURCE_RUN_ID=exp006-source-0728-174305 ./eval_scripts/debug_r2r_episode.sh 312 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/episode_312_incorrect_landmark.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/runs/exp006-source-0728-174305/traces/episode_trace.jsonl DECISION_REPLAY.MODE prefix_until_recovery EVIDENCE_GATE.MODE selective_enforced"
+}

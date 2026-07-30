@@ -1,0 +1,71 @@
+{
+  "baseline_id": "EXP-008/exp008-effective-loop-demo-02/episode-312/v2",
+  "revision": 2,
+  "status": "frozen",
+  "supersedes": "docs/archive/2026-07-r0-r2/reconstruction/exp008_behavioral_baseline.json",
+  "correction_provenance": {
+    "correction_type": "terminal_metric_transcription",
+    "confirmed_by": "ShuangYi",
+    "confirmed_at": "2026-07-29",
+    "prior_artifact_sha256": "4ed4559aa34fa88bf42c4d270d346642ca79760edf9785b85b3778d6d0f5c183",
+    "authority": "immutable EXP-008 source trace",
+    "reason": "The historical derived artifact transcribed terminal metrics from a different projection. Revision 2 copies the complete episode_end metric dictionary from its declared immutable source trace.",
+    "corrected_fields": {
+      "steps_taken": {
+        "old": null,
+        "new": 351.0
+      },
+      "distance_to_goal": {
+        "old": 2.6603546142578125,
+        "new": 2.6603522300720215
+      },
+      "path_length": {
+        "old": null,
+        "new": 20.46572494506836
+      },
+      "spl": {
+        "old": 0.32793622540876083,
+        "new": 0.32794402556436975
+      },
+      "ndtw": {
+        "old": 0.294610108057479,
+        "new": 0.2946098049576996
+      },
+      "sdtw": {
+        "old": 0.294610108057479,
+        "new": 0.2946098049576996
+      }
+    }
+  },
+  "source_trace": "artifacts/runs/exp008-effective-loop-demo-02/traces/episode_trace.jsonl",
+  "source_trace_sha256": "09f53350f081de9c6659e6a0df32091b27a79968aceab5b1421207e812dc2678",
+  "behavior_signature": {
+    "schema_version": "1.1.0",
+    "included_events": [
+      "language_action_decision",
+      "vision_action_decision"
+    ],
+    "decision_count": 24,
+    "excluded_provenance_fields": [
+      "_decision_replay"
+    ],
+    "sha256": "84d4cfe55dfdeafd7ffc5fb22d53ad38fbec0caacc6a652be4cd3913de4a3b34"
+  },
+  "required_boundaries": {
+    "episode_id": "312",
+    "ask_step": 157,
+    "patch_confirmed_step": 169,
+    "stop_step": 212,
+    "episode_end_step": 213
+  },
+  "terminal_metrics": {
+    "steps_taken": 351.0,
+    "success": 1,
+    "oracle_success": 1,
+    "distance_to_goal": 2.6603522300720215,
+    "path_length": 20.46572494506836,
+    "spl": 0.32794402556436975,
+    "ndtw": 0.2946098049576996,
+    "sdtw": 0.2946098049576996
+  }
+}

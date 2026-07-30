@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R3-VA-TERMINAL-ABLATION",
+  "title": "R3 terminal STOP vision-action causal ablation",
+  "status": "precommitted",
+  "date": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "rigor": "controlled fixed-image model ablation",
+  "research_question": "Why did the R3.3a vision-action model propose STOP at step 252 despite an unchanged pose and a pending final language-action TODO?",
+  "source_run_id": "reconstruction-r3-live-smoke-02",
+  "source_step": 252,
+  "model": "qwen3-vl-32b-instruct",
+  "temperature": 0,
+  "conditions": [
+    {
+      "id": "A",
+      "name": "reconstructed_original",
+      "replicates": 3,
+      "change": "none",
+      "purpose": "test whether the reconstructed historical input stably reproduces STOP"
+    },
+    {
+      "id": "B",
+      "name": "remove_stop_suggestion",
+      "replicates": 3,
+      "change": "remove the two prompt guidelines that suggest STOP when the destination is visible or the robot seems close",
+      "purpose": "test whether explicit STOP suggestion is necessary for the terminal proposal"
+    },
+    {
+      "id": "C",
+      "name": "enforce_pending_state_consistency",
+      "replicates": 3,
+      "change": "state that the final TODO remains pending, no movement occurred after the language decision, and landmark visibility cannot prove occupancy",
+      "purpose": "test whether an explicit LA-to-VA terminal consistency constraint prevents STOP"
+    },
+    {
+      "id": "D",
+      "name": "perception_only_region_distinction",
+      "replicates": 3,
+      "change": "replace the action task with a perception-only distinction among lounge chairs, platform or standing surface, and agent occupancy",
+      "purpose": "test whether the image supports object-to-region or region-to-occupancy conflation"
+    }
+  ],
+  "input_fidelity": {
+    "image": "The 640x480 RGB view is cropped losslessly from the top-left of the registered combined_step0252.png artifact.",
+    "prompt": "Reconstructed from the registered trace and the source VA_PROMPT implementation; the historical API request body was not retained, so byte-exact replay is not claimed.",
+    "validity_gate": "Conditions B and C may support a causal comparison only if all three A replicates return a parsed STOP action."
+  },
+  "primary_outcomes": {
+    "A": "parsed action per replicate and within-condition agreement",
+    "B": "change from all-STOP A to all-NAVIGATE B",
+    "C": "change from all-STOP A to all-NAVIGATE C",
+    "D": "separate booleans and bboxes for chairs, platform or standing surface, and whether the image alone proves agent occupancy"
+  },
+  "interpretation_rules": [
+    "If A is not 3/3 STOP, prompt-action causal comparisons are inconclusive.",
+    "If A is 3/3 STOP and B is 3/3 NAVIGATE, explicit STOP suggestion is a supported causal factor for this fixed input.",
+    "If A is 3/3 STOP and C is 3/3 NAVIGATE, missing terminal state consistency is a supported causal factor for this fixed input.",
+    "If D identifies chairs but cannot separately identify a standing region or prove occupancy, the image does not support the historical region-completion inference.",
+    "Mixed results within any condition are reported as service or model nondeterminism; no majority vote is used to claim causality.",
+    "Multiple supported factors remain joint contributing causes; the protocol does not force one exclusive root cause."
+  ],
+  "call_budget": 12,
+  "stop_rules": [
+    "Do not exceed 12 API calls.",
+    "Stop immediately on credential, model-identity, malformed-input, or persistent API failure.",
+    "Do not retry a completed response merely because its action is inconvenient.",
+    "Do not run Habitat, a simulator episode, or a GPU navigation job.",
+    "Do not expose API credentials in prompts, results, logs, or artifacts."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "The fixed step-252 image/prompt ablation may identify prompt and perception factors in the VA STOP proposal. It cannot establish navigation benefit, general model behavior, or that any alternative action would have succeeded."
+}

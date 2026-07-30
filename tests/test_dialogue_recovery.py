@@ -8,6 +8,48 @@ from vlnce_baselines.injection.dialogue_recovery import (
 
 
 class DialogueRecoveryTest(unittest.TestCase):
+    def test_question_preparation_has_no_provider_side_effect(self):
+        class RecordingProvider:
+            replacement_landmark = "lounge chairs"
+
+            def __init__(self):
+                self.questions = []
+
+            def answer(self, question):
+                self.questions.append(question)
+                return "Use lounge chairs instead."
+
+        provider = RecordingProvider()
+        dialogue = DialogueRecovery("red sofa", provider)
+
+        question = dialogue.prepare_question()
+
+        self.assertEqual(provider.questions, [])
+        self.assertEqual(dialogue.turns, [])
+        turn = dialogue.answer_prepared_question(question)
+        self.assertEqual(provider.questions, [question])
+        self.assertEqual(turn.question, question)
+
+    def test_stale_prepared_question_is_rejected_before_provider_call(self):
+        class RecordingProvider:
+            replacement_landmark = "lounge chairs"
+
+            def __init__(self):
+                self.questions = []
+
+            def answer(self, question):
+                self.questions.append(question)
+                return "Use lounge chairs instead."
+
+        provider = RecordingProvider()
+        dialogue = DialogueRecovery("red sofa", provider)
+
+        with self.assertRaisesRegex(ValueError, "no longer current"):
+            dialogue.answer_prepared_question("a different question")
+
+        self.assertEqual(provider.questions, [])
+        self.assertEqual(dialogue.turns, [])
+
     def test_ask_updates_trusted_facts(self):
         dialogue = DialogueRecovery(
             "red sofa",
@@ -92,7 +134,7 @@ class DialogueRecoveryTest(unittest.TestCase):
         self.assertEqual(second_turn.question_index, 2)
         self.assertEqual(dialogue.question_budget_remaining, 0)
 
-    def test_failed_validation_safe_terminates_when_budget_is_exhausted(self):
+    def test_failed_validation_fails_when_budget_is_exhausted(self):
         dialogue = DialogueRecovery(
             "red sofa",
             ScriptedHumanHelpProvider("lounge chairs"),
@@ -103,7 +145,34 @@ class DialogueRecoveryTest(unittest.TestCase):
         outcome = dialogue.validate_execution(False, can_requery=True)
 
         self.assertEqual(outcome.next_action, "safe_terminate")
+        self.assertEqual(
+            outcome.terminal_reason,
+            "clarification_budget_exhausted",
+        )
         self.assertIsNone(dialogue.ask_for_help())
+
+    def test_questions_become_more_specific_before_third_failure(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+            max_questions=3,
+        )
+
+        first = dialogue.ask_for_help()
+        dialogue.validate_execution(False, can_requery=True)
+        second = dialogue.ask_for_help()
+        dialogue.validate_execution(False, can_requery=True)
+        third = dialogue.ask_for_help()
+        outcome = dialogue.validate_execution(False, can_requery=True)
+
+        self.assertIn("What landmark or location", first.question)
+        self.assertIn("relative to the route", second.question)
+        self.assertIn("turn direction", third.question)
+        self.assertEqual(outcome.next_action, "safe_terminate")
+        self.assertEqual(
+            outcome.terminal_reason,
+            "clarification_budget_exhausted",
+        )
 
     def test_successful_validation_confirms_and_continues(self):
         dialogue = DialogueRecovery(
