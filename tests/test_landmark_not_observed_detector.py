@@ -4,6 +4,7 @@ from vlnce_baselines.injection.landmark_not_observed_detector import (
     LandmarkNotObservedDetector,
     LandmarkVisibility,
     create_landmark_not_observed_detector,
+    landmark_observation_has_treatment_authority,
     landmark_observation_is_relevant,
 )
 from vlnce_baselines.utils.prompts import (
@@ -14,6 +15,14 @@ from vlnce_baselines.utils.prompts import (
 
 
 class LandmarkNotObservedDetectorTest(unittest.TestCase):
+    def test_replayed_decision_has_no_injected_landmark_evidence_authority(self):
+        self.assertFalse(landmark_observation_has_treatment_authority(
+            True, {"_decision_replay": {"index": 1}}
+        ))
+        self.assertTrue(landmark_observation_has_treatment_authority(
+            True, {"expected_landmark_visibility": "not_observed"}
+        ))
+
     def test_observation_prompts_forbid_inferred_visual_matches(self):
         for prompt in (
             LA_PROMPT_BACKTRACK,
@@ -72,27 +81,74 @@ class LandmarkNotObservedDetectorTest(unittest.TestCase):
         detector.observe("not_observed", "vision_frame", "waypoint-1")
         detector.observe("not_observed", "language_panorama", "waypoint-2")
 
-        result = detector.observe("observed", "vision_frame", "waypoint-3")
+        result = detector.observe(
+            "observed",
+            "vision_frame",
+            "waypoint-3",
+            positive_grounded=True,
+        )
 
         self.assertTrue(result.detected)
         self.assertFalse(result.newly_cleared)
         self.assertEqual(result.positive_evidence_count, 1)
 
-    def test_positive_quorum_clears_current_detection_but_not_episode_latch(self):
+    def test_ungrounded_positive_does_not_count_as_confirmation(self):
+        detector = LandmarkNotObservedDetector("red sofa")
+
+        result = detector.observe(
+            "observed",
+            "language_panorama",
+            "waypoint-1",
+        )
+
+        self.assertEqual(result.positive_evidence_count, 0)
+        self.assertFalse(result.positive_grounded)
+
+    def test_conflicting_quorums_preserve_both_evidence_sets(self):
         detector = LandmarkNotObservedDetector("red sofa")
         detector.observe("not_observed", "language_panorama", "waypoint-1")
         detector.observe("not_observed", "vision_frame", "waypoint-1")
         detector.observe("not_observed", "language_panorama", "waypoint-2")
 
-        detector.observe("observed", "language_panorama", "waypoint-3")
-        detector.observe("observed", "vision_frame", "waypoint-3")
+        detector.observe(
+            "observed",
+            "vision_frame",
+            "waypoint-3",
+            positive_grounded=True,
+        )
+        detector.observe(
+            "observed",
+            "vision_frame",
+            "waypoint-4",
+            positive_grounded=True,
+        )
         result = detector.observe(
-            "observed", "language_panorama", "waypoint-4"
+            "observed",
+            "vision_frame",
+            "waypoint-5",
+            positive_grounded=True,
         )
 
         self.assertFalse(result.detected)
         self.assertTrue(result.newly_cleared)
         self.assertTrue(result.episode_detected)
+        self.assertTrue(result.conflicting)
+        self.assertEqual(result.negative_evidence_count, 3)
+        self.assertEqual(result.positive_evidence_count, 3)
+
+    def test_partial_negative_evidence_exposes_verification_gap(self):
+        detector = LandmarkNotObservedDetector("red sofa")
+
+        result = detector.observe(
+            "not_observed",
+            "vision_frame",
+            "waypoint-1",
+        )
+
+        self.assertTrue(result.verification_needed)
+        self.assertEqual(result.missing_negative_observations, 2)
+        self.assertEqual(result.missing_negative_sources, 1)
+        self.assertEqual(result.missing_negative_locations, 1)
 
     def test_unknown_does_not_change_evidence(self):
         detector = LandmarkNotObservedDetector("red sofa")

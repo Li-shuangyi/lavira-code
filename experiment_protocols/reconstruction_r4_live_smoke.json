@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-LIVE-SMOKE",
+  "title": "Terminal-enforced live operational smoke",
+  "status": "precommitted",
+  "date": "2026-07-30",
+  "precommitted_at": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "rigor": "V3 single-Run operational smoke",
+  "research_question": "Can terminal_enforced complete one live post-recovery episode-312 Run with canonical evidence, schema-3 STOP disposition, bounded regeneration, and no STOP-to-waypoint substitution?",
+  "run_id": "reconstruction-r4-live-smoke-01",
+  "episode_id": "312",
+  "sample_size": 1,
+  "sample_size_rationale": "This is an operational integration smoke, not an effect-size or navigation-benefit experiment. One valid attempted Run is sufficient to expose main-loop integration failures; stochastic navigation outcomes will not be resampled.",
+  "source": {
+    "run_id": "exp006-source-0728-174305",
+    "trace_path": "artifacts/runs/exp006-source-0728-174305/traces/episode_trace.jsonl",
+    "trace_sha256": "64f8c2523ba665fa78c69907c63616c6d3b9fe050931b383a07c0418cf0cd4da",
+    "replay_mode": "prefix_until_recovery"
+  },
+  "controls": {
+    "injection_config": "injection_configs/episode_312_incorrect_landmark.json",
+    "injection_config_sha256": "f8d21b3092d14bcffdb932e7ae09a7623f64cf368aba7b79aed0e032f9f13766",
+    "evidence_gate_mode": "terminal_enforced",
+    "question_budget": 3,
+    "dialogue_provider": "scripted",
+    "maximum_episode_steps": 500,
+    "negative_observation_quorum": 3,
+    "minimum_sources": 2,
+    "minimum_locations": 2,
+    "gpu_id": 0
+  },
+  "primary_acceptance": {
+    "prefix_identical": true,
+    "canonical_manifest_trace_metrics": true,
+    "evidence_gate_mode": "terminal_enforced",
+    "recovery_interaction_schema_two_preserved": true,
+    "ordinary_navigate_shadow": true,
+    "stop_candidate_count_minimum": 1,
+    "each_stop_has_schema_three_disposition": true,
+    "stop_bbox_projected_count": 0,
+    "gate_generated_waypoint_count": 0,
+    "verification_request_count_maximum": 1,
+    "unsupported_disposition_prefix": ["deferred", "deferred", "rejected"],
+    "exhausted_success": 0,
+    "terminal_metrics_complete": true,
+    "run_reported_regardless_of_navigation_success": true
+  },
+  "conditional_rules": [
+    "The unsupported disposition prefix is evaluated only for as many unsupported STOP candidates as occur.",
+    "If the third unsupported STOP occurs, success must be zero and terminal_reason must be terminal_evidence_budget_exhausted.",
+    "If no STOP candidate occurs, report the Run as operationally inconclusive and do not retry under this protocol.",
+    "A supported STOP may execute regardless of simulator success; simulator metrics remain post-decision observations."
+  ],
+  "stop_rules": [
+    "Stop and reject before provider contact if an Ask lacks a prior applied executed disposition.",
+    "Reject if any ordinary NAVIGATE proposal receives enforced authority.",
+    "Reject if a STOP bbox is projected into a navigation waypoint or the Gate synthesizes movement.",
+    "Reject on source-trace hash mismatch, deterministic-prefix divergence, policy error, or incomplete canonical artifacts.",
+    "Do not retry a navigation failure, absent STOP, or inconvenient disposition under this protocol; sample size is exactly one valid attempted Run.",
+    "Monitor the exact owned process and stop on CUDA OOM, persistent provider failure, or unbounded execution beyond the registered 500-step environment limit."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "terminal_enforced completed or failed one auditable live post-recovery Run for registered episode 312. This can establish operational integration for that Run only; it cannot establish navigation improvement, robustness, an effect relative to another authority mode, or general effectiveness.",
+  "command": "LAVIRA_EXP_NAME=reconstruction-r4-live-smoke-01 LAVIRA_PROTOCOL_ID=RECONSTRUCTION-R4-LIVE-SMOKE LAVIRA_TRIAL_INDEX=1 LAVIRA_SOURCE_RUN_ID=exp006-source-0728-174305 ./eval_scripts/debug_r2r_episode.sh 312 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/episode_312_incorrect_landmark.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/runs/exp006-source-0728-174305/traces/episode_trace.jsonl DECISION_REPLAY.MODE prefix_until_recovery EVIDENCE_GATE.MODE terminal_enforced"
+}

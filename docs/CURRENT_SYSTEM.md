@@ -1,6 +1,6 @@
 # Mis-VLN Current System
 
-Status: **active implementation index — 2026-07-29**
+Status: **active implementation index — 2026-07-30**
 
 This document is the compact operational view of the current Mis-VLN
 mechanism. Stable architecture and field-level contracts live under
@@ -57,6 +57,12 @@ Implementation:
 Negative landmark evidence is recorded only from explicit relevant
 observations. `unknown` neither adds nor removes evidence.
 
+The runtime emits one `landmark_mismatch_opportunity` when the ordered TODO
+state first makes the injected landmark testable. Partial negative evidence
+creates a read-only `landmark_mismatch_verification_requested` directive that
+asks LaViRA to gather a distinct viewpoint/source; it does not synthesize or
+replace a navigation action.
+
 Current quorum requires:
 
 - at least three negative observations;
@@ -68,10 +74,16 @@ confirms only the proposition that the landmark was not observed across
 diverse observations; it may support `instruction_mismatch`, but does not prove
 the whole instruction wrong.
 
+Positive and negative observations are append-only detector inputs. A positive
+observation counts toward confirmation only when a VA target supplies a
+matching non-empty grounded region. Opposing quorums remain explicit
+`conflicting` evidence rather than clearing earlier negatives.
+
 Implementation:
 
-- `vlnce_baselines/injection/landmark_not_observed.py`
+- `vlnce_baselines/injection/landmark_not_observed_detector.py`
 - `vlnce_baselines/evidence/landmark_conflict_aggregator.py`
+- `vlnce_baselines/workflows/landmark_mismatch_verification_workflow.py`
 
 ## Evidence and belief
 
@@ -81,7 +93,10 @@ Implementation:
   `hypothesis_id + through_transition_id`.
 - Failed validation records contradicting evidence; the next accepted human
   answer reopens the same `instruction_mismatch`.
-- Human feedback is provisional until execution validation confirms it.
+- Human feedback is provisional until execution validation confirms it. In
+  terminal-enforced mode, seeing a matching replacement label is insufficient:
+  the patch remains provisional until the terminal Gate supports the specific
+  goal region.
 
 Canonical definitions:
 [Evidence Envelope Data Contracts](reconstruction/evidence_envelope_contracts.md).
@@ -111,6 +126,49 @@ synthetic movement or policy error occurred. The episode ended with
 integration only—not navigation benefit. R3.3b remains deferred because the
 current positive path has no identifiable Shadow-versus-enforced decision
 contrast.
+
+R4's bounded architecture is frozen as stable v1. The default-off
+terminal-continuity Shadow
+slice records deterministic LA→VA conflicts without applying recommendations.
+The visual goal-region slice is currently an explicit, side-effect-free
+producer seam: it keeps landmark visibility, standing-surface identification,
+and agent occupancy separate, and refuses image-only positive occupancy.
+The strict H1 geometry slice projects a deterministic inset 5×5 grid of raw
+metric-depth samples into persistent convex-hull map footprints. Invalid depth
+is discarded without neighborhood fill or waypoint shortening. Occupancy
+requires exact pose-cell containment with no proximity or dilation, and
+reachability requires a traversable-footprint intersection. The terminal
+aggregator derives a categorical result from the latest provenance-linked
+visual, reachability, occupancy, and continuity propositions.
+
+The default-off runtime mode is `EVIDENCE_GATE.MODE=terminal_enforced`. It
+preserves schema-2 recovery/interaction authority, keeps ordinary NAVIGATE
+Shadow, and applies schema-3 authority only to VA STOP. A reproducible
+supporting aggregate executes the original STOP. Unsupported STOP follows a
+one-verification/two-deferral budget without converting the STOP bbox into a
+waypoint; the third unsupported candidate ends as ordinary failure with
+`terminal_reason=terminal_evidence_budget_exhausted`. Local tests cover the
+mode matrix, contracts, producers, metric-depth conversion, and regression
+compatibility. Deterministic main-loop replay and live navigation evidence
+were initially open at this checkpoint.
+
+The accepted
+`RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY-REPAIR-3` experiment now closes
+one narrower boundary: a fresh paired 28/28 frozen replay used the same
+step-252 STOP in both modes. `selective_enforced` preserved schema-1.1 Shadow
+and executed STOP. `terminal_enforced` processed live Habitat RGB/depth,
+recorded 24 valid depth samples, derived schema-3
+`terminal_completion_supported=conflicts`, requested one verification, and
+deferred STOP without executing an action, projecting a waypoint, or calling
+a provider. The default-off replay lifecycle seam may finalize this controlled
+probe only after a terminal deferral consumes all 28 registered decisions.
+
+Three earlier protocols remain rejected evidence: one confused Habitat action
+budget with rollout step, one exhausted replay after the measured deferral,
+and one exposed degree/radian mixing in camera intrinsics. The accepted repair
+verifies one frozen unsupported-STOP interception. Live supported-STOP
+execution, natural STOP frequency, navigation benefit, robustness, and
+general effectiveness remain open.
 
 ## Human clarification
 
@@ -167,6 +225,9 @@ See [ARTIFACT_LAYOUT.md](ARTIFACT_LAYOUT.md) for the complete contract.
   verified for their bounded claims;
 - one registered live post-recovery Run verifies selective-enforcement
   operational integration while preserving LA/VA authority isolation.
+- one controlled R4 live boundary verifies a conflicting STOP is deferred,
+  exact-cell occupancy and LA/VA continuity are gathered without geometry
+  dilation, and a later strict supporting STOP is executed.
 
 Not yet supported:
 
@@ -175,14 +236,22 @@ Not yet supported:
 - calibrated entropy;
 - a stable schema 1.2;
 - enforced LA/VA action selection;
-- a causal live-navigation effect from selective recovery/interaction
-  enforcement.
+- a causal or general live-navigation benefit from selective
+  recovery/interaction or terminal enforcement.
 
 ## Next review gate
 
-R4 begins with joint review of a typed terminal-evidence contract. The current
-smallest coherent candidate is evidence-sensitive enforcement at the STOP
-boundary only:
+EXP-009 completed all 30 Runs and found no positive mechanism signal:
+normal 4/10, injected 2/10, mechanism 2/10. Six mechanism Runs reached a
+mismatch opportunity and one activated. `FirstErrorReliabilityRepair` is now
+implemented and verified by unit tests plus historical trace replay; that
+replay does not establish live navigation benefit.
+
+The next gate is a registered live development pilot followed by a newly
+frozen unseen holdout cohort. The original EXP-009 cohort is development and
+regression evidence only.
+
+The frozen terminal boundary continues to:
 
 - distinguish landmark visibility, goal-region identification, reachability,
   agent occupancy, and supported terminal completion;
@@ -193,5 +262,14 @@ boundary only:
 - keep ordinary NAVIGATE proposals Shadow until a separate reviewed policy and
   ablation justify broader authority.
 
-These are the active R4 review questions, not yet accepted runtime behavior.
-See [R3 retrospective](reconstruction/r3_retrospective.md).
+These constraints are accepted bounded runtime behavior, while navigation
+benefit and general effectiveness remain open. See
+[Architecture freeze v1](reconstruction/architecture_freeze_v1.md).
+
+The R4 authority mode remains disabled by default.
+When Shadow mode and `EVIDENCE_GATE.TERMINAL_CONTINUITY_ENABLED=True` are both
+set, the system records LA final-TODO state, LA/VA poses, and a monotonic
+navigation-action count before evaluating a VA STOP. A pending terminal TODO
+with no intervening action produces conflicting continuity evidence and a
+Shadow `gather_evidence` recommendation. It never changes the selected action.
+See [R4 Terminal Evidence proposal](reconstruction/r4_terminal_evidence_proposal.md).

@@ -37,6 +37,14 @@ class LandmarkObservation:
     required_sources: int
     required_locations: int
     positive_confirmation_threshold: int
+    positive_grounded: bool
+    negative_quorum_met: bool
+    positive_quorum_met: bool
+    conflicting: bool
+    verification_needed: bool
+    missing_negative_observations: int
+    missing_negative_sources: int
+    missing_negative_locations: int
     detected: bool
     newly_detected: bool
     newly_cleared: bool
@@ -82,6 +90,7 @@ class LandmarkNotObservedDetector:
         self.positive_evidence: Set[EvidenceKey] = set()
         self.detected = False
         self.episode_detected = False
+        self.last_observation: Optional[LandmarkObservation] = None
 
     @staticmethod
     def _diversity(evidence: Set[EvidenceKey]) -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
@@ -98,10 +107,9 @@ class LandmarkNotObservedDetector:
         )
 
     def _positive_quorum(self) -> bool:
-        sources, locations = self._diversity(self.positive_evidence)
+        _, locations = self._diversity(self.positive_evidence)
         return (
             len(self.positive_evidence) >= self.positive_confirmation_threshold
-            and len(sources) >= self.required_sources
             and len(locations) >= self.required_locations
         )
 
@@ -110,6 +118,8 @@ class LandmarkNotObservedDetector:
         visibility: Any,
         source: str = "vision_frame",
         location_id: Any = "unknown",
+        *,
+        positive_grounded: bool = False,
     ) -> LandmarkObservation:
         parsed_visibility = LandmarkVisibility.parse(visibility)
         evidence_key = (str(source), str(location_id))
@@ -117,18 +127,18 @@ class LandmarkNotObservedDetector:
 
         if parsed_visibility is LandmarkVisibility.NOT_OBSERVED:
             self.negative_evidence.add(evidence_key)
-            self.positive_evidence.discard(evidence_key)
-        elif parsed_visibility is LandmarkVisibility.OBSERVED:
+        elif (
+            parsed_visibility is LandmarkVisibility.OBSERVED
+            and positive_grounded
+        ):
             self.positive_evidence.add(evidence_key)
-            self.negative_evidence.discard(evidence_key)
 
-        newly_cleared = False
-        if self._positive_quorum():
-            newly_cleared = self.detected
-            self.detected = False
-            self.negative_evidence.clear()
-        elif self._negative_quorum():
-            self.detected = True
+        negative_quorum_met = self._negative_quorum()
+        positive_quorum_met = self._positive_quorum()
+        conflicting = negative_quorum_met and positive_quorum_met
+        self.detected = negative_quorum_met and not positive_quorum_met
+        newly_cleared = previously_detected and not self.detected
+        if self.detected:
             self.episode_detected = True
 
         negative_sources, negative_locations = self._diversity(
@@ -137,7 +147,16 @@ class LandmarkNotObservedDetector:
         positive_sources, positive_locations = self._diversity(
             self.positive_evidence
         )
-        return LandmarkObservation(
+        missing_negative_observations = max(
+            0, self.threshold - len(self.negative_evidence)
+        )
+        missing_negative_sources = max(
+            0, self.required_sources - len(negative_sources)
+        )
+        missing_negative_locations = max(
+            0, self.required_locations - len(negative_locations)
+        )
+        observation = LandmarkObservation(
             landmark=self.landmark,
             source=evidence_key[0],
             location_id=evidence_key[1],
@@ -152,11 +171,27 @@ class LandmarkNotObservedDetector:
             required_sources=self.required_sources,
             required_locations=self.required_locations,
             positive_confirmation_threshold=self.positive_confirmation_threshold,
+            positive_grounded=bool(positive_grounded),
+            negative_quorum_met=negative_quorum_met,
+            positive_quorum_met=positive_quorum_met,
+            conflicting=conflicting,
+            verification_needed=(
+                conflicting
+                or (
+                    not self.episode_detected
+                    and bool(self.negative_evidence)
+                )
+            ),
+            missing_negative_observations=missing_negative_observations,
+            missing_negative_sources=missing_negative_sources,
+            missing_negative_locations=missing_negative_locations,
             detected=self.detected,
             newly_detected=self.detected and not previously_detected,
             newly_cleared=newly_cleared,
             episode_detected=self.episode_detected,
         )
+        self.last_observation = observation
+        return observation
 
 
 def create_landmark_not_observed_detector(
@@ -201,3 +236,10 @@ def landmark_observation_is_relevant(
         item.get("status") == "completed"
         for item in items[:target_index]
     )
+
+
+def landmark_observation_has_treatment_authority(
+    relevant: bool, decision: Mapping[str, Any]
+) -> bool:
+    """Normal-derived replay outputs cannot testify about injected landmarks."""
+    return bool(relevant) and "_decision_replay" not in decision

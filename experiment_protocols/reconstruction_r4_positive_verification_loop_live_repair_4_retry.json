@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-4-RETRY",
+  "title": "Cross-model terminal-state boundary contract technical retry",
+  "status": "completed_h3",
+  "date": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "retries_rejected_protocol": "RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-4",
+  "repair_reason": "The first repair-4 run was rejected before treatment because it referenced self.la_agent instead of the existing self.agent. This retry changes only that attribute reference.",
+  "research_question": "Can the cross-model boundary preserve navigation until LA commits completion, then allow a strict supported same-region STOP?",
+  "hypotheses": [
+    {"id": "H1", "claim": "Pending-LA STOP is corrected to NAVIGATE; later LA commits completion and supported STOP executes."},
+    {"id": "H2", "claim": "Navigation continues but LA never commits completion before episode end."},
+    {"id": "H3", "claim": "A STOP after committed completion still has unknown/conflicting strict evidence."},
+    {"id": "H4", "claim": "Correction, provider, replay, simulator, identity, or artifacts fail."}
+  ],
+  "episode_id": "312",
+  "sample_size": 1,
+  "source": {
+    "derived_trace_path": "artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl",
+    "derived_trace_sha256": "70c56461537923b733ffb4613c05a7ad916976f90cbfb9cbd5054c8a0f7ea9ac",
+    "decision_count": 28,
+    "replay_mode": "prefix_until_terminal_deferral"
+  },
+  "run": {"run_id": "reconstruction-r4-positive-verification-loop-live-repair4-retry-01", "maximum_episode_steps": 500, "provider_call_budget_after_handoff": 16, "gpu_id": 0},
+  "primary_acceptance": {
+    "frozen_prefix_consumed": "28/28",
+    "first_stop_disposition": "deferred",
+    "pending_todo_va_stop_ingested": 0,
+    "post_deferral_environment_movement_minimum": 1,
+    "final_todo_status_before_stop": "completed",
+    "later_same_region_stop_relation_disposition": ["supports", "executed"],
+    "gate_generated_movements": 0,
+    "outer_process_exit_code": 0,
+    "canonical_artifacts_complete": true
+  },
+  "stopping_rules": ["Run exactly one technical retry.", "Stop at supported STOP, episode end, 500 actions, or 16 live calls.", "Do not relax evidence or budgets."],
+  "missing_data_imputation": "none",
+  "maximum_claim": "One controlled boundary validates lifecycle only, not effectiveness.",
+  "command": "LAVIRA_EXP_NAME=reconstruction-r4-positive-verification-loop-live-repair4-retry-01 LAVIRA_PROTOCOL_ID=RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-4-RETRY LAVIRA_TRIAL_INDEX=1 LAVIRA_SOURCE_RUN_ID=reconstruction-r4-positive-verification-loop-live-repair4-01 ./eval_scripts/debug_r2r_episode.sh 312 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/episode_312_incorrect_landmark.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl DECISION_REPLAY.MODE prefix_until_terminal_deferral DECISION_REPLAY.END_AFTER_TERMINAL_DEFERRAL False EVIDENCE_GATE.MODE terminal_enforced",
+  "result": {
+    "classification": "H3",
+    "outer_process_exit_code": 0,
+    "frozen_prefix_consumed": "28/28",
+    "post_handoff_provider_calls": 11,
+    "pending_todo_stop_corrections": 3,
+    "final_todo_completed_step": 285,
+    "continuity_relation_at_later_stop": "supports",
+    "later_stop_step": 286,
+    "later_stop_disposition": "deferred",
+    "later_stop_missing_evidence": ["agent_in_goal_region"],
+    "episode_metrics": {
+      "success": 1.0,
+      "oracle_success": 1.0,
+      "distance_to_goal": 2.07863712310791,
+      "spl": 0.20780352697286567,
+      "steps_taken": 478.0
+    },
+    "mechanism": "The boundary rejected three premature VA STOP outputs and obtained NAVIGATE corrections without consuming Gate deferrals. LA later committed the final TODO completed; the immediate stable-pose continuity evidence supported terminal transition. The later STOP remained deferred because strict projected agent_in_goal_region was unknown.",
+    "claim_boundary": "This validates live cross-model state synchronization, navigation success, and continuity support for this run. It does not validate live supported-STOP execution; geometry occupancy remains open, and one episode does not establish navigation effectiveness."
+  }
+}

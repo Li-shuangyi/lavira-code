@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-020",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Verify that a rejected terminal payload cannot consume terminal authority budget and that the first later valid deferred STOP can select and execute a retained geometry target.",
+  "source_experiment": "EXP-019",
+  "episode_id": "187",
+  "condition": "invalid_stop_budget_isolation",
+  "run_id": "exp020-ep187-invalid-stop-budget-isolation",
+  "excluded_attempts": [
+    "exp018-ep187-geometry-target-planner-convergence",
+    "exp019-ep187-geometry-target-planner-convergence-completion"
+  ],
+  "execution_boundary": "unsandboxed_gpu_device_access",
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json",
+    "sha256": "030e50f2b650411b494dd3dd71697171bef0049b88260a262b1ef50ca012d5d9"
+  },
+  "locked_constraints": {
+    "negative_observation_threshold": 3,
+    "required_sources": 2,
+    "required_locations": 2,
+    "max_episode_steps": 500,
+    "question_budget": 3,
+    "terminal_gate_mode": "terminal_enforced",
+    "strict_noncollinear_geometry": true,
+    "geometry_dilation_cells": 0,
+    "no_threshold_tuning": true,
+    "no_episode_replacement": true,
+    "no_retry": true
+  },
+  "independent_variable": "A STOP whose terminal payload is rejected is downgraded to ordinary NAVIGATE before evidence-envelope and terminal-workflow ingestion.",
+  "baseline": {
+    "source_run": "exp019-ep187-geometry-target-planner-convergence-completion",
+    "malformed_stop_step": 93,
+    "malformed_stop_consumed_deferral": true,
+    "valid_stop_step": 95,
+    "geometry_target_selected": false,
+    "terminal_reason": "terminal_evidence_budget_exhausted"
+  },
+  "pre_registered_success_criteria": [
+    "any terminal_perception_rejected STOP is followed by invalid_terminal_stop_downgraded",
+    "the downgraded proposal is observed as NAVIGATE and does not emit terminal_stop_deferred",
+    "the first later valid deferred STOP reports deferral_count 1 and verification_count 1",
+    "the valid deferred STOP emits terminal_geometry_target_selected when a nearest traversable retained-footprint cell exists",
+    "the next planner target equals the selected geometry target",
+    "a later terminal_occupancy_context distance is strictly lower than the first post-deferral distance",
+    "planner arrival action 0, if observed, emits terminal_geometry_target_reached and is not executed as an environment STOP"
+  ],
+  "hypotheses": [
+    {
+      "id": "H1",
+      "claim": "Budget isolation preserves the first valid verification request and geometry target consumption converges toward the retained footprint."
+    },
+    {
+      "id": "H2",
+      "claim": "Budget isolation works, but no traversable retained-footprint cell exists at the first valid deferral."
+    },
+    {
+      "id": "H3",
+      "claim": "Budget isolation works and a geometry target is selected, but collision or replanning prevents convergence."
+    },
+    {
+      "id": "H4",
+      "claim": "The malformed STOP still reaches terminal enforcement, showing the ingestion repair is incomplete."
+    },
+    {
+      "id": "H5",
+      "claim": "The geometry target is reached, but occupancy remains unknown after re-verification."
+    }
+  ],
+  "measurements": [
+    "terminal_perception_rejected",
+    "invalid_terminal_stop_downgraded",
+    "terminal_stop_deferred",
+    "terminal_geometry_target_selected",
+    "terminal_geometry_target_reached",
+    "terminal_occupancy_context",
+    "planner_action",
+    "action_execute",
+    "episode_metrics"
+  ],
+  "resource_envelope": {
+    "gpu": "one NVIDIA GPU",
+    "api": "existing configured LA/VA providers",
+    "episodes": 1,
+    "maximum_environment_steps": 500,
+    "expected_wall_time_minutes": 20
+  },
+  "monitoring": "Run in the foreground and monitor through terminal completion; do not detach or retry.",
+  "stopping_rule": "Stop on episode_end, worker failure, CUDA OOM, 500 environment steps, or process disappearance. Preserve every artifact.",
+  "completion_rule": "Confirm 264/264 tests, git diff --check, protocol JSON, injection hash, CUDA visibility, no conflicting process, and absent run directory; then execute exactly one episode. Do not retry.",
+  "command": "LAVIRA_EXP_NAME=exp020-ep187-invalid-stop-budget-isolation LAVIRA_PROTOCOL_ID=EXP-020 LAVIRA_TRIAL_INDEX=187 LAVIRA_SOURCE_RUN_ID=exp019-ep187-geometry-target-planner-convergence-completion ./eval_scripts/debug_r2r_episode.sh 187 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/exp009_incorrect_landmark_10ep.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED False EVIDENCE_GATE.MODE terminal_enforced",
+  "maximum_claim": "This one development Run may validate malformed-STOP budget isolation and bounded geometry-target consumption. It cannot establish stable recovery benefit, non-inferiority, robustness, or general effectiveness."
+}

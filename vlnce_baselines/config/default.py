@@ -72,10 +72,18 @@ _C.TRACE.DIR = "artifacts/runs/unscoped/traces"
 # Evidence gate rollout. Observe-only remains the compatibility default;
 # shadow mode records recommendations but never applies them. Selective
 # enforcement is restricted to typed recovery/interaction boundaries.
+# terminal_enforced additionally applies schema-3 authority only to VA STOP.
 _C.EVIDENCE_GATE = CN()
 _C.EVIDENCE_GATE.MODE = "observe_only"
 _C.EVIDENCE_GATE.POLICY_ID = "instruction_mismatch_shadow_gate"
 _C.EVIDENCE_GATE.POLICY_VERSION = "1.1.0"
+_C.EVIDENCE_GATE.TERMINAL_CONTINUITY_ENABLED = False
+_C.EVIDENCE_GATE.TERMINAL_CONTINUITY_POLICY_ID = (
+    "terminal_continuity_shadow_gate"
+)
+_C.EVIDENCE_GATE.TERMINAL_CONTINUITY_POLICY_VERSION = "3.0.0-alpha.1"
+_C.EVIDENCE_GATE.TERMINAL_MAX_VERIFICATIONS = 1
+_C.EVIDENCE_GATE.TERMINAL_MAX_DEFERRALS = 2
 
 # Controlled instruction mismatch injection. Disabled by default so baseline
 # evaluation remains unchanged.
@@ -91,6 +99,7 @@ _C.LANDMARK_NOT_OBSERVED.THRESHOLD = 3
 _C.LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES = 2
 _C.LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS = 2
 _C.LANDMARK_NOT_OBSERVED.POSITIVE_CONFIRMATION_THRESHOLD = 3
+_C.LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE = "injected_landmark"
 
 # Recovery is separate from detection so the detector can be evaluated without
 # changing navigation behavior.
@@ -101,6 +110,7 @@ _C.DIALOGUE_RECOVERY = CN()
 _C.DIALOGUE_RECOVERY.ENABLED = False
 _C.DIALOGUE_RECOVERY.PROVIDER = "scripted"
 _C.DIALOGUE_RECOVERY.MAX_QUESTIONS = 3
+_C.DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS = 150
 
 # Strict LA/VA decision replay. Prefix mode switches back to live models after
 # recovery activation so treatment can affect subsequent decisions.
@@ -108,6 +118,8 @@ _C.DECISION_REPLAY = CN()
 _C.DECISION_REPLAY.ENABLED = False
 _C.DECISION_REPLAY.TRACE_PATH = ""
 _C.DECISION_REPLAY.MODE = "prefix_until_recovery"
+_C.DECISION_REPLAY.END_AFTER_TERMINAL_DEFERRAL = False
+_C.DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK = False
 
 
 def purge_keys(config: CN, keys: List[str]) -> None:

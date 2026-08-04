@@ -230,7 +230,8 @@ def run_exp(exp_name: str, exp_config: str,
     }
     for epid, metric in summary.items():
         for k, v in metric.items():
-            summary_metrics[k].append(v)
+            if k in summary_metrics:
+                summary_metrics[k].append(v)
     for k, v in summary_metrics.items():
         summary_metrics[k] = np.mean(v)
     pprint(summary_metrics)

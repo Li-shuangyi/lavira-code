@@ -1,6 +1,6 @@
 # Evidence Envelope Data Contracts
 
-Status: **stable v1 + experimental R3 schema 2.0 — 2026-07-29**
+Status: **stable v1 selection contract + bounded schema 2.0/3.0 authority — 2026-07-30**
 
 ## Terminology
 
@@ -134,6 +134,22 @@ Required fields:
 - `belief_id` and optional `uncertainty_state_id`.
 - `expected_outcome`.
 - `producer`: existing LaViRA, replay, recovery policy, or future policy.
+
+#### Evidence selection policy
+
+Every proposal uses
+`all_canonical_episode_evidence_at_decision_time@1.0.0`. The policy requires
+every canonical `EvidenceItem` already present for the same episode whose
+step is not later than the proposal step. It preserves append-only history,
+prevents producer-specific cherry-picking, and excludes future or
+cross-episode evidence.
+
+The L1 coverage oracle compares required and selected IDs before the proposal
+is stored. Missing or unexpected IDs reject construction. Every runtime
+proposal emits an `evidence_selection_audit` with the policy identity,
+required IDs, selected IDs, missing IDs, unexpected IDs, and exact-coverage
+result. This policy governs evidence references only; it does not select,
+replace, reject, or execute an action.
 
 ### `DecisionGateResult`
 

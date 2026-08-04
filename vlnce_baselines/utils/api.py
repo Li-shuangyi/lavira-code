@@ -2,6 +2,15 @@ from openai import OpenAI
 from PIL import Image
 from habitat import logger
 
+
+def _terminal_api_error(error):
+    body = getattr(error, "body", {}) or {}
+    values = " ".join(str(body.get(key, "")) for key in ("code", "type", "message")).lower()
+    return getattr(error, "status_code", None) in {401, 403} or any(
+        marker in values
+        for marker in ("arrearage", "overdue-payment", "insufficient_quota", "invalid_api_key")
+    )
+
 class LaViRA_API:
 
     def __init__(self, la_api_key=None, la_base_url=None, la_model_name="gpt-4-vision-preview",
@@ -45,14 +54,23 @@ class LaViRA_API:
             model_name = self.va_model_name
             stats_key = 'Vision Action Model'
 
-        try:
-            response = client.chat.completions.create(
-                model=model_name,
-                messages=messages,
-                max_tokens=max_new_tokens,
-                temperature=temperature
-            )
+        for attempt in range(3):
+            try:
+                response = client.chat.completions.create(
+                    model=model_name,
+                    messages=messages,
+                    max_tokens=max_new_tokens,
+                    temperature=temperature
+                )
+                break
+            except Exception as error:
+                logger.error(f"API Call error with {'secondary' if use_la else 'primary'} model ({model_name}): {error}")
+                if _terminal_api_error(error) or attempt == 2:
+                    raise
+                logger.info("Retrying transient API error in 30 seconds")
+                time.sleep(30)
 
+        try:
             self.stats[stats_key]['calls'] += 1
             if hasattr(response, 'usage') and response.usage:
                 logger.info(f"API Call usage - {response.usage}")
@@ -69,13 +87,8 @@ class LaViRA_API:
             sys.stdout.flush()
             return response.choices[0].message.content
 
-        except Exception as e:
-            logger.error(f"API Call error with {'secondary' if use_la else 'primary'} model ({model_name}): {e}")
-            logger.info('Forcing retry..')
-            import time
-            time.sleep(30)
-            return self.generate(messages, images, max_new_tokens, temperature, use_la, **kwargs)
-            return "Error: Failed to get response from API"
+        except Exception:
+            raise
 
     def get_usage_stats(self):
         return self.stats.copy()

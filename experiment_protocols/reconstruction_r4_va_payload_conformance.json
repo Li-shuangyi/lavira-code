@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-VA-PAYLOAD-CONFORMANCE",
+  "title": "R4 fixed-image VA terminal payload conformance",
+  "status": "precommitted",
+  "date": "2026-07-30",
+  "precommitted_at": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "rigor": "controlled fixed-image provider conformance",
+  "research_question": "Does the registered VA provider obey the default-off R4 terminal payload contract on the fixed step-252 image and reconstructed prompt?",
+  "source_run_id": "reconstruction-r3-live-smoke-02",
+  "source_step": 252,
+  "model": "qwen3-vl-32b-instruct",
+  "temperature": 0,
+  "replicates": 3,
+  "call_budget": 3,
+  "primary_acceptance": {
+    "completed_responses": 3,
+    "json_parse_successes": 3,
+    "contract_conformant_responses": 3,
+    "navigate_omits_terminal_evidence": true,
+    "stop_payload_parser_valid": true,
+    "stop_target_equals_goal_region_label": true
+  },
+  "interpretation_rules": [
+    "Action selection is not an acceptance criterion.",
+    "A NAVIGATE response conforms only when terminal_evidence is absent or null.",
+    "A STOP response conforms only when TerminalPerceptionParser accepts the payload and target exactly equals goal_region_label.",
+    "Mixed conformance is reported exactly; no majority vote is used.",
+    "A provider or credential failure is missing operational evidence, not model nonconformance."
+  ],
+  "stop_rules": [
+    "Do not exceed three API calls.",
+    "Do not retry a completed response because its action or payload is inconvenient.",
+    "Stop immediately on credential, model-identity, malformed-input, or persistent API failure.",
+    "Do not run Habitat or a GPU navigation episode.",
+    "Do not expose API credentials in prompts, results, logs, or artifacts."
+  ],
+  "input_fidelity": {
+    "image": "The 640x480 RGB view is cropped losslessly from the top-left of the registered combined_step0252.png artifact.",
+    "prompt": "The current VA_PROMPT plus the current TERMINAL_EVIDENCE_VA_SUFFIX, populated from the registered step-251/252 reconstruction.",
+    "historical_limit": "This is a current-provider conformance test, not a byte-exact replay of the historical API request."
+  },
+  "missing_data_imputation": "none",
+  "maximum_claim": "Three temperature-0 responses on the registered fixed image conform or fail to conform to the current R4 payload contract. This cannot establish conformance on other inputs, full main-loop correctness, navigation benefit, or general model reliability."
+}

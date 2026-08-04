@@ -63,6 +63,15 @@ class DialogueRecoveryTest(unittest.TestCase):
         self.assertTrue(dialogue.resolved)
         self.assertIn("provisional evidence", dialogue.prompt_context())
         self.assertIn("lounge chairs", dialogue.prompt_context())
+        self.assertIn("Structured recovery objective", dialogue.prompt_context())
+        self.assertIn(
+            "replacement_landmark: lounge chairs",
+            dialogue.prompt_context(),
+        )
+        self.assertIn("next_information_goal", dialogue.prompt_context())
+        self.assertIn("stop_proposal_condition", dialogue.prompt_context())
+        self.assertIn("stop_authorization_condition", dialogue.prompt_context())
+        self.assertIn("a model STOP is only a proposal", dialogue.prompt_context())
         self.assertEqual(turn.fact_status, "provisional")
         self.assertEqual(
             turn.instruction_patch.unreliable_landmark, "red sofa"
@@ -118,6 +127,32 @@ class DialogueRecoveryTest(unittest.TestCase):
         self.assertNotIn("lounge chairs", dialogue.prompt_context())
         self.assertEqual(outcome.next_action, "safe_terminate")
         self.assertFalse(dialogue.resolved)
+
+    def test_execution_timeout_rolls_back_only_at_bounded_deadline(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+        )
+        dialogue.ask_for_help()
+        dialogue.start_execution(100)
+
+        self.assertIsNone(dialogue.validate_execution_timeout(249, 150))
+        outcome = dialogue.validate_execution_timeout(250, 150)
+
+        self.assertEqual(outcome.next_action, "safe_terminate")
+        self.assertEqual(dialogue.active_fact_status, "rolled_back")
+        self.assertIsNone(dialogue.execution_started_step)
+
+    def test_confirmed_answer_cannot_time_out(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+        )
+        dialogue.ask_for_help()
+        dialogue.start_execution(100)
+        dialogue.validate_clarification_observation("observed")
+
+        self.assertIsNone(dialogue.validate_execution_timeout(300, 150))
 
     def test_failed_validation_can_requery_with_remaining_budget(self):
         dialogue = DialogueRecovery(
@@ -201,6 +236,51 @@ class DialogueRecoveryTest(unittest.TestCase):
         self.assertEqual(observed.next_action, "continue")
         self.assertFalse(dialogue.has_provisional_patch)
         self.assertIn("confirmed evidence", dialogue.prompt_context())
+
+    def test_label_observation_stays_provisional_without_goal_region_support(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+        )
+        turn = dialogue.ask_for_help()
+
+        observed = dialogue.validate_clarification_observation(
+            "observed",
+            goal_region_supported=False,
+        )
+
+        self.assertEqual(turn.fact_status, "provisional")
+        self.assertTrue(turn.replacement_observed)
+        self.assertFalse(observed.success)
+        self.assertEqual(observed.next_action, "gather_evidence")
+        self.assertIn("instance/goal-region", dialogue.prompt_context())
+
+        confirmed = dialogue.validate_clarification_observation(
+            "observed",
+            goal_region_supported=True,
+        )
+        self.assertTrue(confirmed.success)
+        self.assertEqual(turn.fact_status, "confirmed")
+
+    def test_repeated_ungrounded_observation_is_not_revalidated(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+        )
+        dialogue.ask_for_help()
+
+        first = dialogue.validate_clarification_observation(
+            "observed",
+            goal_region_supported=False,
+        )
+        repeated = dialogue.validate_clarification_observation(
+            "observed",
+            goal_region_supported=False,
+        )
+
+        self.assertIsNotNone(first)
+        self.assertIsNone(repeated)
+        self.assertTrue(dialogue.has_provisional_patch)
 
     def test_confirmed_patch_is_not_rolled_back_by_episode_failure(self):
         dialogue = DialogueRecovery(

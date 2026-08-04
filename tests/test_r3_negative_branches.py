@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 from vlnce_baselines.evidence.contracts import (
     DecisionKind,
@@ -19,6 +20,9 @@ from vlnce_baselines.evidence.selective_enforcement import (
     InstructionMismatchSelectiveDecisionGate,
 )
 from vlnce_baselines.injection.dialogue_recovery import DialogueRecovery
+from vlnce_baselines.injection.landmark_not_observed_detector import (
+    LandmarkNotObservedDetector,
+)
 from vlnce_baselines.lavira_main import LaViRA
 from vlnce_baselines.workflows import RecoveryInteractionWorkflow
 
@@ -35,6 +39,23 @@ class CountingProvider:
 
 
 class R3NegativeBranchesTest(unittest.TestCase):
+    def test_replayed_original_todo_opens_injected_landmark_observation(self):
+        trainer = LaViRA.__new__(LaViRA)
+        trainer.landmark_not_observed_detector = (
+            LandmarkNotObservedDetector("grand piano")
+        )
+        trainer.landmark_relevance_landmark = "billiards table"
+        trainer.agent = SimpleNamespace(todo_list=[
+            {"content": "Turn sharply left", "status": "completed"},
+            {"content": "Wait next to the billiards table", "status": "pending"},
+        ])
+
+        self.assertTrue(trainer._landmark_observation_is_relevant())
+        self.assertEqual(
+            trainer.landmark_not_observed_detector.landmark,
+            "grand piano",
+        )
+
     @staticmethod
     def atomic(sequence, *, source, location, step):
         return EvidenceItem(

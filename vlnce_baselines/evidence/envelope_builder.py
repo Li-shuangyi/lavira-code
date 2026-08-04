@@ -25,10 +25,14 @@ from .contracts import (
     SHADOW_SCHEMA_VERSION,
     SCHEMA_VERSION,
     SupportStatus,
+    TerminalEnforcedEvidenceEnvelope,
+    VisualGoalRegionObservation,
+    GoalRegionGeometryObservation,
 )
 from .belief_store import BeliefStore
 from .legacy_adapter import LegacyDecisionAdapter
 from .evidence_store import EvidenceStore
+from .evidence_selection import DecisionTimeEvidenceSelectionPolicy
 from .hypothesis_store import HypothesisStore
 from .landmark_conflict_aggregator import (
     LandmarkConflictEvidenceAggregator,
@@ -36,6 +40,10 @@ from .landmark_conflict_aggregator import (
 from .outcome_store import OutcomeStore
 from .recovery_attempt_store import RecoveryAttemptStore
 from .selective_enforcement import SelectiveEnforcementDispatcher
+from .terminal_continuity import TerminalContinuityProducer
+from .visual_goal_region import VisualGoalRegionProducer
+from .goal_region_geometry import GoalRegionGeometryBinder
+from .terminal_evidence_aggregator import TerminalEvidenceAggregator
 
 
 class EvidenceEnvelopeBuilder:
@@ -54,6 +62,13 @@ class EvidenceEnvelopeBuilder:
         gate_policy=None,
         conflict_aggregator: LandmarkConflictEvidenceAggregator = None,
         enforcement_dispatcher: SelectiveEnforcementDispatcher = None,
+        terminal_continuity_producer: TerminalContinuityProducer = None,
+        terminal_continuity_enabled: bool = False,
+        visual_goal_region_producer: VisualGoalRegionProducer = None,
+        goal_region_geometry_binder: GoalRegionGeometryBinder = None,
+        terminal_evidence_aggregator: TerminalEvidenceAggregator = None,
+        terminal_stop_workflow=None,
+        evidence_selection_policy: DecisionTimeEvidenceSelectionPolicy = None,
     ) -> None:
         self.run_id = run_id
         self.experiment_id = experiment_id
@@ -73,6 +88,27 @@ class EvidenceEnvelopeBuilder:
         self.enforcement_dispatcher = (
             enforcement_dispatcher or SelectiveEnforcementDispatcher()
         )
+        self.terminal_continuity_producer = (
+            terminal_continuity_producer
+            or TerminalContinuityProducer()
+        )
+        self.terminal_continuity_enabled = bool(
+            terminal_continuity_enabled
+        )
+        self.visual_goal_region_producer = (
+            visual_goal_region_producer or VisualGoalRegionProducer()
+        )
+        self.goal_region_geometry_binder = (
+            goal_region_geometry_binder or GoalRegionGeometryBinder()
+        )
+        self.terminal_evidence_aggregator = (
+            terminal_evidence_aggregator or TerminalEvidenceAggregator()
+        )
+        self.terminal_stop_workflow = terminal_stop_workflow
+        self.evidence_selection_policy = (
+            evidence_selection_policy
+            or DecisionTimeEvidenceSelectionPolicy()
+        )
         self.sequence = 0
         self._pending_proposals = {}
         self._proposals_by_id = {}
@@ -83,6 +119,80 @@ class EvidenceEnvelopeBuilder:
         self._landmark_conflict_aggregate_ids = {}
         self._new_aggregated_evidence = []
         self._new_aggregate_hypothesis_transitions = []
+        self._latest_language_decisions = {}
+        self._new_terminal_continuity_evidence = []
+        self._terminal_stop_directives = {}
+        self._evidence_selection_audits = {}
+
+    def record_visual_goal_region(
+        self,
+        *,
+        observation: VisualGoalRegionObservation,
+        episode_id: str,
+        step: int,
+    ) -> Tuple:
+        """Append typed terminal image evidence at an explicit workflow seam."""
+        sequence_start = len(
+            self.evidence_store.ids_for_episode(str(episode_id))
+        )
+        items = self.visual_goal_region_producer.produce(
+            episode_id=str(episode_id),
+            step=int(step),
+            sequence_start=sequence_start,
+            observation=observation,
+        )
+        for item in items:
+            self.evidence_store.append(item)
+        return items
+
+    def record_goal_region_geometry(
+        self,
+        *,
+        observation: GoalRegionGeometryObservation,
+        episode_id: str,
+        step: int,
+    ) -> Tuple:
+        """Append geometry evidence without invoking runtime navigation."""
+        sequence_start = len(
+            self.evidence_store.ids_for_episode(str(episode_id))
+        )
+        items = self.goal_region_geometry_binder.bind(
+            episode_id=str(episode_id),
+            step=int(step),
+            sequence_start=sequence_start,
+            observation=observation,
+        )
+        for item in items:
+            self.evidence_store.append(item)
+        return items
+
+    def reset_terminal_geometry_episode(self, episode_id: str) -> None:
+        """Discard retained terminal-region geometry for one episode."""
+        self.goal_region_geometry_binder.reset_episode(str(episode_id))
+
+    def record_terminal_evidence_aggregate(
+        self,
+        *,
+        episode_id: str,
+        step: int,
+        goal_region_label: str,
+    ):
+        """Append a derived terminal assessment without applying authority."""
+        evidence_items = tuple(
+            self.evidence_store.get(evidence_id)
+            for evidence_id in self.evidence_store.ids_for_episode(
+                str(episode_id)
+            )
+        )
+        aggregate = self.terminal_evidence_aggregator.aggregate(
+            episode_id=str(episode_id),
+            step=int(step),
+            sequence=len(evidence_items),
+            goal_region_label=goal_region_label,
+            evidence_items=evidence_items,
+        )
+        self.evidence_store.append(aggregate)
+        return aggregate
 
     def observe(
         self,
@@ -94,6 +204,7 @@ class EvidenceEnvelopeBuilder:
         belief_id: str,
         original_instruction: str = "not_available_at_adapter_boundary",
         active_instruction_patches: Tuple[Dict[str, Any], ...] = (),
+        decision_context: Dict[str, Any] = None,
     ) -> Tuple[
         Dict[str, Any],
         EvidenceEnvelope | EnforcedEvidenceEnvelope,
@@ -103,6 +214,14 @@ class EvidenceEnvelopeBuilder:
             end_step=int(step),
             observations={"boundary": "next_high_level_decision"},
             outcome_status=OutcomeStatus.INCONCLUSIVE,
+        )
+        normalized_context = dict(decision_context or {})
+        self._record_terminal_continuity(
+            decision=decision,
+            decision_kind=decision_kind,
+            episode_id=str(episode_id),
+            step=int(step),
+            decision_context=normalized_context,
         )
         active_hypothesis_ids = (
             self.hypothesis_store.active_ids_for_episode(episode_id)
@@ -118,6 +237,19 @@ class EvidenceEnvelopeBuilder:
             )
             for hypothesis_id in active_hypothesis_ids
         )
+        decision_time_evidence = tuple(
+            self.evidence_store.get(evidence_id)
+            for evidence_id in self.evidence_store.ids_for_episode(
+                str(episode_id)
+            )
+        )
+        required_evidence_ids = (
+            self.evidence_selection_policy.required_ids(
+                evidence_items=decision_time_evidence,
+                episode_id=str(episode_id),
+                step=int(step),
+            )
+        )
         proposal = self.adapter.to_action_proposal(
             decision=decision,
             decision_kind=decision_kind,
@@ -125,7 +257,7 @@ class EvidenceEnvelopeBuilder:
             step=step,
             sequence=self.sequence,
             belief_id=belief_id,
-            evidence_ids=self.evidence_store.ids_for_episode(episode_id),
+            evidence_ids=required_evidence_ids,
             uncertainty_state_id=(
                 active_hypothesis_ids[0]
                 if active_hypothesis_ids
@@ -146,10 +278,44 @@ class EvidenceEnvelopeBuilder:
             raise ValueError(
                 f"duplicate proposal_id: {proposal.proposal_id}"
             )
+        selection_audit = self.evidence_selection_policy.audit(
+            selected_evidence_ids=proposal.evidence_ids,
+            evidence_items=decision_time_evidence,
+            episode_id=str(episode_id),
+            step=int(step),
+        )
+        if not selection_audit.exact:
+            raise ValueError(
+                "action proposal violates evidence-selection policy"
+            )
+        self._evidence_selection_audits[
+            proposal.proposal_id
+        ] = selection_audit
         self.belief_store.append(belief)
         self._proposals_by_id[proposal.proposal_id] = proposal
         self.sequence += 1
-        gate_result = self._evaluate_gate(proposal, belief)
+        terminal_directive = None
+        if (
+            self.terminal_stop_workflow is not None
+            and proposal.decision_kind == DecisionKind.VISION_ACTION
+            and proposal.action.upper() == "STOP"
+        ):
+            evidence_items = tuple(
+                self.evidence_store.get(evidence_id)
+                for evidence_id in proposal.evidence_ids
+            )
+            terminal_directive = (
+                self.terminal_stop_workflow.evaluate_stop(
+                    proposal=proposal,
+                    evidence_items=evidence_items,
+                )
+            )
+            gate_result = terminal_directive.gate_result
+            self._terminal_stop_directives[
+                proposal.proposal_id
+            ] = terminal_directive
+        else:
+            gate_result = self._evaluate_gate(proposal, belief)
         common_envelope = {
             "run_id": self.run_id,
             "experiment_id": self.experiment_id,
@@ -160,7 +326,12 @@ class EvidenceEnvelopeBuilder:
             "evidence_refs": proposal.evidence_ids,
             "gate_result": gate_result,
         }
-        if gate_result.mode == GateMode.ENFORCED:
+        if terminal_directive is not None:
+            envelope = TerminalEnforcedEvidenceEnvelope(
+                **common_envelope,
+                execution=terminal_directive.execution,
+            )
+        elif gate_result.mode == GateMode.ENFORCED:
             envelope = EnforcedEvidenceEnvelope(
                 **common_envelope,
                 execution=self.enforcement_dispatcher.disposition(
@@ -185,7 +356,92 @@ class EvidenceEnvelopeBuilder:
             )
         self._pending_proposals[str(episode_id)] = proposal
         self._envelopes_by_proposal[proposal.proposal_id] = envelope
+        if decision_kind == DecisionKind.LANGUAGE_ACTION:
+            self._latest_language_decisions[str(episode_id)] = {
+                "step": int(step),
+                "action": proposal.action,
+                "context": normalized_context,
+            }
         return decision, envelope
+
+    def terminal_stop_directive_for(self, proposal_id: str):
+        """Return the bounded STOP directive for a schema-3 proposal."""
+        return self._terminal_stop_directives.get(str(proposal_id))
+
+    def evidence_selection_audit_for(self, proposal_id: str):
+        """Return the immutable coverage audit for one proposal."""
+        return self._evidence_selection_audits[str(proposal_id)]
+
+    def _record_terminal_continuity(
+        self,
+        *,
+        decision: Dict[str, Any],
+        decision_kind: DecisionKind,
+        episode_id: str,
+        step: int,
+        decision_context: Dict[str, Any],
+    ) -> None:
+        if (
+            not self.terminal_continuity_enabled
+            or decision_kind != DecisionKind.VISION_ACTION
+            or str(decision.get("action", "")).upper() != "STOP"
+        ):
+            return
+        self.record_terminal_continuity_for_stop(
+            decision=decision,
+            episode_id=episode_id,
+            step=step,
+            decision_context=decision_context,
+        )
+
+    def record_terminal_continuity_for_stop(
+        self,
+        *,
+        decision: Dict[str, Any],
+        episode_id: str,
+        step: int,
+        decision_context: Dict[str, Any],
+    ):
+        if str(decision.get("action", "")).upper() != "STOP":
+            raise ValueError("terminal continuity requires a STOP decision")
+        episode_id = str(episode_id)
+        existing = tuple(
+            self.evidence_store.get(evidence_id)
+            for evidence_id in self.evidence_store.ids_for_episode(
+                episode_id
+            )
+            if (
+                self.evidence_store.get(evidence_id).step == int(step)
+                and self.evidence_store.get(evidence_id).producer
+                == "terminal_continuity_producer"
+            )
+        )
+        if existing:
+            return existing[-1]
+        preceding = self._latest_language_decisions.get(episode_id)
+        if preceding is None:
+            return None
+        context = self.terminal_continuity_producer.context_from_decisions(
+            preceding_language_step=preceding["step"],
+            preceding_language_action=preceding["action"],
+            preceding_context=preceding["context"],
+            current_context=decision_context,
+        )
+        sequence = len(self.evidence_store.ids_for_episode(episode_id))
+        item = self.terminal_continuity_producer.produce(
+            episode_id=episode_id,
+            step=step,
+            sequence=sequence,
+            context=context,
+        )
+        self.evidence_store.append(item)
+        self._new_terminal_continuity_evidence.append(item)
+        return item
+
+    def drain_terminal_continuity_evidence(self) -> Tuple:
+        items = tuple(self._new_terminal_continuity_evidence)
+        self._new_terminal_continuity_evidence.clear()
+        return items
 
     def _evaluate_gate(
         self,
@@ -448,13 +704,24 @@ class EvidenceEnvelopeBuilder:
             observation=observation,
         )
         self.evidence_store.append(item)
-        state, transition = (
-            self.hypothesis_store.resolve_instruction_mismatch(
-                episode_id=episode_id,
-                step=step,
-                evidence_ids=(item.evidence_id,),
-                validation_succeeded=bool(outcome.success),
-            )
+        remains_provisional = (
+            str(outcome.fact_status) == "provisional"
+            and str(outcome.next_action) == "gather_evidence"
+        )
+        update_hypothesis = (
+            self.hypothesis_store.retain_instruction_mismatch
+            if remains_provisional
+            else self.hypothesis_store.resolve_instruction_mismatch
+        )
+        update_args = {
+            "episode_id": episode_id,
+            "step": step,
+            "evidence_ids": (item.evidence_id,),
+        }
+        if not remains_provisional:
+            update_args["validation_succeeded"] = bool(outcome.success)
+        state, transition = update_hypothesis(
+            **update_args
         )
         return item, state, transition
 

@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-014",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Recover the landmark/goal-region separation probe outside the Codex device sandbox after EXP-013 ended before episode start with zero visible CUDA devices.",
+  "source_experiment": "EXP-013",
+  "episode_id": "187",
+  "condition": "mechanism",
+  "run_id": "exp014-ep187-goal-region-separation-unsandboxed-recovery",
+  "excluded_attempts": [
+    "exp012-ep187-goal-region-separation",
+    "exp012-ep187-goal-region-separation-retry1",
+    "exp013-ep187-goal-region-separation-recovery"
+  ],
+  "execution_boundary": "unsandboxed_gpu_device_access",
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json",
+    "sha256": "030e50f2b650411b494dd3dd71697171bef0049b88260a262b1ef50ca012d5d9"
+  },
+  "locked_constraints": {
+    "negative_observation_threshold": 3,
+    "required_sources": 2,
+    "required_locations": 2,
+    "max_episode_steps": 500,
+    "question_budget": 3,
+    "terminal_gate_mode": "terminal_enforced",
+    "no_threshold_tuning": true,
+    "no_episode_replacement": true
+  },
+  "attribution_chain": [
+    "opportunity",
+    "detector",
+    "evidence_lifecycle",
+    "replacement_semantics",
+    "goal_region_geometry",
+    "recovery_action",
+    "navigation_outcome"
+  ],
+  "attribution_rule": "A failure in any of the first four layers does not refute the recovery method. Attribute the primary failure to recovery policy only when every preceding layer is correct and recovery action still consistently worsens navigation.",
+  "hypotheses": [
+    {
+      "id": "G1",
+      "claim": "Every accepted terminal payload represents the replacement landmark and its navigable standing region with distinct labels and bounding boxes."
+    },
+    {
+      "id": "G2",
+      "claim": "Repeated ungrounded replacement observations do not emit duplicate provisional-validation evidence."
+    },
+    {
+      "id": "G3",
+      "claim": "A correctly separated goal region allows geometry to determine occupancy without weakening terminal authority."
+    }
+  ],
+  "completion_rule": "Run exactly one episode after confirming CUDA visibility in the same unsandboxed execution boundary. Stop on episode_end or worker failure. No technical retry is permitted under this protocol.",
+  "maximum_claim": "This recovery probe can validate the goal-region separation repair and localize one failure along the registered attribution chain for one known development episode only. The excluded infrastructure failures provide no mechanism evidence. Navigation metrics are exploratory and cannot establish non-inferiority, stable harm, or general effectiveness."
+}

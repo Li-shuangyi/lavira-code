@@ -6,8 +6,10 @@ The project-level source of truth is
 ## Active documents
 
 - [Target architecture](target_architecture.md) — stable v1
+- [Architecture freeze v1](architecture_freeze_v1.md) — ISC-14/14.2
+  complete, 233-test regression and canonical verifier entry points
 - [Evidence Envelope Data Contracts](evidence_envelope_contracts.md) —
-  stable v1 plus clearly marked experimental extensions
+  stable v1 selection contract plus bounded schema-2/schema-3 authority
 - [R1–R2 completion](r1_r2_completion.md) — verified active summary
 - [R3 Selective Enforcement proposal](r3_selective_enforcement_proposal.md) —
   confirmed and accepted through R3.2; LA/VA remain Shadow
@@ -16,8 +18,10 @@ The project-level source of truth is
 - [R3 retrospective](r3_retrospective.md) — root-cause evidence complete;
   corrective actions remain pending R4 review and do not yet change behavior
 - [R4 Terminal Evidence proposal](r4_terminal_evidence_proposal.md) —
-  contract and selective STOP authority baseline confirmed; concrete
-  goal-region producer design remains under joint review
+  contract, selective STOP authority, and four-stage producer architecture
+  confirmed; one controlled live conflicting STOP deferral followed by
+  strict supported same-region STOP execution is accepted, while navigation
+  benefit and general effectiveness remain open
 - [EXP-008 behavioral baseline v2](exp008_behavioral_baseline_v2.json) —
   current frozen machine-readable baseline
 

@@ -188,6 +188,25 @@ class HypothesisStore:
         self._append(updated, transition)
         return updated, transition
 
+    def retain_instruction_mismatch(
+        self,
+        *,
+        episode_id: str,
+        step: int,
+        evidence_ids: Tuple[str, ...],
+    ) -> Tuple[HypothesisState, HypothesisTransition]:
+        hypothesis_id = f"hypothesis:{episode_id}:instruction_mismatch"
+        state = self._states[hypothesis_id]
+        if state.lifecycle != HypothesisLifecycle.ACTIVE:
+            raise ValueError(
+                f"cannot retain inactive hypothesis: {hypothesis_id}"
+            )
+        return self._append_assessment(
+            state=state,
+            step=step,
+            evidence_ids=evidence_ids,
+        )
+
     def _new_transition(
         self,
         *,

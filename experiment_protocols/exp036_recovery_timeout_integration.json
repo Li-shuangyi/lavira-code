@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-036",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Verify bounded recovery timeout, rollback, failure projection, and absence of unauthorized environment STOP.",
+  "source_run_id": "exp025-ep705-frozen-prefix-diagnosis",
+  "episode_ids": ["705"],
+  "hypotheses": [
+    {"id": "H1", "claim": "After answer at step 193, a 10-step diagnostic window expires at step 203, rolls back the provisional patch, records recovery_execution_timeout, and terminates with Success=0 without environment STOP."},
+    {"id": "H2", "claim": "Timeout wiring does not fire at the registered boundary or fails to project failure safely."}
+  ],
+  "locked_constraints": {
+    "decision_replay_mode": "prefix_until_recovery",
+    "diagnostic_max_execution_steps": 10,
+    "production_default_max_execution_steps": 150,
+    "maximum_episode_steps": 500,
+    "code_changes_during_run": false
+  },
+  "resource_envelope": {"gpu": "one NVIDIA GPU", "api": "none expected after handoff before timeout", "episodes": 1, "maximum_environment_steps": 203, "maximum_concurrent_runs": 1, "expected_wall_time_minutes": 10},
+  "stopping_rule": "Stop at recovery timeout, replay divergence, infrastructure failure, or episode_end; no production changes within Run.",
+  "command": "LAVIRA_EXP_NAME=exp036-recovery-timeout-integration LAVIRA_PROTOCOL_ID=EXP-036 LAVIRA_TRIAL_INDEX=705 LAVIRA_SOURCE_RUN_ID=exp025-ep705-frozen-prefix-diagnosis ./eval_scripts/debug_r2r_episode.sh 705 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/exp009_incorrect_landmark_10ep.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS 10 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/runs/exp025-ep705-frozen-prefix-diagnosis/traces/episode_trace.jsonl DECISION_REPLAY.MODE prefix_until_recovery EVIDENCE_GATE.MODE terminal_enforced",
+  "maximum_claim": "A pass validates lifecycle timeout mechanics only; it does not validate the production 150-step threshold or navigation effectiveness."
+}

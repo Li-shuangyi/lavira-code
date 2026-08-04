@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-026",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Discriminate immediate answer-information and recovery-objective-consumption effects at the exact first live observation after the EXP-025 handoff, without modifying the production mechanism.",
+  "source_run_id": "exp025-ep705-frozen-prefix-diagnosis",
+  "episode_ids": ["705"],
+  "hypotheses": [
+    {"id": "H1", "claim": "Route-and-terminal answer information improves the grounded objective chain while explicit structure adds little."},
+    {"id": "H2", "claim": "Explicit structured recovery objectives improve the grounded objective chain while added answer information adds little."},
+    {"id": "H3", "claim": "Both factors are required or interact materially."},
+    {"id": "H4", "claim": "Neither factor improves immediate objective formation, so the bottleneck lies downstream or the diagnostic is insensitive."}
+  ],
+  "locked_constraints": {
+    "production_code_changes": false,
+    "production_prompt_changes": false,
+    "frozen_observation": "EXP-025 episode 705 waypoint_03_step0243",
+    "factors": ["label-only versus route-and-terminal answer", "current versus explicit structured recovery objective"],
+    "repetitions_per_cell": 3,
+    "language_temperature": 0.7,
+    "vision_temperature": 0
+  },
+  "primary_outcome": "objective_chain_pass rate per cell",
+  "measurements": [
+    "replacement landmark referenced by both LA and VA",
+    "explicit locate/search/verify information goal",
+    "VA target tied to fire extinguisher or its red-carpet search route",
+    "unverified final completion avoided"
+  ],
+  "resource_envelope": {
+    "gpu": "availability gate only; no simulator execution",
+    "api": "24 configured LA/VA calls maximum",
+    "episodes": 1,
+    "cells": 4,
+    "repetitions_per_cell": 3,
+    "expected_wall_time_minutes": 20
+  },
+  "stopping_rule": "Stop after 3 complete LA+VA repetitions in each cell, or on auth/quota failure, malformed source artifacts, or repeated provider failure. Do not modify the production system for any outcome.",
+  "command": "LAVIRA_EXP_NAME=exp026-feedback-grounding-2x2 LAVIRA_PROTOCOL_ID=EXP-026 ./eval_scripts/run_exp026.sh",
+  "maximum_claim": "This frozen-observation prompt diagnostic can distinguish immediate answer-information and objective-consumption effects; it cannot establish navigation success or general recovery effectiveness."
+}

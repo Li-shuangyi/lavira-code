@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-034",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Verify deterministic projection of the redundant STOP target from a parser-valid canonical goal-region label.",
+  "source_run_id": "exp033-ep705-bounded-stop-correction",
+  "episode_ids": ["705"],
+  "hypotheses": [
+    {"id": "H1", "claim": "All returned decisions are contract-valid; any STOP is valid without an extra model call for target-label mismatch."},
+    {"id": "H2", "claim": "A returned STOP remains invalid or target projection consumes a model retry."}
+  ],
+  "locked_constraints": {
+    "frozen_direct_view": "EXP-025 episode 705 waypoint_05_step0309 behind_180deg.png",
+    "production_query_path": "VLMReasoningAgent.query_llm",
+    "repetitions": 3,
+    "vision_temperature": 0,
+    "runtime_terminal_authorization_changes": false
+  },
+  "acceptance_threshold": "contract-valid returned decisions 3/3; any target-only malformed STOP is normalized with one total VA call",
+  "resource_envelope": {"gpu": "availability only", "api": "6 VA calls maximum", "episodes": 1, "expected_wall_time_minutes": 5},
+  "stopping_rule": "Stop after 3 repetitions or infrastructure failure; no production changes within the Run.",
+  "command": "LAVIRA_EXP_NAME=exp034-deterministic-stop-target-projection ./eval_scripts/run_exp032.sh",
+  "maximum_claim": "A pass validates deterministic redundant-field projection at one frozen view, not runtime authorization or population effectiveness."
+}

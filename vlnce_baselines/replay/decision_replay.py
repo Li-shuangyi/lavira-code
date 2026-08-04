@@ -2,12 +2,30 @@
 
 import copy
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 import json
 from pathlib import Path
+import re
 from typing import Any, Dict, List, Optional
 
 
-SUPPORTED_REPLAY_MODES = {"full", "prefix_until_recovery"}
+SUPPORTED_REPLAY_MODES = {
+    "full",
+    "prefix_until_recovery",
+    "prefix_until_terminal_deferral",
+    "prefix_until_exhausted",
+}
+
+
+def replay_safe_progress_analysis(
+    decision: Dict[str, Any], replay_exhausted: bool
+) -> str:
+    if "_decision_replay" in decision and replay_exhausted:
+        return (
+            "Replay prefix completed; re-evaluate the current view using the "
+            "active instruction and TODO."
+        )
+    return str(decision.get("progress_analysis", ""))
 
 
 @dataclass(frozen=True)
@@ -36,6 +54,70 @@ class DecisionReplay:
         self.cursor = 0
         self.active = True
         self.disabled_reason: Optional[str] = None
+        self.todo_landmark_substitution: Optional[Dict[str, str]] = None
+
+    def set_todo_landmark_substitution(
+        self, original_landmark: str, injected_landmark: str
+    ) -> None:
+        substitution = {
+            "original": str(original_landmark),
+            "injected": str(injected_landmark),
+        }
+        if self.todo_landmark_substitution == substitution:
+            return
+        if self.todo_landmark_substitution is not None:
+            raise ValueError("Replay TODO landmark substitution already configured")
+        pattern = re.compile(re.escape(substitution["original"]), re.IGNORECASE)
+        replaced = []
+        replacement_count = 0
+        for decision in self.decisions:
+            todos = copy.deepcopy(decision.todo_list_after)
+            if todos is not None:
+                matches = [item for item in todos if pattern.search(str(item.get("content", "")))]
+                if not matches:
+                    candidates = []
+                    original = substitution["original"].lower().split()
+                    for item in todos:
+                        words = str(item.get("content", "")).split()
+                        best = max((
+                            (SequenceMatcher(None, " ".join(original), " ".join(words[start:end]).lower()).ratio(), start, end)
+                            for start in range(len(words))
+                            for end in range(start + len(original), min(len(words), start + len(original) + 2) + 1)
+                        ), default=(0.0, 0, 0))
+                        if best[0] >= 0.75:
+                            candidates.append((best, item, words))
+                    if len(candidates) == 1:
+                        (_, start, end), item, words = candidates[0]
+                        item["content"] = " ".join(
+                            words[:start] + [substitution["injected"]] + words[end:]
+                        )
+                        matches = [item]
+                        replacement_count += 1
+                if len(matches) > 1:
+                    raise ValueError(
+                        "Replay language decision must contain exactly one TODO item "
+                        f"for original landmark {substitution['original']!r}"
+                    )
+                if matches and replacement_count == 0 or (matches and pattern.search(str(matches[0].get("content", "")))):
+                    matches[0]["content"] = pattern.sub(
+                        substitution["injected"], matches[0]["content"], count=1
+                    )
+                    replacement_count += 1
+            replaced.append(
+                ReplayDecision(
+                    kind=decision.kind,
+                    step=decision.step,
+                    output=decision.output,
+                    todo_list_after=todos,
+                )
+            )
+        self.decisions = replaced
+        if replacement_count == 0:
+            raise ValueError(
+                "Replay prefix contains no TODO item matching original landmark "
+                f"{substitution['original']!r}"
+            )
+        self.todo_landmark_substitution = substitution
 
     def _load_trace(self, trace_path: str) -> List[ReplayDecision]:
         path = Path(trace_path)
@@ -116,12 +198,41 @@ class DecisionReplay:
             todo_list_after=copy.deepcopy(decision.todo_list_after),
         )
 
+    def should_replay(self) -> bool:
+        """Return replay authority, switching exhausted prefixes to live."""
+        if (
+            self.active
+            and self.mode == "prefix_until_exhausted"
+            and self.exhausted
+        ):
+            self.active = False
+            self.disabled_reason = "replay_prefix_exhausted"
+        return self.active
+
     def disable_after_recovery(self) -> bool:
         if self.mode != "prefix_until_recovery" or not self.active:
             return False
         self.active = False
         self.disabled_reason = "landmark_mismatch_recovery_activated"
         return True
+
+    def disable_after_terminal_deferral(self) -> bool:
+        if (
+            self.mode != "prefix_until_terminal_deferral"
+            or not self.active
+        ):
+            return False
+        if not self.exhausted:
+            raise RuntimeError(
+                "terminal-deferral replay prefix is not exhausted"
+            )
+        self.active = False
+        self.disabled_reason = "terminal_stop_deferred"
+        return True
+
+    @property
+    def exhausted(self) -> bool:
+        return self.cursor == len(self.decisions)
 
     def validate_episode_end(self) -> None:
         if self.active and self.cursor != len(self.decisions):
@@ -140,6 +251,7 @@ class DecisionReplay:
             "cursor": self.cursor,
             "active": self.active,
             "disabled_reason": self.disabled_reason,
+            "todo_landmark_substitution": self.todo_landmark_substitution,
         }
 
 

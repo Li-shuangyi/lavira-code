@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-031",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Verify the integrated recovery chain after the general panorama direction-binding and proposal/authorization contract repairs, using the exact EXP-025 prefix through recovery activation and then live execution.",
+  "source_run_id": "exp025-ep705-frozen-prefix-diagnosis",
+  "episode_ids": ["705"],
+  "hypotheses": [
+    {"id": "H1", "claim": "The repaired chain consumes the clarification, turns toward the correctly labeled fire-extinguisher view, approaches it, and reaches a runtime-authorized STOP."},
+    {"id": "H2", "claim": "Direction grounding is repaired but recovery still fails before a valid terminal proposal or authorization."},
+    {"id": "H3", "claim": "A valid terminal proposal is produced but geometry/continuity correctly or incorrectly denies authorization."},
+    {"id": "H4", "claim": "Replay, provider, infrastructure, or artifact failure prevents integration diagnosis."}
+  ],
+  "locked_constraints": {
+    "decision_replay_mode": "prefix_until_recovery",
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "terminal_gate_mode": "terminal_enforced",
+    "code_changes_during_run": false,
+    "completed_run_retry": false,
+    "infrastructure_retry_limit": 1
+  },
+  "measurements": [
+    "prefix identity through recovery handoff",
+    "post-answer panorama direction and visual target",
+    "replacement observation and recovery validation lifecycle",
+    "terminal proposal, evidence, geometry gate, environment STOP authorization",
+    "terminal metrics and failure branch"
+  ],
+  "resource_envelope": {
+    "gpu": "one NVIDIA GPU",
+    "api": "existing configured LA/VA providers after replay handoff",
+    "episodes": 1,
+    "maximum_environment_steps": 500,
+    "maximum_concurrent_runs": 1,
+    "expected_wall_time_minutes": 45
+  },
+  "stopping_rule": "Stop on replay divergence, auth/quota failure, CUDA OOM, repeated infrastructure failure, or one complete episode_end record. Do not modify production code within this Run.",
+  "command": "LAVIRA_EXP_NAME=exp031-ep705-recovery-integration LAVIRA_PROTOCOL_ID=EXP-031 LAVIRA_TRIAL_INDEX=705 LAVIRA_SOURCE_RUN_ID=exp025-ep705-frozen-prefix-diagnosis ./eval_scripts/debug_r2r_episode.sh 705 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/exp009_incorrect_landmark_10ep.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/runs/exp025-ep705-frozen-prefix-diagnosis/traces/episode_trace.jsonl DECISION_REPLAY.MODE prefix_until_recovery EVIDENCE_GATE.MODE terminal_enforced",
+  "maximum_claim": "This frozen-prefix integration Run can verify the repaired chain on episode 705; it cannot establish cross-episode or population recovery effectiveness."
+}

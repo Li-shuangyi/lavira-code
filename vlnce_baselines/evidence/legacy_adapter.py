@@ -232,6 +232,10 @@ class LegacyDecisionAdapter:
         observation: Dict[str, Any],
     ) -> EvidenceItem:
         succeeded = bool(outcome.success)
+        remains_provisional = (
+            str(outcome.fact_status) == EvidenceStatus.PROVISIONAL.value
+            and str(outcome.next_action) == "gather_evidence"
+        )
         patch = turn.instruction_patch
         return EvidenceItem(
             evidence_id=(
@@ -256,9 +260,15 @@ class LegacyDecisionAdapter:
             relation=(
                 EvidenceRelation.SUPPORTS
                 if succeeded
+                else EvidenceRelation.UNKNOWN
+                if remains_provisional
                 else EvidenceRelation.CONFLICTS
             ),
-            status=EvidenceStatus.CONFIRMED,
+            status=(
+                EvidenceStatus.PROVISIONAL
+                if remains_provisional
+                else EvidenceStatus.CONFIRMED
+            ),
             observation={
                 **observation,
                 "success": succeeded,

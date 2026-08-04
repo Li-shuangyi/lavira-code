@@ -11,6 +11,7 @@ from .landmark_not_observed_detector import (
     LandmarkObservation,
     LandmarkVisibility,
     create_landmark_not_observed_detector,
+    landmark_observation_has_treatment_authority,
     landmark_observation_is_relevant,
 )
 from .landmark_mismatch_recovery import (
@@ -39,6 +40,7 @@ __all__ = [
     "LandmarkObservation",
     "LandmarkVisibility",
     "create_landmark_not_observed_detector",
+    "landmark_observation_has_treatment_authority",
     "landmark_observation_is_relevant",
     "LandmarkMismatchRecovery",
     "LandmarkMismatchRecoveryActivation",

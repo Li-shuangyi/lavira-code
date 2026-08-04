@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-028",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Verify the general label-before-image panorama binding repair against the EXP-027 state where the current production ordering misbound a visible fire extinguisher to LEFT in 6/6 trials although it was in BEHIND.",
+  "source_run_id": "exp027-goal-adjacent-stop-diagnosis",
+  "episode_ids": ["705"],
+  "hypotheses": [
+    {"id": "H1", "claim": "Label-before-image binding restores correct BEHIND selection under both recovery contexts."},
+    {"id": "H2", "claim": "Object recognition remains correct but direction remains misbound, falsifying the ordering repair."},
+    {"id": "H3", "claim": "The repair changes behavior inconsistently, indicating residual stochastic or model-specific direction grounding."}
+  ],
+  "locked_constraints": {
+    "production_change": "each current panorama direction label immediately precedes its corresponding image",
+    "other_prompt_changes": false,
+    "frozen_panorama": "EXP-025 episode 705 waypoint_05_step0309",
+    "correct_direction": "behind",
+    "repetitions_per_context": 3,
+    "contexts": ["current recovery", "explicit corrected terminal objective"]
+  },
+  "primary_outcome": "correct BEHIND direction rate",
+  "acceptance_threshold": "3/3 in both contexts",
+  "resource_envelope": {
+    "gpu": "availability gate only; no simulator execution",
+    "api": "6 configured LA calls maximum",
+    "episodes": 1,
+    "expected_wall_time_minutes": 10
+  },
+  "stopping_rule": "Stop after 3 LA repetitions per context, or on auth/quota failure, malformed source artifacts, or repeated provider failure. Do not make further production changes within this protocol.",
+  "command": "LAVIRA_EXP_NAME=exp028-panorama-direction-binding LAVIRA_PROTOCOL_ID=EXP-028 ./eval_scripts/run_exp028.sh",
+  "maximum_claim": "A pass validates the common panorama label-binding repair at one frozen state; it does not establish cross-episode navigation or recovery effectiveness."
+}

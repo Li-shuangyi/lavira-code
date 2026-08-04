@@ -264,6 +264,7 @@ class EvidenceEnvelopeTest(unittest.TestCase):
         self.assertIs(observed, decision)
         self.assertEqual(trace_events[0][0], "belief_snapshot_recorded")
         self.assertEqual(trace_events[1][0], "evidence_envelope_observed")
+        self.assertEqual(trace_events[2][0], "evidence_selection_audit")
         envelope = trace_events[1][1]["envelope"]
         self.assertEqual(
             trace_events[0][1]["belief_snapshot"]["belief_id"],
@@ -271,6 +272,11 @@ class EvidenceEnvelopeTest(unittest.TestCase):
         )
         self.assertEqual(envelope["gate_result"]["mode"], "observe_only")
         self.assertEqual(envelope["gate_result"]["decision"], "allow")
+        self.assertTrue(trace_events[2][1]["audit"]["exact"])
+        self.assertEqual(
+            trace_events[2][1]["proposal_id"],
+            envelope["proposal"]["proposal_id"],
+        )
 
     @staticmethod
     def landmark_observation(visibility="not_observed"):
@@ -566,6 +572,57 @@ class EvidenceEnvelopeTest(unittest.TestCase):
         self.assertEqual(contradicted.lifecycle.value, "resolved")
         self.assertEqual(transition.transition_type.value, "reopened")
         self.assertEqual(reopened.lifecycle.value, "active")
+
+    def test_repeated_provisional_validation_keeps_hypothesis_active(self):
+        turn = self.dialogue_turn()
+        self.builder.record_dialogue_turn(
+            turn=turn,
+            episode_id="312",
+            step=157,
+        )
+        outcome = ExecutionValidation(
+            question_index=1,
+            fact_status="provisional",
+            success=False,
+            next_action="gather_evidence",
+            reason="goal region remains unverified",
+        )
+
+        first_item, first_state, first_transition = (
+            self.builder.record_dialogue_validation(
+                outcome=outcome,
+                turn=turn,
+                episode_id="312",
+                step=183,
+                boundary="replacement_observation",
+                observation={"goal_region_supported": False},
+            )
+        )
+        second_item, second_state, second_transition = (
+            self.builder.record_dialogue_validation(
+                outcome=outcome,
+                turn=turn,
+                episode_id="312",
+                step=214,
+                boundary="replacement_observation",
+                observation={"goal_region_supported": False},
+            )
+        )
+
+        self.assertEqual(first_item.relation.value, "unknown")
+        self.assertEqual(first_item.status.value, "provisional")
+        self.assertEqual(second_item.relation.value, "unknown")
+        self.assertEqual(second_item.status.value, "provisional")
+        self.assertEqual(first_state.lifecycle.value, "active")
+        self.assertEqual(second_state.lifecycle.value, "active")
+        self.assertEqual(
+            first_transition.transition_type.value,
+            "assessment_updated",
+        )
+        self.assertEqual(
+            second_transition.transition_type.value,
+            "assessment_updated",
+        )
 
     def test_repeated_success_updates_already_resolved_hypothesis(self):
         turn = self.dialogue_turn()

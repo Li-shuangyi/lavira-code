@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-013",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Recover the EXP-012 landmark/goal-region separation probe after both permitted attempts ended before evidence collection because unrelated GPU processes caused CUDA OOM.",
+  "source_experiment": "EXP-012",
+  "episode_id": "187",
+  "condition": "mechanism",
+  "run_id": "exp013-ep187-goal-region-separation-recovery",
+  "excluded_attempts": [
+    "exp012-ep187-goal-region-separation",
+    "exp012-ep187-goal-region-separation-retry1"
+  ],
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json",
+    "sha256": "030e50f2b650411b494dd3dd71697171bef0049b88260a262b1ef50ca012d5d9"
+  },
+  "locked_constraints": {
+    "negative_observation_threshold": 3,
+    "required_sources": 2,
+    "required_locations": 2,
+    "max_episode_steps": 500,
+    "question_budget": 3,
+    "terminal_gate_mode": "terminal_enforced",
+    "no_threshold_tuning": true,
+    "no_episode_replacement": true
+  },
+  "hypotheses": [
+    {
+      "id": "G1",
+      "claim": "Every accepted terminal payload represents the replacement landmark and its navigable standing region with distinct labels and bounding boxes."
+    },
+    {
+      "id": "G2",
+      "claim": "Repeated ungrounded replacement observations do not emit duplicate provisional-validation evidence."
+    },
+    {
+      "id": "G3",
+      "claim": "A correctly separated goal region allows geometry to determine occupancy without weakening terminal authority."
+    }
+  ],
+  "completion_rule": "Run exactly one episode after confirming no unrelated compute process owns GPU memory. Stop on episode_end or worker failure. No technical retry is permitted under this protocol.",
+  "maximum_claim": "This recovery probe can validate the goal-region separation repair for one known development episode only. The excluded EXP-012 OOM attempts provide no mechanism evidence. Navigation metrics are exploratory and cannot establish non-inferiority or general effectiveness."
+}

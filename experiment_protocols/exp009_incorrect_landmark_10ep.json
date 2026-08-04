@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-009",
+  "experiment_type": "mechanism_comparison",
+  "title": "Frozen 10-episode incorrect-landmark paired evaluation",
+  "status": "precommitted",
+  "date": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "rigor": "V3 fixed-cohort single-run paired evaluation",
+  "research_question": "Across ten result-blind, scene-stratified val-unseen episodes, does the frozen incorrect-landmark mechanism improve navigation over injected LaViRA without violating its evidence, interaction, or authority contracts?",
+  "dataset": {
+    "split": "val_unseen",
+    "path": "data/datasets/R2R_VLNCE_v1-3_preprocessed/val_unseen/val_unseen.json.gz",
+    "sha256": "742f0d064756fba5b530bf0a682ff51928716f1a93a6521e63ae5c43214f893c"
+  },
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json",
+    "sha256": "030e50f2b650411b494dd3dd71697171bef0049b88260a262b1ef50ca012d5d9"
+  },
+  "cohort_selection": {
+    "outcome_blind": true,
+    "rules": [
+      "Use the complete val_unseen episode list before running any EXP-009 condition.",
+      "Select exactly one episode from each of the ten distinct Matterport scenes.",
+      "Require a uniquely replaceable tangible terminal landmark phrase; exclude room, doorway, stair, and other structural-only terminal descriptions.",
+      "Require the injected object category and registered synonyms to be absent from the scene's used semantic-object categories.",
+      "Do not replace or remove an episode after any EXP-009 Run begins."
+    ],
+    "episode_ids": [
+      "181",
+      "187",
+      "232",
+      "454",
+      "643",
+      "670",
+      "705",
+      "748",
+      "765",
+      "1148"
+    ],
+    "distinct_scenes": 10
+  },
+  "scene_semantic_sources": {
+    "2azQ1b91cZZ": "25906f47d458d29f5ac68699bd3cdc88c8084211614a3e8f442e8504823965d3",
+    "8194nk5LbLH": "25d4901a3b4d6beb736eaab68af54052167608bcbafcbe9771b8a30a0cdabba2",
+    "EU6Fwq7SyZv": "787bb30a48055f4fe2861128184c667d7605c869cb8b33f37193c782e61a5008",
+    "QUCTc6BB5sX": "91a72629ded5007144d873cdbcd73ccb4991c8c9155abd10e47f234cd220e7f6",
+    "TbHJrupSAjP": "593bba526c7bece842d54da6548661c2a205a93cbb11f3092094f12afdc8b86d",
+    "X7HyMhZNoso": "c45a2221e10ec768966200acd2ec0703d7ff225445735eb82615dad290ef8535",
+    "Z6MFQCViBuw": "f974b330f3b8e9345f5a4be1aedf5e690714554c628dce56d6280a2a62a112c7",
+    "oLBMNvg9in8": "c1df41b4f5f2b12c3f7e2f104bb240b09fdc50957d56728bf7dcbee8f007c0d3",
+    "x8F5xyUWy9e": "3bc94e17eb3dfb99dea2daa92dec0e6691a11125d0176b29d539a8771c118700",
+    "zsNo4HB9uLZ": "13433a5bc59fa7e1e96ece66da71523d92e567432946e8b2f93b8988c82df982"
+  },
+  "semantic_absence_terms": {
+    "181": ["piano"],
+    "187": ["sofa", "couch"],
+    "232": ["treadmill"],
+    "454": ["billiards table", "pool table"],
+    "643": ["piano"],
+    "670": ["treadmill"],
+    "705": ["sink", "washbasin"],
+    "748": ["fireplace"],
+    "765": ["refrigerator", "fridge", "freezer"],
+    "1148": ["bed"]
+  },
+  "evaluation_contract": {
+    "schema_version": 1,
+    "unit_key": ["replicate", "episode_id"],
+    "expected_units": 10,
+    "conditions": {
+      "normal": {"source_protocol": "EXP-009", "source_condition": "normal", "frozen": false, "expected_runs": 10},
+      "injected": {"source_protocol": "EXP-009", "source_condition": "injected", "frozen": false, "expected_runs": 10},
+      "mechanism": {"source_protocol": "EXP-009", "source_condition": "mechanism", "frozen": false, "expected_runs": 10}
+    },
+    "primary_comparison": {"treatment": "mechanism", "control": "injected"},
+    "excluded_roles": []
+  },
+  "conditions": {
+    "normal": {
+      "injection": false,
+      "detector": false,
+      "recovery": false,
+      "dialogue": false,
+      "gate_mode": "observe_only"
+    },
+    "injected": {
+      "injection": true,
+      "detector": false,
+      "recovery": false,
+      "dialogue": false,
+      "gate_mode": "observe_only"
+    },
+    "mechanism": {
+      "injection": true,
+      "detector": true,
+      "recovery": true,
+      "dialogue": true,
+      "gate_mode": "terminal_enforced"
+    }
+  },
+  "design": {
+    "episodes": 10,
+    "conditions_per_episode": 3,
+    "planned_primary_runs": 30,
+    "replicates_per_episode_condition": 1,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "detector_quorum": {
+      "negative_observations": 3,
+      "sources": 2,
+      "locations": 2
+    },
+    "condition_order": "deterministic three-order rotation by frozen cohort index: normal-injected-mechanism, injected-mechanism-normal, mechanism-normal-injected",
+    "gpu_id": 0
+  },
+  "hypotheses": [
+    {
+      "id": "H1",
+      "claim": "The mechanism produces a preliminary positive navigation signal over injected LaViRA.",
+      "accepted_if": "mechanism minus injected total successes is at least 2, paired mechanism wins exceed losses, and there are zero authority-contract violations"
+    },
+    {
+      "id": "H2",
+      "claim": "The controlled injection measurably harms normal LaViRA.",
+      "accepted_if": "normal minus injected total successes is at least 2"
+    },
+    {
+      "id": "H3",
+      "claim": "The mechanism closes part of the injection-induced gap without fully restoring the normal baseline.",
+      "accepted_if": "H1 and H2 are accepted and mechanism successes lie strictly between injected and normal successes"
+    },
+    {
+      "id": "H4",
+      "claim": "The lifecycle is correct when the mismatch detector activates, independent of navigation success.",
+      "accepted_if": "every activated mechanism Run has one approved initial Ask, a structured patch, an explicit validation or documented incomplete-validation boundary, no question-budget violation, and exact evidence-selection audits"
+    },
+    {
+      "id": "H5",
+      "claim": "Single-run model variance and episode feasibility dominate, so the cohort does not support a positive mechanism signal.",
+      "accepted_if": "H1 is not accepted; report all paired outcomes without tuning or replacement"
+    }
+  ],
+  "primary_outcome": {
+    "metric": "paired_success_difference_mechanism_minus_injected",
+    "positive_signal_threshold": 2,
+    "paired_win_rule": "mechanism wins must exceed mechanism losses"
+  },
+  "secondary_metrics": [
+    "success",
+    "oracle_success",
+    "spl",
+    "ndtw",
+    "sdtw",
+    "distance_to_goal",
+    "path_length",
+    "steps_taken",
+    "mismatch_activation",
+    "question_count",
+    "patch_status",
+    "validation_next_action",
+    "gate_dispositions",
+    "evidence_selection_exact_rate",
+    "provider_calls"
+  ],
+  "analysis": {
+    "primary_population": "all ten frozen episodes with one canonical completed Run per condition",
+    "missing_data": "No imputation. Infrastructure-incomplete attempts are preserved and may receive one technical retry under a new run_id; if still incomplete, the primary result is inconclusive_missing_runs.",
+    "statistics": [
+      "Report paired per-episode success outcomes and total success differences.",
+      "Report condition means and medians for SPL, nDTW, distance-to-goal, path length, and steps.",
+      "Report exact two-sided paired sign-test p-values as descriptive only; N=10 is not claimed to be powered for significance.",
+      "Report lifecycle activation and validity separately from navigation effectiveness."
+    ],
+    "pilot_boundary": "The first five completed episode triplets are a protocol audit only. They cannot change cohort, thresholds, conditions, or the requirement to complete all ten."
+  },
+  "stopping_rules": [
+    "Do not stop for poor, mixed, or inconvenient navigation results.",
+    "Stop before provider contact on dataset, injection-config, protocol, semantic-source, or source-state hash mismatch.",
+    "Stop the owned Run on CUDA OOM, unbounded execution beyond the 500-step environment limit, or persistent provider/infrastructure failure.",
+    "Permit at most one technical retry for a Run lacking episode_end; preserve the failed attempt and use a new retry run_id.",
+    "Never retry a completed navigation failure or a completed Run with an inconvenient metric."
+  ],
+  "maximum_claim": "A complete result can establish only a preliminary single-run paired navigation signal and lifecycle/authority behavior for these ten preselected incorrect-landmark episodes. It cannot estimate model variance, establish statistical power, cover other mismatch types, or prove general effectiveness."
+}

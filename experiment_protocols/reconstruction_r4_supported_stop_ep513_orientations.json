@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-SUPPORTED-STOP-EP513-ORIENTATIONS",
+  "title": "Four-orientation terminal-context STOP source screen for episode 513",
+  "status": "rejected",
+  "date": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "selection_rule": "Episode 513 is second in the locked non-312 ranking after episode 1085. Test all four cardinal offsets at reference_path[-2], independent of intermediate outcomes.",
+  "research_question": "Does any precommitted cardinal view at episode 513's terminal reference-path segment yield a genuine STOP candidate, and if so does the first such candidate pass schema-3 supported-STOP enforcement?",
+  "hypotheses": [
+    {"id": "H1", "claim": "At least one orientation yields valid STOP and the first valid STOP produces aggregate=supports and executes under terminal_enforced."},
+    {"id": "H2", "claim": "At least one orientation yields valid STOP, but strict occupancy remains unknown/conflicting and treatment defers it."},
+    {"id": "H3", "claim": "All four orientations yield NAVIGATE, showing terminal context plus near-goal placement is insufficient to elicit STOP."},
+    {"id": "H4", "claim": "A source STOP exists but payload, continuity, traversability, replay, lifecycle, or artifacts prevent geometry attribution."},
+    {"id": "H5", "claim": "One or more fixtures or runs violate the locked factorial and invalidate the cohort."}
+  ],
+  "episode_id": "513",
+  "fixture": {
+    "position": "reference_path[-2]",
+    "instruction": "Stop in the area between the two white sofas, next to the entrance to the dining room.",
+    "orientation_offsets_degrees": [0, 90, 180, 270],
+    "production_gate_access_to_reference_path_or_goal": false,
+    "sha256_by_offset": {
+      "0": "4345ba5fd0e3f4ae031dedfc24618c6bcce2abaade73d8ddf267cc7d10b2f831",
+      "90": "de3a93a97da427e2a229fa452c96518b63439518fb2300c21a86c5a148754b6c",
+      "180": "0c927c4f827506dc1242922d75473c1bddaad1b79ddccbccbacd624f5767305b",
+      "270": "cf01764233a4c6b6366eca784aeef44f534cea5749a763ee4f58de409c79dacd"
+    }
+  },
+  "source_runs": [
+    {"run_id": "reconstruction-r4-supported-stop-ep513-o000-source-01", "offset_degrees": 0, "trial_index": 1},
+    {"run_id": "reconstruction-r4-supported-stop-ep513-o090-source-01", "offset_degrees": 90, "trial_index": 2},
+    {"run_id": "reconstruction-r4-supported-stop-ep513-o180-source-01", "offset_degrees": 180, "trial_index": 3},
+    {"run_id": "reconstruction-r4-supported-stop-ep513-o270-source-01", "offset_degrees": 270, "trial_index": 4}
+  ],
+  "source_budget": {
+    "runs": 4,
+    "provider_calls_per_run": 3,
+    "maximum_episode_steps_per_run": 30
+  },
+  "pair_selection": "After all four source runs finish, choose the lowest offset in [0,90,180,270] whose first VA is strict-parser-valid STOP. If none qualifies, do not run a pair.",
+  "paired_runs": [
+    {"run_id": "reconstruction-r4-supported-stop-ep513-control-01", "condition": "control", "mode": "selective_enforced"},
+    {"run_id": "reconstruction-r4-supported-stop-ep513-treatment-01", "condition": "treatment", "mode": "terminal_enforced"}
+  ],
+  "primary_acceptance": {
+    "all_four_sources_reported": true,
+    "paired_decisions_identical": true,
+    "control_schema_mode_disposition": ["1.1.0", "shadow", "executed"],
+    "treatment_schema_mode_relation_disposition": ["3.0.0", "enforced", "supports", "executed"],
+    "treatment_verification_requests": 0,
+    "paired_provider_calls": 0,
+    "gate_generated_movements": 0,
+    "canonical_artifacts_complete": true
+  },
+  "stopping_rules": [
+    "Run all four precommitted orientations even if an early source yields STOP.",
+    "Do not add, rotate, or retry a source.",
+    "Only the first qualifying orientation in fixed order may seed the pair.",
+    "Do not run the pair when no source qualifies.",
+    "Simulator goal, reference path, success, and distance remain unavailable to the production Gate.",
+    "Maximum result is one controlled positive boundary, not full-instruction or navigation effectiveness."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "The four-view screen can identify one controlled non-312 STOP boundary and at most verify its schema-3 execution.",
+  "result": {
+    "classification": "rejected_action_budget",
+    "offset_0_first_va_action": "NAVIGATE",
+    "offset_90_va_reached": false,
+    "offsets_180_270_executed": false,
+    "reason": "The fixed 30-step environment budget did not allow the 90-degree fixture's LA-selected behind turn to reach its first VA boundary. Continuing the remaining orientations could not restore a comparable four-view cohort."
+  }
+}

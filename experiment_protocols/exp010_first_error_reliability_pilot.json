@@ -1,0 +1,56 @@
+{
+  "protocol_id": "EXP-010",
+  "experiment_type": "failure_localization",
+  "title": "FirstErrorReliabilityRepair live development pilot",
+  "status": "precommitted",
+  "confirmed_by": "ShuangYi",
+  "confirmation_date": "2026-07-31",
+  "purpose": "Verify live runtime behavior of the confirmed first-error reliability repair without making a navigation-effectiveness claim.",
+  "source_experiment": "EXP-009",
+  "episodes": ["187", "765", "670"],
+  "selection_rationale": {
+    "187": "Historical trace contains destructive positive/negative overwrite and should now expose preserved conflict plus a potential activation.",
+    "765": "Historical trace reached one-location/two-source partial negative evidence and should now request a distinct viewpoint.",
+    "670": "Historical trace completed recovery but confirmed the replacement before terminal goal-region support."
+  },
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json",
+    "sha256": "030e50f2b650411b494dd3dd71697171bef0049b88260a262b1ef50ca012d5d9"
+  },
+  "runtime": {
+    "condition": "mechanism",
+    "max_episode_steps": 500,
+    "question_budget": 3,
+    "decision_replay": false,
+    "single_replicate": true
+  },
+  "locked_constraints": {
+    "negative_observation_threshold": 3,
+    "required_sources": 2,
+    "required_locations": 2,
+    "terminal_gate_mode": "terminal_enforced",
+    "no_synthetic_navigation_action": true,
+    "no_threshold_tuning": true,
+    "no_episode_replacement": true
+  },
+  "hypotheses": [
+    {
+      "id": "P1",
+      "claim": "Every Run that reaches a testable injected-landmark boundary emits exactly one mismatch opportunity."
+    },
+    {
+      "id": "P2",
+      "claim": "Incomplete or conflicting detector evidence emits a read-only verification request without changing action authority."
+    },
+    {
+      "id": "P3",
+      "claim": "Only grounded VA target regions contribute positive detector confirmation."
+    },
+    {
+      "id": "P4",
+      "claim": "In terminal-enforced mode, replacement-label visibility alone remains provisional; confirmation requires a Gate-supported goal-region STOP."
+    }
+  ],
+  "completion_rule": "Run all three episodes. A completed Run without mismatch opportunity is inconclusive for P1-P4 and is never replaced. Retry once only when episode_end is absent; preserve the failed attempt.",
+  "maximum_claim": "This pilot can validate live lifecycle and authority behavior for the three development episodes only. It cannot establish navigation benefit, activation frequency, robustness, or general effectiveness."
+}

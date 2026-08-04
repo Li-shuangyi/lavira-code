@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-6",
+  "title": "Evidence-complete LA state-commit correction",
+  "status": "accepted_h1",
+  "date": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "supersedes_rejected_protocol": "RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-5",
+  "repair_reason": "Repair-5 showed exact-cell occupancy supports at eight boundaries while LA kept the final TODO pending. This repair requests one corrected LA response only when the unchanged occupancy query supports and LA itself reports the confirmed replacement landmark observed, requiring an explicit evidence-backed final-TODO commit. If correction still omits the commit, state remains pending. No state is auto-mutated, and no STOP, direction, target, waypoint, geometry dilation, or movement is prescribed.",
+  "research_question": "Can one evidence-complete LA correction align terminal state, allowing the next ordinary VA STOP to recompute all strict evidence as supports and execute?",
+  "hypotheses": [
+    {"id": "H1", "claim": "Occupancy supports and replacement observed trigger one correction; LA commits final TODO, and the next same-region STOP is supported and executed."},
+    {"id": "H2", "claim": "Occupancy supports but corrected LA still does not commit; navigation continues to episode end without an ingested later STOP."},
+    {"id": "H3", "claim": "LA commits after correction, but a later STOP remains unknown/conflicting on a recomputed strict predicate."},
+    {"id": "H4", "claim": "No occupancy-support boundary occurs, or provider/replay/simulator/correction/artifact lifecycle fails."}
+  ],
+  "episode_id": "312",
+  "sample_size": 1,
+  "source": {
+    "derived_trace_path": "artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl",
+    "derived_trace_sha256": "70c56461537923b733ffb4613c05a7ad916976f90cbfb9cbd5054c8a0f7ea9ac",
+    "decision_count": 28,
+    "replay_mode": "prefix_until_terminal_deferral"
+  },
+  "run": {
+    "run_id": "reconstruction-r4-positive-verification-loop-live-repair6-01",
+    "maximum_episode_steps": 500,
+    "provider_call_budget_after_handoff": 20,
+    "gpu_id": 0
+  },
+  "primary_acceptance": {
+    "frozen_prefix_consumed": "28/28",
+    "first_stop_disposition": "deferred",
+    "occupancy_context_relation": "supports",
+    "la_correction_count": 1,
+    "final_todo_status_before_stop": "completed",
+    "later_same_region_stop_relation_disposition": ["supports", "executed"],
+    "geometry_dilation_cells": 0,
+    "gate_generated_movements": 0,
+    "outer_process_exit_code": 0,
+    "canonical_artifacts_complete": true
+  },
+  "stopping_rules": [
+    "Run exactly one treatment.",
+    "Stop at supported STOP execution, episode end, 500 Habitat actions, or 20 post-handoff provider calls.",
+    "Reject replay divergence, provider/simulator failure, label drift, incomplete artifacts, geometry mutation, automatic TODO mutation, or Gate-generated navigation.",
+    "Do not relax projection, occupancy, continuity, deferral budgets, or terminal policy."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "One controlled run can validate this evidence-complete state-commit and live supported-STOP lifecycle at this boundary only; no navigation-benefit, frequency, robustness, or general-effectiveness claim.",
+  "command": "LAVIRA_EXP_NAME=reconstruction-r4-positive-verification-loop-live-repair6-01 LAVIRA_PROTOCOL_ID=RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-6 LAVIRA_TRIAL_INDEX=1 LAVIRA_SOURCE_RUN_ID=reconstruction-r4-positive-verification-loop-live-repair5-01 ./eval_scripts/debug_r2r_episode.sh 312 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/episode_312_incorrect_landmark.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl DECISION_REPLAY.MODE prefix_until_terminal_deferral DECISION_REPLAY.END_AFTER_TERMINAL_DEFERRAL False EVIDENCE_GATE.MODE terminal_enforced",
+  "result": {
+    "classification": "H1",
+    "outer_process_exit_code": 0,
+    "frozen_prefix_consumed": "28/28",
+    "first_stop": {
+      "step": 252,
+      "aggregate_relation": "conflicts",
+      "support_status": "conflicting",
+      "disposition": "deferred"
+    },
+    "first_occupancy_support_step": 263,
+    "la_commit_correction_count": 1,
+    "final_todo_status": "completed",
+    "later_stop": {
+      "step": 264,
+      "depth_sample_count": 25,
+      "aggregate_relation": "supports",
+      "support_status": "sufficient",
+      "disposition": "executed",
+      "executor": "lavira_terminal_stop_boundary"
+    },
+    "provider_calls": 8,
+    "episode_metrics": {
+      "success": 1.0,
+      "oracle_success": 1.0,
+      "distance_to_goal": 2.1236655712127686,
+      "spl": 0.23907578055253215,
+      "steps_taken": 458.0
+    },
+    "geometry_dilation_cells": 0,
+    "gate_generated_movements": 0,
+    "canonical_artifacts_complete": true,
+    "claim_boundary": "This validates one controlled live chain in which a conflicting STOP was deferred and a later same-region STOP with strict visual, reachability, exact-cell occupancy, and LA-to-VA continuity support was executed. It does not establish navigation benefit, natural frequency, robustness, or general effectiveness."
+  }
+}

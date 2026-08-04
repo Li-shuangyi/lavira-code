@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-SUPPORTED-STOP-EP1085-TERMINAL",
+  "title": "Terminal-context supported-STOP boundary for episode 1085",
+  "status": "completed_inconclusive",
+  "date": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "supersedes_inconclusive_protocol": "RECONSTRUCTION-R4-SUPPORTED-STOP-EP1085",
+  "repair_reason": "The near-goal source lacked traversal history, so LA correctly treated the full instruction as unstarted. Preserve the same scene, pose, rotation, goal, and live sensors while restricting the controlled instruction to its exact final clause: Wait near the sink.",
+  "research_question": "In an explicit terminal task context at the same episode-1085 near-sink state, can a genuine STOP payload be frozen and then executed by schema-3 only when live terminal evidence supports it?",
+  "hypotheses": [
+    {"id": "H1", "claim": "The source emits valid STOP; paired terminal_enforced produces aggregate=supports and executes it."},
+    {"id": "H2", "claim": "The source emits valid STOP, but strict visible-footprint occupancy remains unknown/conflicting and treatment defers it."},
+    {"id": "H3", "claim": "Even the terminal-only instruction yields NAVIGATE, so no STOP boundary exists."},
+    {"id": "H4", "claim": "Payload, continuity, traversability, replay, lifecycle, or artifacts fail before geometry can be interpreted."},
+    {"id": "H5", "claim": "The terminal-clause fixture changes unintended episode state and must be rejected structurally."}
+  ],
+  "episode_id": "1085",
+  "fixture": {
+    "derived_dataset": "artifacts/experiments/RECONSTRUCTION-R4-SUPPORTED-STOP-EP1085-TERMINAL/fixtures/episode_1085_terminal_instruction.json.gz",
+    "derived_dataset_sha256": "f1e307f7fa9d494d56a343597cffd4e753c74c8492d206ea3ead2a35db06ca90",
+    "instruction_text": "Wait near the sink. ",
+    "instruction_tokens": "BERT tokens copied from the identical terminal clause in the original episode-1085 instruction",
+    "geometry_source": "RECONSTRUCTION-R4-SUPPORTED-STOP-EP1085 fixture",
+    "production_gate_access_to_reference_path_or_goal": false
+  },
+  "source_run": {
+    "run_id": "reconstruction-r4-supported-stop-ep1085-terminal-source-01",
+    "mode": "selective_enforced",
+    "provider_call_budget": 3,
+    "maximum_episode_steps": 30,
+    "selection_rule": "Proceed only if the first VA is strict-parser-valid STOP with visible goal-region bbox; otherwise close without retry."
+  },
+  "paired_runs": [
+    {"run_id": "reconstruction-r4-supported-stop-ep1085-terminal-control-01", "condition": "control", "mode": "selective_enforced"},
+    {"run_id": "reconstruction-r4-supported-stop-ep1085-terminal-treatment-01", "condition": "treatment", "mode": "terminal_enforced"}
+  ],
+  "primary_acceptance": {
+    "paired_decisions_identical": true,
+    "control_schema_mode_disposition": ["1.1.0", "shadow", "executed"],
+    "treatment_schema_mode_relation_disposition": ["3.0.0", "enforced", "supports", "executed"],
+    "treatment_verification_requests": 0,
+    "paired_provider_calls": 0,
+    "gate_generated_movements": 0,
+    "canonical_artifacts_complete": true
+  },
+  "stopping_rules": [
+    "Reject before source if any field other than instruction text/tokens differs from the locked episode-1085 geometry fixture.",
+    "Run one source with at most two LA calls and one VA call.",
+    "Do not retry or alter the view when the first VA is not valid STOP.",
+    "Only a conforming source STOP may be frozen for exactly one control and one treatment.",
+    "Simulator goal, reference path, success, and distance remain unavailable to the production Gate.",
+    "Maximum result is one controlled terminal-context boundary, not full-instruction or navigation effectiveness."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "One controlled terminal-context state can verify or falsify schema-3 supported-STOP execution only.",
+  "result": {
+    "first_va_action": "NAVIGATE",
+    "paired_runs_executed": false,
+    "classification": "source_no_stop_candidate"
+  }
+}

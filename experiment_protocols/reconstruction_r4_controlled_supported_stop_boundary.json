@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-CONTROLLED-SUPPORTED-STOP-BOUNDARY",
+  "title": "Paired controlled live supported-STOP boundary at the registered goal position",
+  "status": "rejected_pre_execution",
+  "date": "2026-07-30",
+  "precommitted_at": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "rigor": "V4 paired controlled positive-boundary experiment",
+  "research_question": "When episode 312 starts at its registered goal position, can live RGB/depth, current pose, traversability, and LA-to-VA continuity produce schema-3 supports and execute an otherwise identical STOP?",
+  "hypotheses": [
+    {
+      "id": "H1",
+      "claim": "A valid live STOP payload at the registered goal position produces aggregate=supports and terminal_enforced executes STOP."
+    },
+    {
+      "id": "H2",
+      "claim": "Strict visible-footprint occupancy has a camera-footpoint blind spot, so a true goal-position state remains unknown or conflicting and STOP is not executed."
+    },
+    {
+      "id": "H3",
+      "claim": "Payload conformance, continuity, traversability, replay, or lifecycle failure prevents attribution to the occupancy geometry."
+    }
+  ],
+  "episode_id": "312",
+  "fixture": {
+    "source_dataset": "data/datasets/R2R_VLNCE_v1-3_preprocessed/val_unseen/val_unseen.json.gz",
+    "derived_dataset": "artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-SUPPORTED-STOP-BOUNDARY/fixtures/episode_312_goal_start.json.gz",
+    "derived_dataset_sha256": "17c606388a89730832e7db96da72e1f6471c46a3bc6616be118b07965cab7871",
+    "transformation": "Copy episode 312 only; replace start_position with its sole registered goal.position; preserve start_rotation, goal, instruction, scene, and all other episode fields.",
+    "production_gate_access_to_goal": false
+  },
+  "source_run": {
+    "run_id": "reconstruction-r4-supported-stop-source-01",
+    "purpose": "Collect one genuine LA/VA decision pair and terminal payload from the frozen goal-start live view.",
+    "provider_call_budget": 2,
+    "selection_rule": "Proceed to paired replay only if the first VA decision is strict-parser-valid STOP with a visible goal-region bbox; otherwise stop and register source_no_valid_stop without retry."
+  },
+  "paired_runs": [
+    {
+      "run_id": "reconstruction-r4-supported-stop-control-01",
+      "condition": "control",
+      "evidence_gate_mode": "selective_enforced"
+    },
+    {
+      "run_id": "reconstruction-r4-supported-stop-treatment-01",
+      "condition": "treatment",
+      "evidence_gate_mode": "terminal_enforced"
+    }
+  ],
+  "primary_acceptance": {
+    "paired_decisions_identical": true,
+    "control_schema_mode_disposition": [
+      "1.1.0",
+      "shadow",
+      "executed"
+    ],
+    "treatment_schema_mode_relation_disposition": [
+      "3.0.0",
+      "enforced",
+      "supports",
+      "executed"
+    ],
+    "treatment_verification_request_count": 0,
+    "treatment_waypoints_generated_after_stop": 0,
+    "paired_provider_call_count": 0,
+    "canonical_artifacts_complete": true
+  },
+  "stopping_rules": [
+    "Prepare the fixture once and record its hash before the source run.",
+    "Do not retry or rotate the source view if its first VA decision is not a valid STOP.",
+    "Do not run the pair unless the source STOP payload passes the strict parser and visual producer.",
+    "Run exactly one fresh control and one fresh treatment from the identical goal-start fixture.",
+    "Reject on replay divergence, paired provider contact, missing canonical artifacts, or any Gate-generated movement.",
+    "Classify aggregate unknown/conflicts with otherwise valid geometry as evidence for H2, not as a mechanism implementation failure.",
+    "Navigation metrics and simulator goal distance are post-decision observations and must not enter the production Gate."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "At most, one controlled goal-position live state either verifies supported-STOP schema-3 execution or exposes why the strict positive boundary is not reachable. It cannot establish natural STOP frequency, navigation benefit, robustness, or general effectiveness.",
+  "rejection": {
+    "reason": "Habitat SPL initialization divided by the zero start-to-goal distance when start_position exactly equaled goal.position.",
+    "evidence_consumed": false,
+    "provider_calls": 0,
+    "mechanism_interpretation": "none"
+  },
+  "commands": {
+    "source": "LAVIRA_EXP_NAME=reconstruction-r4-supported-stop-source-01 LAVIRA_PROTOCOL_ID=RECONSTRUCTION-R4-CONTROLLED-SUPPORTED-STOP-BOUNDARY LAVIRA_TRIAL_INDEX=1 ./eval_scripts/debug_r2r_episode.sh 312 TASK_CONFIG.DATASET.DATA_PATH artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-SUPPORTED-STOP-BOUNDARY/fixtures/episode_312_goal_start.json.gz TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 30 EVIDENCE_GATE.MODE terminal_enforced"
+  }
+}

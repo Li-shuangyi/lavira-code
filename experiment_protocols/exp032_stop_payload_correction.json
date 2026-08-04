@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-032",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Test the generic bounded STOP-payload correction path before runtime geometry ingestion.",
+  "source_run_id": "exp031-ep705-recovery-integration",
+  "execution_note": "The primary attempt exited before any API call because the frozen-view harness omitted production-agent attributes. One configuration-only retry is allowed under a new Run ID; no production change is permitted between attempts.",
+  "episode_ids": ["705"],
+  "hypotheses": [
+    {"id": "H1", "claim": "Production VA returns a contract-valid decision in 3/3, using at most one correction retry each."},
+    {"id": "H2", "claim": "At least one decision remains invalid or falls back, so the bounded correction path is insufficient."}
+  ],
+  "locked_constraints": {
+    "frozen_direct_view": "EXP-025 episode 705 waypoint_05_step0309 behind_180deg.png",
+    "production_query_path": "VLMReasoningAgent.query_llm",
+    "repetitions": 3,
+    "vision_temperature": 0,
+    "maximum_correction_retries_per_repetition": 1,
+    "runtime_terminal_authorization_changes": false
+  },
+  "acceptance_threshold": "contract-valid returned decision in 3/3 and no repetition exceeds two total VA calls",
+  "resource_envelope": {
+    "gpu": "availability gate only; no simulator execution",
+    "api": "6 configured VA calls maximum",
+    "episodes": 1,
+    "expected_wall_time_minutes": 5
+  },
+  "stopping_rule": "Stop after 3 repetitions or on auth/quota/source-artifact failure; make no further production changes within this Run.",
+  "command": "LAVIRA_EXP_NAME=exp032-stop-payload-correction ./eval_scripts/run_exp032.sh",
+  "maximum_claim": "A pass verifies bounded schema correction at one frozen direct view; it does not verify runtime STOP authorization or cross-episode recovery."
+}

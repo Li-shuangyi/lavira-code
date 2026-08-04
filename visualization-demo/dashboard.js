@@ -1,4 +1,5 @@
-const state = { data: null, runs: [], selectedRunId: null, selectedId: null, filter: "all", activeSubtaskIndex: null, imageMode: "combined", currentView: "overview", replayTimer: null };
+// HERO: a live evidence lens overlays model intent directly on the real observation.
+const state = { data: null, runs: [], experiments: [], experimentData: null, experimentMetric: "successes", selectedRunId: null, selectedId: null, filter: "all", activeSubtaskIndex: null, imageMode: "combined", observationDirection: "forward", currentView: "overview", replayTimer: null };
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 
@@ -68,6 +69,245 @@ async function selectRun(runId) {
   $("#runSelect").value = runId;
   initializeDashboard(data);
   $("#runLoadStatus").textContent = data.run?.source_type === "episode_trace.jsonl" ? "TRACE + METRICS" : "METRICS";
+}
+
+async function loadExperimentSources() {
+  const response = await fetch("/api/experiments");
+  if (!response.ok) throw new Error("Cannot discover experiment aggregates");
+  state.experiments = (await response.json()).experiments || [];
+  const select = $("#experimentSelect");
+  const grouped = Map.groupBy(
+    state.experiments,
+    (experiment) => experiment.experiment_type || "unclassified"
+  );
+  select.innerHTML = state.experiments.length
+    ? [...grouped.entries()].map(([experimentType, experiments]) =>
+      `<optgroup label="${escapeAttribute(experimentTypeLabel(experimentType))}">${experiments.map((experiment) =>
+        `<option value="${escapeAttribute(experiment.experiment_id)}">${escapeText(experiment.experiment_id)} · ${escapeText(experiment.status)} · ${experiment.canonical_runs} runs</option>`
+      ).join("")}</optgroup>`
+    ).join("")
+    : `<option value="">No aggregate artifacts</option>`;
+  select.disabled = !state.experiments.length;
+  if (state.experiments.length) await selectExperiment(state.experiments[0].experiment_id);
+  else $("#experimentLoadStatus").textContent = "NO DATA";
+}
+
+function renderEpisodeComparison(cohort) {
+  const panel = $("#episodeComparisonPanel");
+  const conditionTarget = $("#episodeComparisonConditions");
+  const body = $("#episodeComparisonBody");
+  if (!panel || !conditionTarget || !body) return;
+  const rows = cohort.episodes || [];
+  const conditionOrder = cohort.condition_order || Object.keys(cohort.conditions || {});
+  panel.hidden = !rows.length;
+  if (!rows.length) return;
+  $("#episodeComparisonTitle").textContent = cohort.title || "当前实验的 Episode 对照";
+  $("#episodeComparisonCount").textContent = `${rows.length} paired units`;
+  $("#episodeComparisonNote").textContent = cohort.note || "逐行显示当前实验相关条件的成功与失败。";
+  const labels = Object.fromEntries(conditionOrder.map((condition) => {
+    const source = cohort.conditions?.[condition]?.experiment_id;
+    return [condition, `${conditionLabel(condition, cohort.conditions?.[condition])}${source ? ` · ${source}` : ""}`];
+  }));
+  $("#episodeComparisonHead").innerHTML = `<th>配对单元</th>${conditionOrder.map((condition) => `<th>${escapeText(labels[condition])}</th>`).join("")}<th>首末条件对比</th>`;
+  conditionTarget.innerHTML = conditionOrder.map((condition) => {
+    const item = cohort.conditions?.[condition] || {};
+    return `<div class="cohort-condition ${condition}"><span>${labels[condition]}</span><strong>${item.successes || 0}/${item.n || 0}</strong><small>Success ${(Number(item.success_rate || 0) * 100).toFixed(1)}% · mean SPL ${Number(item.mean_spl || 0).toFixed(3)}</small></div>`;
+  }).join("");
+  body.innerHTML = rows.map((row) => `<tr>
+    <td><b>${row.replicate == null ? "" : `R${row.replicate} · `}EP ${escapeText(row.episode_id)}</b><small>${escapeText(row.unit_id)}</small></td>
+    ${conditionOrder.map((condition) => renderCohortResult(row[condition])).join("")}
+    <td><span class="paired-outcome ${cohortOutcome(row, conditionOrder)}">${cohortOutcome(row, conditionOrder).toUpperCase()}</span></td>
+  </tr>`).join("");
+  $$('[data-run-link]').forEach((button) => button.addEventListener('click', async () => {
+    await selectRun(button.dataset.runLink); switchView("runs");
+  }));
+}
+
+function renderCohortResult(result = {}) {
+  const success = Boolean(result.success);
+  return `<td class="episode-result ${success ? "success" : "failure"}"><b>${success ? "SUCCESS" : "FAILED"}</b><small>SPL ${Number(result.spl || 0).toFixed(3)}</small>${result.run_id ? `<button class="paired-run-link" data-run-link="${escapeAttribute(result.run_id)}">${escapeText(result.run_id)}</button>` : ""}</td>`;
+}
+
+function cohortOutcome(row, conditionOrder) {
+  const delta = Number(row[conditionOrder.at(-1)]?.success || 0) - Number(row[conditionOrder[0]]?.success || 0);
+  return delta > 0 ? "win" : delta < 0 ? "loss" : "tie";
+}
+
+async function selectExperiment(experimentId) {
+  $("#experimentLoadStatus").textContent = "LOADING";
+  const response = await fetch(`/api/experiments/${encodeURIComponent(experimentId)}`);
+  if (!response.ok) throw new Error(`Cannot load ${experimentId}`);
+  state.experimentData = await response.json();
+  $("#experimentSelect").value = experimentId;
+  renderExperiment();
+  $("#experimentLoadStatus").textContent = "AGGREGATED";
+}
+
+function renderExperiment() {
+  const summary = state.experimentData?.summary || {};
+  const lifecycle = summary.mechanism_lifecycle || {};
+  const primary = summary.primary || {};
+  const conditions = summary.condition_summary || {};
+  const claim = summary.maximum_claim || "No registered claim boundary.";
+  const protocolId = summary.protocol_id || "UNREGISTERED";
+  const experimentType = summary.experiment_type || "unclassified";
+  $("#currentExperimentType").textContent = experimentTypeLabel(experimentType);
+  const interpretation = String(summary.interpretation || "unreported").replaceAll("_", " ");
+  const positive = summary.interpretation === "positive_signal";
+  $("#experimentRunCount").textContent = `${summary.canonical_runs || 0} canonical runs`;
+  $("#experimentVerdict").innerHTML = `
+    <div><span>${escapeText(protocolId)} · ${escapeText(experimentTypeLabel(experimentType))}</span><strong>${escapeText(interpretation.toUpperCase())}</strong></div>
+    <p>${escapeText(claim)}</p>
+    <dl>
+      <div><dt>STATUS</dt><dd>${escapeText(summary.status || "unknown")}</dd></div>
+      <div><dt>PAIRED</dt><dd>${primary.paired_wins || 0}W / ${primary.paired_losses || 0}L / ${primary.paired_ties || 0}T</dd></div>
+      <div><dt>SUCCESS Δ</dt><dd>${formatSigned(primary.success_delta_mechanism_minus_injected || 0)}</dd></div>
+    </dl>
+    <i class="${positive ? "positive" : "caution"}">${positive ? "POSITIVE EVIDENCE" : "EVIDENCE LIMIT"}</i>`;
+  renderConditionChart(conditions);
+  renderEpisodeComparison(state.experimentData?.episode_comparison || {});
+  renderEventStatistics(summary);
+  $("#eventStatistics").closest(".panel").hidden = experimentType !== "mechanism_comparison";
+  renderProjectOverview(summary);
+  $("#claimBoundary").innerHTML = `
+    <div class="claim-callout"><span>MAXIMUM CLAIM</span><p>${escapeText(claim)}</p></div>
+    <div class="claim-facts">
+      <div><b>✓</b><p>本实验记录了 ${summary.canonical_runs || 0} 次运行的描述性结果与错误处理事件。</p></div>
+      <div><b>×</b><p>固定样本上的单次运行不能估计模型方差，也不能证明总体导航效果提升。</p></div>
+    </div>`;
+}
+
+function renderProjectOverview(summary) {
+  const conditions = summary.condition_summary || {};
+  const primary = summary.primary || {};
+  const lifecycle = summary.mechanism_lifecycle || {};
+  const interpretation = String(summary.interpretation || "unreported").replaceAll("_", " ");
+  $("#overviewDashboard").innerHTML = `
+    <article class="overview-study">
+      <div class="overview-study-heading">
+        <div><span>${escapeText(summary.protocol_id || "UNREGISTERED")}</span><h3>实验类型 · ${escapeText(experimentTypeLabel(summary.experiment_type))}</h3></div>
+        <b>${escapeText(summary.status || "unknown")}</b>
+      </div>
+      <div class="overview-study-result">
+        <strong>${escapeText(interpretation.toUpperCase())}</strong>
+        <p>${Object.keys(summary.paired_episode_results || {}).length} paired units · ${summary.canonical_runs || 0} runs · ${Object.keys(conditions).map((condition) => escapeText(conditionLabel(condition, conditions[condition]))).join(" / ")}</p>
+      </div>
+      <div class="overview-condition-summary">
+        ${Object.entries(conditions).map(([condition, item]) => renderOverviewCondition(conditionLabel(condition, item), item)).join("")}
+      </div>
+      <div class="overview-study-footer">
+        <span>Paired result <b>${primary.paired_wins || 0}W / ${primary.paired_losses || 0}L / ${primary.paired_ties || 0}T</b></span>
+        <span>Detection opportunities <b>${lifecycle.opportunity_runs || 0}</b></span>
+        <span>Recovery activations <b>${lifecycle.activated_runs || 0}</b></span>
+      </div>
+    </article>
+    <div class="overview-path">
+      <button data-overview-target="experiments"><span>01</span><b>实验结果</b><small>条件指标、逐 Episode 对照、事件统计与结论</small></button>
+      <button data-overview-target="runs"><span>02</span><b>Run 检查器</b><small>单次运行的轨迹、指标和决策事件</small></button>
+    </div>`;
+  $$("[data-overview-target]").forEach((button) =>
+    button.addEventListener("click", () => switchView(button.dataset.overviewTarget))
+  );
+}
+
+function renderOverviewCondition(label, condition = {}) {
+  return `<div><span>${escapeText(label)}</span><strong>${condition.successes || 0}/${condition.n || 0}</strong><small>success · mean SPL ${Number(condition.mean_spl || 0).toFixed(3)}</small></div>`;
+}
+
+function experimentTypeLabel(experimentType) {
+  return {
+    mechanism_comparison: "机制对比",
+    code_version_comparison: "代码版本对比",
+    failure_localization: "失败定位",
+    unclassified: "未分类"
+  }[experimentType] || experimentType;
+}
+
+function conditionLabel(condition, item = {}) {
+  return item.label || {
+    normal: "Normal",
+    injected: "Injected",
+    mechanism: "Injected + Recovery",
+    pre_refactor_normal: "Pre-refactor",
+    post_refactor_normal: "Post-refactor"
+  }[condition] || condition.replaceAll("_", " ");
+}
+
+function renderConditionChart(conditions) {
+  const metric = state.experimentMetric;
+  const config = {
+    successes: { label: "successful episodes", maximum: Math.max(...Object.values(conditions).map((item) => Number(item.n || 0)), 1), format: (value, item) => `${value}/${item.n || 0}` },
+    mean_spl: { label: "mean SPL", maximum: 1, format: (value) => value.toFixed(3) },
+    mean_ndtw: { label: "mean nDTW", maximum: 1, format: (value) => value.toFixed(3) },
+    mean_steps_taken: { label: "mean steps", maximum: Math.max(...Object.values(conditions).map((item) => Number(item.mean_steps_taken || 0)), 1), format: (value) => value.toFixed(1) }
+  }[metric];
+  $("#conditionChart").innerHTML = Object.entries(conditions).flatMap(([condition, item]) => {
+    const value = Number(item[metric] || 0);
+    const width = Math.max(2, value / config.maximum * 100);
+    const source = item.experiment_id ? ` · ${item.experiment_id}` : "";
+    return [`<div class="condition-row ${condition}">
+      <div><span>${escapeText(conditionLabel(condition, item) + source)}</span><small>n=${item.n || 0}</small></div>
+      <div class="condition-track"><i style="width:${width}%"></i></div>
+      <strong>${config.format(value, item)}</strong>
+    </div>`];
+  }).join("") + `<p>${escapeText(config.label)}</p>`;
+}
+
+function renderEventStatistics(summary) {
+  const lifecycle = summary.mechanism_lifecycle || {};
+  const mechanismRuns = Number(summary.condition_summary?.mechanism?.n || 0);
+  const opportunities = Number(lifecycle.opportunity_runs || 0);
+  const activations = Number(lifecycle.activated_runs || 0);
+  const statistics = [
+    ["Injected + Recovery runs", mechanismRuns, "启用第一类错误处理的运行"],
+    ["Valid detection opportunities", opportunities, "轨迹中出现了可检验错误 landmark"],
+    ["Recovery activations", activations, "观测证据达到阈值并启动恢复"]
+  ];
+  $("#eventStatistics").innerHTML = statistics.map(([label, value, description]) => {
+    return `<div class="event-stat">
+      <strong>${value}</strong><div><span>${escapeText(label)}</span><small>${escapeText(description)}</small></div>
+    </div>`;
+  }).join("");
+  const rate = opportunities ? activations / opportunities * 100 : 0;
+  $("#funnelNote").textContent = `在 ${opportunities} 次有效检测机会中，${activations} 次启动恢复（${rate.toFixed(1)}%）。这是事件发生率，不是导航成功率。`;
+}
+
+function renderPairedExperimentTable(summary, trials) {
+  const trialIndex = new Map(trials.map((trial) => [`${trial.episode_id}:${trial.condition}`, trial]));
+  const rows = Object.entries(summary.paired_episode_results || {}).sort(([left], [right]) => Number(left) - Number(right));
+  const hasLegacy = rows.some(([, results]) => results.legacy_mechanism);
+  $("#pairedTableHead").innerHTML = `<th>Episode</th><th>Normal run</th><th>Injected run</th>${hasLegacy ? "<th>EXP-009 mechanism</th>" : ""}<th>${hasLegacy ? "EXP-024 mechanism" : "Mechanism run"}</th><th>Success 对照</th><th>检测机会</th><th>启动恢复</th>`;
+  $("#pairedTableBody").innerHTML = rows.map(([episodeId, results]) => {
+    const injectedSuccess = Number(results.injected?.success || 0);
+    const mechanismSuccess = Number(results.mechanism?.success || 0);
+    const delta = mechanismSuccess - injectedSuccess;
+    const outcome = delta > 0 ? "win" : delta < 0 ? "loss" : "tie";
+    const mechanismTrial = trialIndex.get(`${episodeId}:mechanism`) || {};
+    return `<tr>
+      <td><b>#${escapeText(episodeId)}</b></td>
+      ${["normal", "injected", ...(hasLegacy ? ["legacy_mechanism"] : []), "mechanism"].map((condition) =>
+        renderExperimentResultCell(results[condition], trialIndex.get(`${episodeId}:${condition}`))
+      ).join("")}
+      <td><span class="paired-outcome ${outcome}">${outcome.toUpperCase()} ${formatSigned(delta)}</span></td>
+      <td>${mechanismTrial.mismatch_opportunity ? "●" : "—"}</td>
+      <td>${mechanismTrial.mismatch_activated ? "●" : "—"}</td>
+    </tr>`;
+  }).join("");
+  $$("[data-run-link]").forEach((button) => button.addEventListener("click", async () => {
+    await selectRun(button.dataset.runLink);
+    switchView("runs");
+  }));
+}
+
+function renderExperimentResultCell(result = {}, trial = {}) {
+  const success = Boolean(result.success);
+  const runId = trial.run_id || trial.canonical_run_id || "";
+  return `<td><span class="result-dot ${success ? "success" : "failure"}"></span><b>${success ? "SUCCESS" : "FAILED"}</b><small>SPL ${Number(result.spl || 0).toFixed(3)}</small>${runId ? `<button class="paired-run-link" data-run-link="${escapeAttribute(runId)}">${escapeText(runId)}</button>` : ""}</td>`;
+}
+
+function formatSigned(value) {
+  const number = Number(value || 0);
+  return `${number > 0 ? "+" : ""}${number}`;
 }
 
 function initializeDashboard(data) {
@@ -461,17 +701,15 @@ function renderSubtasks(episode) {
       <div><p class="kicker">SUBTASK GOAL</p><h3>${escapeText(subtask.target)}</h3></div>
       <span class="status-badge ${subtask.traversable ? "success" : "failure"}">${subtask.traversable ? "TRAVERSABLE" : "BLOCKED"}</span>
     </div>
-    <div class="cot-grid">
-      <section class="cot-card language">
-        <div class="cot-heading"><span>LA</span><div><b>Language Action</b><small>${escapeText(subtask.direction || "—")} · ${escapeText(subtask.action)}</small></div></div>
-        <div class="thought-block"><label>PROGRESS ANALYSIS</label><p>${escapeText(subtask.language_progress || "Not recorded")}</p></div>
-        <div class="thought-block"><label>CHAIN OF THOUGHT</label><p>${escapeText(subtask.language_cot || "Not recorded")}</p></div>
-      </section>
-      <section class="cot-card vision">
-        <div class="cot-heading"><span>VA</span><div><b>Vision Action</b><small>pixel ${formatPair(subtask.pixel)} · depth ${subtask.depth_m.toFixed(2)}m</small></div></div>
-        <div class="thought-block"><label>PROGRESS</label><p>${escapeText(subtask.progress || "Not recorded")}</p></div>
-        <div class="thought-block"><label>CHAIN OF THOUGHT</label><p>${escapeText(subtask.vision_cot || "Not recorded")}</p></div>
-      </section>
+    <div class="decision-evidence">
+      <details>
+        <summary><span>LA</span><b>Language decision</b><small>${escapeText(subtask.direction || "—")} · ${escapeText(subtask.action)}</small></summary>
+        <p>${escapeText(subtask.language_progress || subtask.language_cot || "Not recorded")}</p>
+      </details>
+      <details>
+        <summary><span>VA</span><b>Vision decision</b><small>BBox ${subtask.bbox ? subtask.bbox.join(", ") : "—"} · depth ${subtask.depth_m.toFixed(2)}m</small></summary>
+        <p>${escapeText(subtask.progress || subtask.vision_cot || "Not recorded")}</p>
+      </details>
     </div>
     <div class="projection-meta">
       <span><b>MAP TARGET</b>${formatPair(subtask.target_map)}</span>
@@ -483,7 +721,44 @@ function renderSubtasks(episode) {
 
 function renderTargetImage(episode, subtask) {
   const image = $("#targetImage");
+  const gallery = $("#directionGallery");
   const empty = $("#imageEmpty");
+  const views = subtask?.images?.views;
+  if (views) {
+    image.removeAttribute("src");
+    image.hidden = true;
+    gallery.hidden = false;
+    empty.hidden = true;
+    const direction = views[state.observationDirection] ? state.observationDirection : Object.keys(views)[0];
+    const bbox = state.imageMode === "bbox" && direction === "forward"
+      ? renderDynamicBbox(subtask.bbox, subtask.target) : "";
+    gallery.innerHTML = `
+      <figure class="observation-main">
+        <img src="${escapeAttribute(views[direction])}" alt="${escapeAttribute(direction)} observation">
+        ${bbox}
+        <figcaption>${escapeText(direction)} · ${state.imageMode === "bbox" ? "dynamic bbox" : "raw rgb"}</figcaption>
+      </figure>
+      <div class="observation-directions">
+        ${["forward", "left", "behind", "right"].flatMap((viewDirection) => views[viewDirection] ? [`
+          <button class="${viewDirection === direction ? "active" : ""}" data-observation-direction="${viewDirection}">
+            <img src="${escapeAttribute(views[viewDirection])}" alt="${escapeAttribute(viewDirection)} thumbnail">
+            <span>${escapeText(viewDirection)}</span>
+          </button>`] : []).join("")}
+      </div>`;
+    $$("[data-observation-direction]").forEach((button) => button.addEventListener("click", () => {
+      state.observationDirection = button.dataset.observationDirection;
+      renderTargetImage(episode, subtask);
+    }));
+    const sourceKind = subtask.images.source_kind === "replay_source"
+      ? "历史回放来源" : "当前运行";
+    $("#imageStep").textContent = `EP ${episode.id} · DECISION ${subtask.start_step} · IMAGE ${subtask.images.source_step}`;
+    $("#imageCaption").textContent = state.imageMode === "bbox"
+      ? `${sourceKind}：${subtask.images.source_run_id} · BBox 根据 trace 坐标动态叠加。`
+      : `${sourceKind}：${subtask.images.source_run_id} · 四方向真实 RGB observation`;
+    return;
+  }
+  gallery.hidden = true;
+  gallery.innerHTML = "";
   if (!subtask?.images?.[state.imageMode]) {
     image.removeAttribute("src");
     image.hidden = true;
@@ -495,10 +770,15 @@ function renderTargetImage(episode, subtask) {
   image.hidden = false;
   empty.hidden = true;
   image.onerror = () => {
-    if (state.imageMode === "bbox" && subtask.images.combined && image.dataset.fallback !== "combined") {
-      image.dataset.fallback = "combined";
-      image.src = subtask.images.combined;
-      $("#imageCaption").textContent = `Step ${subtask.start_step} 使用 replay decision，没有为本次运行重新生成 BBox snapshot；已显示该时刻的 RGB observation。`;
+    if (state.imageMode === "bbox" && views) {
+      image.hidden = true;
+      gallery.hidden = false;
+      gallery.innerHTML = ["forward", "left", "behind", "right"].flatMap((direction) =>
+        views[direction]
+          ? [`<figure><img src="${escapeAttribute(views[direction])}" alt="${escapeAttribute(direction)} view"><figcaption>${escapeText(direction)}</figcaption></figure>`]
+          : []
+      ).join("");
+      $("#imageCaption").textContent = `本次运行没有独立 BBox 标注图；已显示 ${subtask.images.source_run_id} 保存的四方向真实 RGB。`;
       return;
     }
     image.hidden = true;
@@ -513,8 +793,21 @@ function renderTargetImage(episode, subtask) {
     : subtask.target;
 }
 
+function renderDynamicBbox(bbox, target) {
+  if (!Array.isArray(bbox) || bbox.length !== 4) {
+    return `<span class="bbox-unavailable">本次决策没有可用 BBox 坐标</span>`;
+  }
+  const [x1, y1, x2, y2] = bbox.map(Number);
+  const left = Math.max(0, Math.min(100, x1 / 640 * 100));
+  const top = Math.max(0, Math.min(100, y1 / 480 * 100));
+  const width = Math.max(0, Math.min(100 - left, (x2 - x1) / 640 * 100));
+  const height = Math.max(0, Math.min(100 - top, (y2 - y1) / 480 * 100));
+  return `<div class="dynamic-bbox" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%"><span>${escapeText(target || "selected target")}</span></div>`;
+}
+
 function selectSubtask(index) {
   state.activeSubtaskIndex = index;
+  state.observationDirection = "forward";
   renderEpisode();
   switchView("nodes", false);
 }
@@ -545,14 +838,27 @@ function selectEpisode(id) {
 function switchView(viewName, resetSelection = true) {
   state.currentView = viewName;
   const showOverview = viewName === "overview";
-  $("#overviewSummary").hidden = !showOverview;
+  const showExperiments = viewName === "experiments";
+  const showRuns = viewName === "runs";
+  $("#runSummary").hidden = !showRuns;
   $("#overviewView").hidden = !showOverview;
-  $("#nodeView").hidden = showOverview;
-  $$("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === viewName));
+  $("#experimentView").hidden = !showExperiments;
+  $("#runView").hidden = !showRuns;
+  $("#nodeView").hidden = viewName !== "nodes";
+  document.body.dataset.dashboardView = viewName;
+  const titles = {
+    overview: "Evaluation <span>overview</span>",
+    experiments: "Experiment <span>results</span>",
+    runs: "Run <span>inspector</span>",
+    nodes: "Run <span>decision detail</span>"
+  };
+  $("#pageTitle").innerHTML = titles[viewName] || titles.overview;
+  const activeNavigationView = viewName === "nodes" ? "runs" : viewName;
+  $$("[data-view]").forEach((button) => button.classList.toggle("active", button.dataset.view === activeNavigationView));
   if (resetSelection) {
     const episode = selectedEpisode();
-    state.activeSubtaskIndex = showOverview ? null : (episode?.subtasks?.length ? 0 : null);
-    renderEpisode();
+    state.activeSubtaskIndex = viewName === "nodes" && episode?.subtasks?.length ? 0 : null;
+    if (showRuns || viewName === "nodes") renderEpisode();
   }
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -571,6 +877,12 @@ function replayTrajectory() {
 
 $("#episodeSelect").addEventListener("change", (event) => selectEpisode(event.target.value));
 $("#replayButton").addEventListener("click", replayTrajectory);
+$("#openNodeInspector").addEventListener("click", () => {
+  const episode = selectedEpisode();
+  state.activeSubtaskIndex = episode?.subtasks?.length ? 0 : null;
+  renderEpisode();
+  switchView("nodes", false);
+});
 $("#themeButton").addEventListener("click", () => document.body.classList.toggle("dark"));
 $("#stopServerButton").addEventListener("click", async () => {
   if (!window.confirm("确定停止 LaViRA 本地可视化服务吗？")) return;
@@ -615,11 +927,28 @@ $("#imageModes").addEventListener("click", (event) => {
   $$("#imageModes button").forEach((button) => button.classList.toggle("active", button === event.target));
   renderTargetImage(selectedEpisode(), selectedEpisode()?.subtasks?.[state.activeSubtaskIndex]);
 });
+$("#experimentSelect").addEventListener("change", (event) => {
+  if (!event.target.value) return;
+  selectExperiment(event.target.value).catch((error) => {
+    console.error(error);
+    $("#experimentLoadStatus").textContent = "LOAD FAILED";
+  });
+});
+$("#conditionMetricTabs").addEventListener("click", (event) => {
+  if (!event.target.dataset.metric) return;
+  state.experimentMetric = event.target.dataset.metric;
+  $$("#conditionMetricTabs button").forEach((button) => button.classList.toggle("active", button === event.target));
+  renderConditionChart(state.experimentData?.summary?.condition_summary || {});
+});
 $$("[data-view]").forEach((button) => button.addEventListener("click", () => switchView(button.dataset.view)));
 document.addEventListener("keydown", (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); $("#searchInput").focus(); }
 });
 loadDataSource();
+loadExperimentSources().catch((error) => {
+  console.error(error);
+  $("#experimentLoadStatus").textContent = "UNAVAILABLE";
+});
 $("#runSelect").addEventListener("change", (event) => {
   if (!event.target.value) return;
   selectRun(event.target.value).catch((error) => {

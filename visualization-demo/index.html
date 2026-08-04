@@ -19,8 +19,9 @@
       <span>LaViRA</span>
     </a>
     <nav aria-label="主导航">
-      <button class="nav-item active" data-view="overview" title="运行概览"><span>◫</span><b>概览</b></button>
-      <button class="nav-item" data-view="nodes" title="VLM 节点"><span>◎</span><b>节点</b></button>
+      <button class="nav-item active" data-view="overview" title="研究总览"><span>◫</span><b>总览</b></button>
+      <button class="nav-item" data-view="experiments" title="实验结果"><span>▥</span><b>实验</b></button>
+      <button class="nav-item" data-view="runs" title="Run 检查器"><span>⌁</span><b>Runs</b></button>
     </nav>
     <div class="rail-spacer"></div>
     <button class="nav-item" id="themeButton" title="切换主题"><span>◐</span><b>主题</b></button>
@@ -31,7 +32,7 @@
     <header class="topbar">
       <div>
         <div class="eyebrow"><span class="live-dot"></span> <span id="runSplit">VAL UNSEEN</span> · STATIC REPORT</div>
-        <h1>Navigation run <span>atlas</span></h1>
+        <h1 id="pageTitle">Evaluation <span>overview</span></h1>
       </div>
       <div class="top-actions">
         <label class="run-picker">
@@ -54,7 +55,15 @@
       </div>
     </header>
 
-    <section class="summary-strip" id="overviewSummary" aria-label="运行摘要">
+    <section class="project-overview" id="overviewView">
+      <header class="overview-heading">
+        <p class="kicker">EVALUATION STATUS</p>
+        <h2>实验进展总览</h2>
+      </header>
+      <div class="overview-dashboard" id="overviewDashboard"></div>
+    </section>
+
+    <section class="summary-strip" id="runSummary" aria-label="运行摘要" hidden>
       <div class="summary-lead">
         <span class="summary-label">RUN HEALTH</span>
         <strong id="healthScore">82</strong><small>/ 100</small>
@@ -78,18 +87,25 @@
       </div>
     </section>
 
-    <section class="workspace" id="overviewView">
+    <section class="workspace" id="runView" hidden>
       <div class="primary-column">
         <article class="panel trajectory-panel">
           <div class="panel-heading">
             <div>
-              <p class="kicker">EPISODE EXPLORER</p>
-              <h2>空间轨迹与决策节点</h2>
+              <p class="kicker">RUN INSPECTOR</p>
+              <h2>单次运行轨迹</h2>
             </div>
-            <div class="segmented" id="resultFilter">
-              <button class="active" data-filter="all">全部</button>
-              <button data-filter="success">成功</button>
-              <button data-filter="failure">失败</button>
+            <div class="run-heading-actions">
+              <button class="node-inspector-button" id="openNodeInspector">
+                <span class="node-inspector-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                <span>节点可视化</span>
+                <span class="node-inspector-arrow" aria-hidden="true">↗</span>
+              </button>
+              <div class="segmented" id="resultFilter">
+                <button class="active" data-filter="all">全部</button>
+                <button data-filter="success">成功</button>
+                <button data-filter="failure">失败</button>
+              </div>
             </div>
           </div>
 
@@ -178,14 +194,78 @@
 
     </section>
 
+    <section class="experiment-page" id="experimentView" hidden>
+      <header class="experiment-heading">
+        <div>
+          <p class="kicker">EXPERIMENT EVIDENCE</p>
+          <h2>实验结果</h2>
+          <p>条件对比、错误处理事件与正式结论。</p>
+        </div>
+        <label class="experiment-picker">
+          <span>REGISTERED EXPERIMENT</span>
+          <select id="experimentSelect" aria-label="选择实验"></select>
+          <span class="experiment-type">实验类型<b id="currentExperimentType">—</b></span>
+          <b id="experimentLoadStatus">DISCOVERING</b>
+        </label>
+      </header>
+
+      <article class="panel cohort-comparison-panel" id="episodeComparisonPanel" hidden>
+        <div class="panel-heading">
+          <div><p class="kicker">EPISODE RESULTS</p><h2 id="episodeComparisonTitle">当前实验的 Episode 对照</h2></div>
+          <span class="total-actions" id="episodeComparisonCount">—</span>
+        </div>
+        <p class="cohort-explainer" id="episodeComparisonNote"></p>
+        <div class="cohort-conditions" id="episodeComparisonConditions"></div>
+        <div class="table-wrap cohort-table-wrap">
+          <table class="paired-table cohort-table">
+            <thead><tr id="episodeComparisonHead"><th>配对单元</th><th>条件</th><th>对比</th></tr></thead>
+            <tbody id="episodeComparisonBody"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <div class="experiment-verdict" id="experimentVerdict"></div>
+
+      <div class="experiment-grid">
+        <article class="panel condition-panel">
+          <div class="panel-heading">
+            <div><p class="kicker">CONDITION COMPARISON</p><h2>条件结果</h2></div>
+            <span class="total-actions" id="experimentRunCount">—</span>
+          </div>
+          <div class="condition-metric-tabs" id="conditionMetricTabs">
+            <button class="active" data-metric="successes">Success</button>
+            <button data-metric="mean_spl">SPL</button>
+            <button data-metric="mean_ndtw">nDTW</button>
+            <button data-metric="mean_steps_taken">Steps</button>
+          </div>
+          <div class="condition-chart" id="conditionChart"></div>
+        </article>
+
+        <article class="panel funnel-panel">
+          <div class="panel-heading">
+            <div><p class="kicker">ERROR-HANDLING EVENTS</p><h2>第一类错误处理事件</h2></div>
+          </div>
+          <div class="event-statistics" id="eventStatistics"></div>
+          <p class="funnel-note" id="funnelNote"></p>
+        </article>
+
+        <article class="panel claim-panel">
+          <div class="panel-heading">
+            <div><p class="kicker">INTERPRETATION</p><h2>结论与限制</h2></div>
+          </div>
+          <div id="claimBoundary"></div>
+        </article>
+      </div>
+    </section>
+
     <section class="node-page" id="nodeView" hidden>
       <header class="node-page-heading">
         <div>
-          <p class="kicker">VLM TARGET INSPECTOR</p>
+          <p class="kicker">RUN DETAIL / DECISION NODES</p>
           <h2>VLM waypoint 与决策证据</h2>
-          <p>编号是 VLM 选择的局部 waypoint：虚线为 replay decision，实线为 Ask 后重新 query 得到的新 decision。</p>
+          <p>当前 Run 的视觉目标、局部轨迹与决策记录。</p>
         </div>
-        <button class="back-overview" data-view="overview">← 返回概览</button>
+        <button class="back-overview" data-view="runs">← 返回 Run 检查器</button>
       </header>
 
       <article class="panel node-chain-panel">
@@ -198,15 +278,16 @@
 
       <div class="node-content-grid">
         <article class="panel image-panel">
-          <div class="panel-heading compact">
+          <div class="panel-heading">
             <div><p class="kicker">OBSERVATION</p><h2>Waypoint observation</h2></div>
             <div class="image-modes" id="imageModes">
-              <button data-mode="bbox">BBox snapshot</button>
-              <button class="active" data-mode="combined">RGB observation</button>
+              <button data-mode="bbox">BBox 标注图</button>
+              <button class="active" data-mode="combined">四方向 RGB</button>
             </div>
           </div>
           <div class="target-image-wrap">
             <img id="targetImage" alt="当前 VLM target 的实际实验图像">
+            <div class="direction-gallery" id="directionGallery" hidden></div>
             <div class="image-empty" id="imageEmpty">选择一个 VLM target 查看实验图像</div>
             <span class="image-step" id="imageStep"></span>
           </div>

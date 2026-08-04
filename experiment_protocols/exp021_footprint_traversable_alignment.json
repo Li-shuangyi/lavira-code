@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-021",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Diagnose why EXP-020 produced a 505-cell retained goal-region footprint with zero intersection against the runtime traversable map.",
+  "source_experiment": "EXP-020",
+  "episode_id": "187",
+  "condition": "footprint_traversable_spatial_alignment",
+  "run_id": "exp021-ep187-footprint-traversable-alignment",
+  "excluded_attempts": [
+    "exp020-ep187-invalid-stop-budget-isolation"
+  ],
+  "execution_boundary": "unsandboxed_gpu_device_access",
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json",
+    "sha256": "030e50f2b650411b494dd3dd71697171bef0049b88260a262b1ef50ca012d5d9"
+  },
+  "locked_constraints": {
+    "negative_observation_threshold": 3,
+    "required_sources": 2,
+    "required_locations": 2,
+    "max_episode_steps": 500,
+    "question_budget": 3,
+    "terminal_gate_mode": "terminal_enforced",
+    "strict_noncollinear_geometry": true,
+    "geometry_dilation_cells": 0,
+    "no_threshold_tuning": true,
+    "no_episode_replacement": true,
+    "no_retry": true,
+    "no_navigation_behavior_change": true
+  },
+  "independent_variable": "Add read-only persistent_footprint_bounds, traversable_bounds, traversable_cell_count, and traversable_cells_in_footprint_bounds to terminal occupancy diagnostics.",
+  "baseline": {
+    "source_run": "exp020-ep187-invalid-stop-budget-isolation",
+    "persistent_footprint_cell_count": 505,
+    "nearest_traversable_footprint_cell": null,
+    "terminal_stop_deferral_count": 1
+  },
+  "pre_registered_analysis": [
+    "If footprint and traversable bounds do not overlap, attribute the primary defect to frame or coordinate alignment.",
+    "If bounds overlap but traversable_cells_in_footprint_bounds is zero, attribute the primary defect to a visual goal-region footprint projected wholly onto non-traversable map space.",
+    "If traversable_cells_in_footprint_bounds is positive but exact footprint intersection is zero, attribute the primary defect to footprint shape or exact-cell boundary mismatch.",
+    "If an exact intersection appears, treat EXP-020 as trajectory-dependent and evaluate geometry-target selection under the unchanged rule."
+  ],
+  "hypotheses": [
+    {
+      "id": "H1",
+      "claim": "Footprint and traversable bounds are disjoint because a coordinate frame remains mismatched."
+    },
+    {
+      "id": "H2",
+      "claim": "Bounds overlap but the visual goal-region footprint lies wholly on non-traversable cells."
+    },
+    {
+      "id": "H3",
+      "claim": "Traversable cells exist inside the footprint bounding box but the polygon has no exact-cell intersection."
+    },
+    {
+      "id": "H4",
+      "claim": "The new trajectory yields an exact intersection, showing the zero-intersection outcome is trajectory/perception dependent."
+    }
+  ],
+  "measurements": [
+    "terminal_occupancy_context",
+    "terminal_evidence_recorded",
+    "terminal_stop_deferred",
+    "terminal_geometry_target_selected",
+    "episode_metrics"
+  ],
+  "resource_envelope": {
+    "gpu": "one NVIDIA GPU",
+    "api": "existing configured LA/VA providers",
+    "episodes": 1,
+    "maximum_environment_steps": 500,
+    "expected_wall_time_minutes": 20
+  },
+  "monitoring": "Run in the foreground through terminal completion; do not detach or retry.",
+  "stopping_rule": "Stop on episode_end, worker failure, CUDA OOM, 500 environment steps, or process disappearance. Preserve every artifact.",
+  "completion_rule": "Confirm 264/264 tests, git diff --check, protocol JSON, injection hash, CUDA visibility, no conflicting process, and absent run directory; then execute exactly one episode. Do not retry.",
+  "command": "LAVIRA_EXP_NAME=exp021-ep187-footprint-traversable-alignment LAVIRA_PROTOCOL_ID=EXP-021 LAVIRA_TRIAL_INDEX=187 LAVIRA_SOURCE_RUN_ID=exp020-ep187-invalid-stop-budget-isolation ./eval_scripts/debug_r2r_episode.sh 187 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/exp009_incorrect_landmark_10ep.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED False EVIDENCE_GATE.MODE terminal_enforced",
+  "maximum_claim": "This one diagnostic development Run may localize spatial alignment failure. It cannot establish navigation benefit, robustness, or general effectiveness."
+}

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-VA-PAYLOAD-CONFORMANCE-REPAIR",
+  "title": "R4 fixed-image VA payload conformance repair replication",
+  "status": "precommitted",
+  "date": "2026-07-30",
+  "precommitted_at": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "rigor": "controlled fixed-image provider conformance replication",
+  "research_question": "Do explicit null-bbox and image-only-occupancy instructions repair the two contract violations observed in the registered R4 provider-conformance experiment?",
+  "source_experiment_id": "RECONSTRUCTION-R4-VA-PAYLOAD-CONFORMANCE",
+  "source_run_id": "reconstruction-r3-live-smoke-02",
+  "source_step": 252,
+  "model": "qwen3-vl-32b-instruct",
+  "temperature": 0,
+  "replicates": 3,
+  "call_budget": 3,
+  "intervention": [
+    "Invisible entity bbox must be JSON null rather than a degenerate sentinel.",
+    "image_alone_proves_agent_in_goal_region must be false because R4 v1 delegates occupancy to geometry."
+  ],
+  "primary_acceptance": {
+    "completed_responses": 3,
+    "json_parse_successes": 3,
+    "contract_conformant_responses": 3,
+    "navigate_omits_terminal_evidence": true,
+    "stop_parser_and_visual_producer_valid": true,
+    "stop_target_equals_goal_region_label": true
+  },
+  "interpretation_rules": [
+    "Action selection is not an acceptance criterion.",
+    "NAVIGATE conforms only when terminal_evidence is absent or null.",
+    "STOP conforms only when strict parsing and VisualGoalRegionProducer production both succeed, target exactly equals goal_region_label, and image-only occupancy is false.",
+    "Mixed conformance is reported exactly; no majority vote is used.",
+    "Compare violation types with the source experiment, but do not claim general provider reliability."
+  ],
+  "stop_rules": [
+    "Do not exceed three API calls.",
+    "Do not retry a completed response because its action or payload is inconvenient.",
+    "Stop immediately on credential, model-identity, malformed-input, or persistent API failure.",
+    "Do not run Habitat or a GPU navigation episode.",
+    "Do not expose API credentials in prompts, results, logs, or artifacts."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "For three temperature-0 responses on the registered fixed image, the explicit prompt repair does or does not eliminate the two observed payload-contract violations. This cannot establish conformance on other inputs, full main-loop correctness, navigation benefit, or general model reliability."
+}

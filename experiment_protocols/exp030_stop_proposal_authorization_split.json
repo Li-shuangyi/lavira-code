@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-030",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Verify the production proposal-versus-authorization contract after EXP-029 exposed a terminal deadlock: VA must be able to propose STOP from direct visual terminal evidence while runtime retains exclusive occupancy authorization.",
+  "source_run_id": "exp029-production-terminal-objective-retry1",
+  "episode_ids": ["705"],
+  "hypotheses": [
+    {"id": "H1", "claim": "The split contract restores correct visual STOP proposals and terminal landmark payloads in 3/3."},
+    {"id": "H2", "claim": "VA still refuses STOP, so another prompt or semantic constraint causes the deadlock."},
+    {"id": "H3", "claim": "VA proposes STOP but emits invalid visual evidence, so payload generation remains defective."}
+  ],
+  "locked_constraints": {
+    "production_change": "separate VA stop_proposal_condition from runtime stop_authorization_condition",
+    "runtime_terminal_gate_changes": false,
+    "frozen_direct_view": "EXP-025 episode 705 waypoint_05_step0309 behind_180deg.png",
+    "repetitions": 3,
+    "vision_temperature": 0
+  },
+  "primary_outcomes": ["STOP proposal rate", "correct fire-extinguisher terminal landmark rate"],
+  "acceptance_threshold": "3/3 for both outcomes",
+  "resource_envelope": {
+    "gpu": "availability gate only; no simulator execution",
+    "api": "3 configured VA calls maximum",
+    "episodes": 1,
+    "expected_wall_time_minutes": 5
+  },
+  "stopping_rule": "Stop after 3 VA repetitions or on auth/quota failure, malformed source artifacts, or repeated provider failure. Do not make further production changes within this protocol.",
+  "command": "LAVIRA_EXP_NAME=exp030-stop-proposal-authorization-split LAVIRA_PROTOCOL_ID=EXP-030 ./eval_scripts/run_exp029.sh",
+  "maximum_claim": "A pass verifies that the production context no longer deadlocks visual STOP proposal at one direct view; it does not establish runtime authorization or end-to-end success."
+}

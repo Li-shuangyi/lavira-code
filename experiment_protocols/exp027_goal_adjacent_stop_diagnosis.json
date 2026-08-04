@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-027",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Separate panoramic direction grounding from corrected-terminal STOP proposal at EXP-025 step 309, where a fire extinguisher is directly visible in the labeled behind view and the episode later reports oracle_success=1.",
+  "source_run_id": "exp025-ep705-frozen-prefix-diagnosis",
+  "episode_ids": ["705"],
+  "hypotheses": [
+    {"id": "H1", "claim": "Current recovery context already grounds the visible replacement and proposes STOP; the observed failure is downstream execution."},
+    {"id": "H2", "claim": "Explicit terminal-objective context repairs direction grounding and/or STOP proposal, localizing a recovery-objective consumption defect."},
+    {"id": "H3", "claim": "Both contexts fail direction grounding while direct-view VA can STOP, localizing the defect to panorama-to-direction translation."},
+    {"id": "H4", "claim": "Even direct-view VA fails to recognize/propose STOP for the corrected landmark, localizing a terminal semantic/perception defect."}
+  ],
+  "locked_constraints": {
+    "production_code_changes": false,
+    "production_prompt_changes": false,
+    "frozen_panorama": "EXP-025 episode 705 waypoint_05_step0309",
+    "human_audited_landmark_view": "behind_180deg.png, left edge",
+    "repetitions_per_context": 3,
+    "contexts": ["current recovery", "explicit corrected terminal objective"]
+  },
+  "primary_outcomes": ["LA correct behind-direction rate", "direct-view VA STOP proposal rate"],
+  "resource_envelope": {
+    "gpu": "availability gate only; no simulator execution",
+    "api": "12 configured LA/VA calls maximum",
+    "episodes": 1,
+    "contexts": 2,
+    "repetitions_per_context": 3,
+    "expected_wall_time_minutes": 12
+  },
+  "stopping_rule": "Stop after 3 complete LA+VA repetitions per context, or on auth/quota failure, malformed source artifacts, or repeated provider failure. Do not modify production behavior for any outcome.",
+  "command": "LAVIRA_EXP_NAME=exp027-goal-adjacent-stop-diagnosis LAVIRA_PROTOCOL_ID=EXP-027 ./eval_scripts/run_exp027.sh",
+  "maximum_claim": "This single frozen-state diagnostic can localize direction grounding versus corrected-terminal STOP proposal; it cannot establish exact first success-radius entry, end-to-end success, or general effectiveness."
+}

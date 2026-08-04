@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-023",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "purpose": "Evaluate the repaired mechanism only on frozen EXP-009 episodes where normal LaViRA succeeded, excluding episode 187 already used for development.",
+  "source_experiment": "EXP-009",
+  "selection_rule": "Select using frozen EXP-009 normal success only; exclude development episode 187 without consulting EXP-022 outcomes.",
+  "episode_ids": ["454", "705", "765"],
+  "frozen_baselines": {
+    "454": {"normal_success": 1, "injected_success": 1},
+    "705": {"normal_success": 1, "injected_success": 0},
+    "765": {"normal_success": 1, "injected_success": 0}
+  },
+  "locked_constraints": {
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "terminal_gate_mode": "terminal_enforced",
+    "no_threshold_tuning": true,
+    "no_episode_replacement": true,
+    "no_prompt_change": true,
+    "no_episode_specific_code": true,
+    "completed_failure_retry": false,
+    "infrastructure_retry_limit": 1
+  },
+  "hypotheses": [
+    {"id": "H1", "claim": "The repaired mechanism preserves the frozen injected success on episode 454."},
+    {"id": "H2", "claim": "The repaired mechanism recovers at least one frozen injected failure among episodes 705 and 765."},
+    {"id": "H3", "claim": "Lifecycle and authority invariants hold in every Run that reaches a mechanism opportunity, independent of navigation success."},
+    {"id": "H4", "claim": "The repair is lifecycle-correct but produces no recovery signal on 705 or 765, leaving the remaining problem in when, what, or how to recover."},
+    {"id": "H5", "claim": "A cross-episode contract or state-machine defect remains and is reproducible without episode-specific assumptions."}
+  ],
+  "pre_registered_interpretation": [
+    "Episode 454 failure is a preservation regression even if another episode improves.",
+    "Success on at least one of 705 or 765 is an exploratory recovery signal.",
+    "Any invalid STOP budget use, coordinate-order mismatch, unconsumed geometry target, evidence-selection failure, authority violation, or unsupported executed STOP supports H5.",
+    "Poor navigation without a contract or state-machine violation is not a code defect and must be deferred to when-to-ask, ask-what, or recovery-policy design.",
+    "Code may change only for a defect expressed as a general invariant and covered by a deterministic non-episode-specific test."
+  ],
+  "metrics": ["success", "oracle_success", "spl", "ndtw", "sdtw", "distance_to_goal", "path_length", "steps_taken", "mismatch_activation", "questions", "terminal_dispositions", "geometry_target_lifecycle", "authority_violations"],
+  "resource_envelope": {
+    "gpu": "one NVIDIA GPU",
+    "api": "existing configured LA/VA providers",
+    "episodes": 3,
+    "maximum_environment_steps_per_episode": 500,
+    "maximum_concurrent_runs": 1,
+    "expected_wall_time_minutes": 90
+  },
+  "stopping_rule": "Run sequentially and stop on auth/quota failure, CUDA OOM, repeated infrastructure failure, a reproducible general invariant violation requiring repair, or completion of all three episode_end records.",
+  "command": "LAVIRA_EXP_NAME=exp023-solvable-paired-3ep LAVIRA_PROTOCOL_ID=EXP-023 .venv/bin/python -m eval_scripts.run_exp023",
+  "maximum_claim": "This selected paired development cohort may establish bounded preservation, exploratory recovery, and cross-scene lifecycle correctness. It cannot estimate variance or prove general effectiveness."
+}

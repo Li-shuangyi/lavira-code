@@ -401,17 +401,18 @@ class LaViRAVisualizer:
             output_size=(1024, 1024), visited_targets=visited_targets, display_last=True
         ).copy()
 
-        map_dir = os.path.join(
-            self.save_dir, str(self.current_episode_id)
-        )
-        os.makedirs(map_dir, exist_ok=True)
-        cv2.imwrite(
-            os.path.join(
-                map_dir,
-                f"debug_vlm_map_step{step:04d}.png",
-            ),
-            vlm_map,
-        )
+        if self.save_images:
+            map_dir = os.path.join(
+                self.save_dir, str(self.current_episode_id)
+            )
+            os.makedirs(map_dir, exist_ok=True)
+            cv2.imwrite(
+                os.path.join(
+                    map_dir,
+                    f"debug_vlm_map_step{step:04d}.png",
+                ),
+                vlm_map,
+            )
 
         # Convert RGB image to proper format if needed
         if isinstance(rgb_image, np.ndarray):
@@ -742,6 +743,124 @@ class LaViRAVisualizer:
 
         return Image.fromarray(final_frame.astype(np.uint8))
 
+    def _create_live_view_image(
+            self, rgb_image, metadata, step, visited_targets,
+            target_coords=None, todo_list=None, la_output=None):
+        """Render the in-memory operator view without writing artifacts."""
+        canvas = np.full((720, 1280, 3), (17, 24, 23), dtype=np.uint8)
+        accent = (75, 240, 185)
+        muted = (168, 181, 177)
+        white = (242, 247, 241)
+        blue = (255, 110, 82)
+
+        rgb = np.asarray(rgb_image).copy()
+        if rgb.dtype != np.uint8:
+            rgb = np.clip(rgb * 255, 0, 255).astype(np.uint8)
+        rgb = cv2.resize(rgb, (820, 615), interpolation=cv2.INTER_AREA)
+        canvas[72:687, 24:844] = rgb
+
+        goal_tensor = None
+        if (
+            target_coords is not None
+            and target_coords[0] is not None
+            and target_coords[1] is not None
+        ):
+            goal_tensor = torch.tensor(
+                [target_coords[0], target_coords[1]],
+                dtype=torch.float32,
+            )
+        vlm_map = self.mapping_module.create_vlm_map_from_state(
+            self.current_episode_id,
+            0,
+            goal_tensor,
+            output_size=(1024, 1024),
+            visited_targets=visited_targets,
+            display_last=True,
+        ).copy()
+        if vlm_map.ndim == 3:
+            vlm_map = cv2.cvtColor(vlm_map, cv2.COLOR_BGR2RGB)
+        vlm_map = cv2.resize(
+            vlm_map, (388, 388), interpolation=cv2.INTER_NEAREST
+        )
+        canvas[72:460, 868:1256] = vlm_map
+
+        cv2.putText(
+            canvas, "LAVIRA / LIVE", (24, 38),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.72, accent, 2, cv2.LINE_AA,
+        )
+        status = (
+            f"EP {metadata.get('episode_id', 'N/A')}  /  STEP {step:04d}"
+        )
+        cv2.putText(
+            canvas, status, (868, 38),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.56, white, 1, cv2.LINE_AA,
+        )
+        cv2.putText(
+            canvas, "FIRST-PERSON OBSERVATION", (24, 63),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.42, muted, 1, cv2.LINE_AA,
+        )
+        cv2.putText(
+            canvas, "NAVIGATION MAP", (868, 63),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.42, muted, 1, cv2.LINE_AA,
+        )
+
+        action = (la_output or {}).get(
+            "action", metadata.get("action", "unknown")
+        )
+        direction = (la_output or {}).get("direction", "")
+        action_text = f"{action} {direction}".strip().upper()
+        cv2.rectangle(canvas, (868, 478), (1256, 522), (31, 44, 41), -1)
+        cv2.putText(
+            canvas, "CURRENT ACTION", (884, 497),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.36, muted, 1, cv2.LINE_AA,
+        )
+        cv2.putText(
+            canvas, action_text[:38], (884, 515),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.52, accent, 1, cv2.LINE_AA,
+        )
+
+        instruction = str(metadata.get("instruction", "")).strip()
+        progress = str((la_output or {}).get("progress_analysis", "")).strip()
+        text_blocks = [
+            ("INSTRUCTION", instruction),
+            ("MODEL STATUS", progress),
+        ]
+        y = 548
+        for label, text in text_blocks:
+            cv2.putText(
+                canvas, label, (868, y),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.36, blue, 1, cv2.LINE_AA,
+            )
+            y += 18
+            for line in self._wrap_live_text(text, 45)[:3]:
+                cv2.putText(
+                    canvas, line, (868, y),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.38, white, 1, cv2.LINE_AA,
+                )
+                y += 17
+            y += 8
+
+        cv2.rectangle(canvas, (24, 72), (844, 687), accent, 2)
+        cv2.rectangle(canvas, (868, 72), (1256, 460), (55, 70, 66), 1)
+        return Image.fromarray(canvas)
+
+    @staticmethod
+    def _wrap_live_text(text, width):
+        words = str(text or "").split()
+        lines = []
+        current = []
+        for word in words:
+            candidate = " ".join([*current, word])
+            if len(candidate) <= width:
+                current.append(word)
+            else:
+                if current:
+                    lines.append(" ".join(current))
+                current = [word]
+        if current:
+            lines.append(" ".join(current))
+        return lines or ["—"]
+
     def _save_rgb_frame(self, obs: Observations, step: int, visited_targets,
                         episode_id: str = None, target_coords: tuple = None,
                         todo_list: str = None, la_output: dict = None):
@@ -767,20 +886,22 @@ class LaViRAVisualizer:
         if self.save_images:
             self._save_individual_rgb(rgb_image, episode_id, step)
 
-        # logger.info(target_coords)
-        # Create combined image with RGB, top-down map, and value map heatmap
-        combined_image = self._create_combined_image(
-            rgb_image, metadata, step, visited_targets, target_coords,
-            todo_list=todo_list, la_output=la_output
-        )
-
         if self.save_images:
+            combined_image = self._create_combined_image(
+                rgb_image, metadata, step, visited_targets, target_coords,
+                todo_list=todo_list, la_output=la_output
+            )
             img_folder = os.path.join(self.save_dir, episode_id)
             img_path = os.path.join(img_folder, f"combined_step{step:04d}.png")
             if not os.path.exists(img_folder):
                 os.makedirs(img_folder)
             combined_image.save(img_path)
-        self._show_live_frame(combined_image)
+        if self.live_view:
+            live_image = self._create_live_view_image(
+                rgb_image, metadata, step, visited_targets, target_coords,
+                todo_list=todo_list, la_output=la_output
+            )
+            self._show_live_frame(live_image)
 
     def _save_individual_rgb(self, rgb_image, episode_id, step):
         """Save individual RGB image as a separate file"""

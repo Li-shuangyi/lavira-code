@@ -53,7 +53,12 @@ function parseJsonLines(text) {
 function buildDashboardRun(events, runMetadata = {}) {
   const groupedEvents = groupEventsByEpisode(events);
   const episodes = [...groupedEvents.entries()].map(([episodeId, episodeEvents]) =>
-    buildEpisode(episodeId, episodeEvents, runMetadata.image_root)
+    buildEpisode(
+      episodeId,
+      episodeEvents,
+      runMetadata.image_root,
+      runMetadata.image_index?.[episodeId] || []
+    )
   );
   const firstTime = events[0]?.time;
   const lastTime = events.at(-1)?.time;
@@ -113,7 +118,7 @@ function groupEventsByEpisode(events) {
   return groups;
 }
 
-function buildEpisode(episodeId, events, imageRoot = "../artifacts/runs/unscoped/images") {
+function buildEpisode(episodeId, events, imageRoot = "../artifacts/runs/unscoped/images", imageRecords = []) {
   const start = events.find((event) => event.event === TRACE_EVENT.START) || {};
   const end = [...events].reverse().find((event) => event.event === TRACE_EVENT.END) || {};
   const metrics = end.metrics || {};
@@ -125,7 +130,7 @@ function buildEpisode(episodeId, events, imageRoot = "../artifacts/runs/unscoped
   const transform = createChartTransform([...rawPath, ...rawTargets]);
   const path = rawPath.map(transform);
   const stepToPathIndex = new Map(stepStates.map((event, index) => [Number(event.step), index]));
-  const subtasks = buildTargetSubtasks(events, targetEvents, stepStates, actionEvents, transform, stepToPathIndex, imageRoot, episodeId);
+  const subtasks = buildTargetSubtasks(events, targetEvents, stepStates, actionEvents, transform, stepToPathIndex, imageRoot, episodeId, imageRecords);
   const decisions = events
     .filter((event) => [TRACE_EVENT.LANGUAGE_DECISION, TRACE_EVENT.VISION_DECISION].includes(event.event))
     .map((event) => ({
@@ -230,7 +235,7 @@ function mergeEpisodeMetrics(run, metricsByEpisode) {
   run.run.health = calculateRunHealth(run.episodes);
 }
 
-function buildTargetSubtasks(events, targetEvents, stepStates, actionEvents, transform, stepToPathIndex, imageRoot, episodeId) {
+function buildTargetSubtasks(events, targetEvents, stepStates, actionEvents, transform, stepToPathIndex, imageRoot, episodeId, imageRecords = []) {
   const languageEvents = events.filter((event) => event.event === TRACE_EVENT.LANGUAGE_DECISION);
   const visionEvents = events.filter((event) => event.event === TRACE_EVENT.VISION_DECISION);
   const depthEvents = events.filter((event) => event.event === "bbox_depth_pixel_selected");
@@ -247,6 +252,7 @@ function buildTargetSubtasks(events, targetEvents, stepStates, actionEvents, tra
     const visionData = vision?.bbox || {};
     const paddedStep = String(startStep).padStart(4, "0");
     const episodeImageRoot = `${imageRoot}/${encodeURIComponent(episodeId)}`;
+    const imageRecord = findClosestImageRecord(imageRecords, startStep);
     return {
       id: index + 1,
       start_step: startStep,
@@ -274,11 +280,29 @@ function buildTargetSubtasks(events, targetEvents, stepStates, actionEvents, tra
       distance_m: calculateMapDistance(segmentStates),
       images: {
         bbox: `${episodeImageRoot}/bbox_step${paddedStep}.png`,
-        combined: `${episodeImageRoot}/combined_step${paddedStep}.png`
+        combined: `${episodeImageRoot}/combined_step${paddedStep}.png`,
+        views: imageRecord?.views || null,
+        source_run_id: imageRecord?.source_run_id || "",
+        source_kind: imageRecord?.source_kind || "",
+        source_step: imageRecord?.step ?? null
       },
-      detection_snapshot_available: !visionData._decision_replay
+      detection_snapshot_available: !visionData._decision_replay,
+      panorama_snapshot_available: Boolean(imageRecord?.views)
     };
   });
+}
+
+function findClosestImageRecord(records, targetStep) {
+  if (!records.length) return null;
+  const prior = [...records]
+    .filter((record) => Number(record.step) <= targetStep)
+    .sort((left, right) => Number(right.step) - Number(left.step))[0];
+  if (prior && targetStep - Number(prior.step) <= 12) return prior;
+  const following = records
+    .filter((record) => Number(record.step) > targetStep)
+    .sort((left, right) => Number(left.step) - Number(right.step))[0];
+  return following && Number(following.step) - targetStep <= 3
+    ? following : null;
 }
 
 function findClosestPriorEvent(events, step, minimumStep = -Infinity) {

@@ -150,6 +150,24 @@ class InstructionMismatchShadowDecisionGate:
             )
 
         if proposal.action.upper() == "STOP":
+            continuity_conflicts = tuple(
+                item.evidence_id
+                for item in evidence_items
+                if (
+                    item.producer == "terminal_continuity_producer"
+                    and item.claim.get("predicate")
+                    == "supports_terminal_transition"
+                    and item.relation == EvidenceRelation.CONFLICTS
+                )
+            )
+            if continuity_conflicts:
+                return self._result(
+                    proposal,
+                    decision=GateDecision.GATHER_EVIDENCE,
+                    support_status=SupportStatus.CONFLICTING,
+                    reason_codes=("terminal_continuity_conflict",),
+                    conflicting_evidence_ids=continuity_conflicts,
+                )
             return self._result(
                 proposal,
                 decision=GateDecision.GATHER_EVIDENCE,

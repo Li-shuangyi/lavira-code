@@ -13,6 +13,7 @@ from .contracts import (
     SCHEMA_NAME,
     SCHEMA_VERSION,
     SHADOW_SCHEMA_VERSION,
+    TERMINAL_ENFORCED_SCHEMA_VERSION,
 )
 
 
@@ -54,6 +55,9 @@ class EnvelopeSchemaConsumer:
             DecisionKind.RECOVERY_ACTION.value,
             DecisionKind.INTERACTION_ACTION.value,
         ),
+        TERMINAL_ENFORCED_SCHEMA_VERSION: (
+            DecisionKind.VISION_ACTION.value,
+        ),
     }
 
     def __init__(
@@ -78,10 +82,16 @@ class EnvelopeSchemaConsumer:
             if isinstance(proposal, dict)
             else None
         )
+        proposal_action = (
+            proposal.get("action")
+            if isinstance(proposal, dict)
+            else None
+        )
         reason = self._unsupported_reason(
             schema_name=schema_name,
             schema_version=schema_version,
             decision_kind=decision_kind,
+            proposal_action=proposal_action,
         )
         if reason is None:
             return record
@@ -104,6 +114,7 @@ class EnvelopeSchemaConsumer:
         schema_name: Any,
         schema_version: Any,
         decision_kind: Any,
+        proposal_action: Any,
     ) -> Optional[str]:
         if schema_name != SCHEMA_NAME:
             return f"unsupported schema_name: {schema_name!r}"
@@ -115,6 +126,14 @@ class EnvelopeSchemaConsumer:
         if decision_kind not in allowed_kinds:
             return (
                 f"decision_kind {decision_kind!r} is invalid for "
+                f"schema_version {schema_version!r}"
+            )
+        if (
+            schema_version == TERMINAL_ENFORCED_SCHEMA_VERSION
+            and str(proposal_action).upper() != "STOP"
+        ):
+            return (
+                f"action {proposal_action!r} is invalid for "
                 f"schema_version {schema_version!r}"
             )
         return None

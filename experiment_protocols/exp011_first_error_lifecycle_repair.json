@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-011",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Verify the general lifecycle repair for repeated provisional replacement validation before evaluating navigation effectiveness.",
+  "supersedes_incomplete_protocol": "EXP-010",
+  "episodes": ["187", "765", "670"],
+  "condition": "mechanism",
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json",
+    "sha256": "030e50f2b650411b494dd3dd71697171bef0049b88260a262b1ef50ca012d5d9"
+  },
+  "locked_constraints": {
+    "negative_observation_threshold": 3,
+    "required_sources": 2,
+    "required_locations": 2,
+    "max_episode_steps": 500,
+    "question_budget": 3,
+    "terminal_gate_mode": "terminal_enforced",
+    "no_threshold_tuning": true,
+    "no_episode_replacement": true
+  },
+  "hypotheses": [
+    {
+      "id": "L1",
+      "claim": "Repeated provisional replacement validations retain one active instruction-mismatch hypothesis and never crash."
+    },
+    {
+      "id": "L2",
+      "claim": "A completed Run records exactly one mismatch opportunity when the injected landmark becomes testable."
+    },
+    {
+      "id": "L3",
+      "claim": "Every high-level proposal preserves exact evidence-selection coverage and zero authority violations."
+    }
+  ],
+  "completion_rule": "Run all three episodes in order. Retry once only when episode_end is absent, preserve the failed attempt, and stop the protocol if the retry also lacks episode_end.",
+  "maximum_claim": "This development protocol can validate lifecycle continuity for three known episodes only. It cannot establish navigation benefit, non-inferiority, robustness, or general effectiveness.",
+  "next_gate": "Register an unseen paired holdout only after all three Runs complete without lifecycle exceptions and their failure modes have been aggregated."
+}

@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-2",
+  "title": "Model-boundary enforced movement after unsupported STOP deferral",
+  "status": "completed_h3",
+  "date": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "supersedes_completed_protocol": "RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR",
+  "repair_reason": "The prompt-only repair failed twice at the same boundary: VA repeated STOP without environment movement. This repair validates VA output at the model boundary, requests one corrected response when STOP is invalid before movement, and falls back to the existing evidence-neutral NAVIGATE behavior if the correction is still invalid. Gate supplies no direction, target, waypoint, or movement action.",
+  "research_question": "With the no-repeat-STOP constraint enforced at the VA model boundary, can live LaViRA move, then produce a same-region STOP whose strict geometry and completed LA-to-VA continuity support execution?",
+  "hypotheses": [
+    {
+      "id": "H1",
+      "claim": "The boundary correction yields NAVIGATE, environment pose changes, a later LA completes the terminal TODO, and a same-region STOP is supported and executed."
+    },
+    {
+      "id": "H2",
+      "claim": "The boundary correction yields movement, but no later same-region STOP occurs within the episode."
+    },
+    {
+      "id": "H3",
+      "claim": "A later STOP occurs after movement but at least one strict geometry or continuity predicate remains unknown/conflicting."
+    },
+    {
+      "id": "H4",
+      "claim": "The boundary correction, provider, replay handoff, simulator, canonical identity, or artifact lifecycle fails."
+    }
+  ],
+  "episode_id": "312",
+  "sample_size": 1,
+  "source": {
+    "derived_trace_path": "artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl",
+    "derived_trace_sha256": "70c56461537923b733ffb4613c05a7ad916976f90cbfb9cbd5054c8a0f7ea9ac",
+    "decision_count": 28,
+    "replay_mode": "prefix_until_terminal_deferral"
+  },
+  "run": {
+    "run_id": "reconstruction-r4-positive-verification-loop-live-repair2-01",
+    "maximum_episode_steps": 500,
+    "provider_call_budget_after_handoff": 12,
+    "gpu_id": 0
+  },
+  "primary_acceptance": {
+    "frozen_prefix_consumed": "28/28",
+    "first_stop_disposition": "deferred",
+    "verification_request_count": 1,
+    "pre_movement_va_action": "NAVIGATE",
+    "post_deferral_environment_movement_minimum": 1,
+    "later_same_region_stop_relation_disposition": [
+      "supports",
+      "executed"
+    ],
+    "gate_generated_movements": 0,
+    "outer_process_exit_code": 0,
+    "canonical_artifacts_complete": true
+  },
+  "stopping_rules": [
+    "Run exactly one post-repair treatment; do not repeat it.",
+    "Stop interpretation at supported STOP execution, terminal budget exhaustion, episode end, 500 Habitat actions, or 12 post-handoff provider calls.",
+    "Reject on replay divergence, provider/simulator failure, canonical-label drift, incomplete artifacts, or Gate-generated direction/target/waypoint.",
+    "Do not relax geometry, continuity, deferral budgets, or terminal policy based on the result."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "One controlled post-repair live continuation can validate the supported-STOP lifecycle at this boundary only. It cannot establish navigation benefit, frequency, robustness, or general effectiveness.",
+  "command": "LAVIRA_EXP_NAME=reconstruction-r4-positive-verification-loop-live-repair2-01 LAVIRA_PROTOCOL_ID=RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-2 LAVIRA_TRIAL_INDEX=1 LAVIRA_SOURCE_RUN_ID=reconstruction-r4-positive-verification-loop-live-repair-01 ./eval_scripts/debug_r2r_episode.sh 312 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/episode_312_incorrect_landmark.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl DECISION_REPLAY.MODE prefix_until_terminal_deferral DECISION_REPLAY.END_AFTER_TERMINAL_DEFERRAL False EVIDENCE_GATE.MODE terminal_enforced",
+  "result": {
+    "classification": "H3",
+    "outer_process_exit_code": 0,
+    "frozen_prefix_consumed": "28/28",
+    "first_stop_disposition": "deferred",
+    "post_handoff_provider_calls": 6,
+    "post_deferral_environment_movement": 1,
+    "later_stop_dispositions": ["deferred", "rejected"],
+    "terminal_reason": "terminal_evidence_budget_exhausted",
+    "distance_to_goal": 2.137866735458374,
+    "oracle_success": 1.0,
+    "mechanism": "The boundary contract succeeded at the prior failure point: VA selected NAVIGATE and the environment pose changed. Later geometry reached the goal threshold, but LA repeatedly described the agent as standing on the platform without committing the final TODO completed. Continuity therefore remained unknown and STOP exhausted its bounded deferrals.",
+    "claim_boundary": "This run validates live movement enforcement after deferred STOP and isolates LA terminal-state commitment as the remaining predicate. It does not validate supported STOP execution or navigation effectiveness."
+  }
+}

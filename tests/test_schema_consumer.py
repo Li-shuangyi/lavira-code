@@ -8,12 +8,13 @@ from vlnce_baselines.evidence.schema_consumer import (
 )
 
 
-def envelope_record(version, decision_kind):
+def envelope_record(version, decision_kind, action=None):
     return {
         "schema_name": SCHEMA_NAME,
         "schema_version": version,
         "proposal": {
             "decision_kind": decision_kind,
+            "action": action,
         },
     }
 
@@ -100,6 +101,22 @@ class EnvelopeSchemaConsumerTest(unittest.TestCase):
         ):
             consumer.consume(
                 envelope_record("2.0.0", "vision_action")
+            )
+
+    def test_3_0_is_exactly_routed_to_vision_stop(self):
+        consumer = EnvelopeSchemaConsumer(
+            policy=EnvelopeConsumerPolicy.AUTHORITATIVE,
+            supported_versions=("3.0.0",),
+        )
+        stop = envelope_record("3.0.0", "vision_action", "STOP")
+
+        self.assertIs(consumer.consume(stop), stop)
+        with self.assertRaisesRegex(
+            UnsupportedEnvelopeSchema,
+            "invalid for schema_version",
+        ):
+            consumer.consume(
+                envelope_record("3.0.0", "vision_action", "NAVIGATE")
             )
 
 

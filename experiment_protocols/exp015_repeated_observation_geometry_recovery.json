@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-015",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Validate that the EXP-014 repeated ungrounded replacement-observation repair reaches goal-region geometry without duplicating provisional-validation evidence or confirming the patch early.",
+  "source_experiment": "EXP-014",
+  "episode_id": "187",
+  "condition": "mechanism",
+  "run_id": "exp015-ep187-repeated-observation-geometry-recovery",
+  "excluded_attempts": [
+    "exp012-ep187-goal-region-separation",
+    "exp012-ep187-goal-region-separation-retry1",
+    "exp013-ep187-goal-region-separation-recovery",
+    "exp014-ep187-goal-region-separation-unsandboxed-recovery"
+  ],
+  "execution_boundary": "unsandboxed_gpu_device_access",
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json",
+    "sha256": "030e50f2b650411b494dd3dd71697171bef0049b88260a262b1ef50ca012d5d9"
+  },
+  "locked_constraints": {
+    "negative_observation_threshold": 3,
+    "required_sources": 2,
+    "required_locations": 2,
+    "max_episode_steps": 500,
+    "question_budget": 3,
+    "terminal_gate_mode": "terminal_enforced",
+    "no_threshold_tuning": true,
+    "no_episode_replacement": true
+  },
+  "attribution_chain": [
+    "opportunity",
+    "detector",
+    "evidence_lifecycle",
+    "replacement_semantics",
+    "goal_region_geometry",
+    "recovery_action",
+    "navigation_outcome"
+  ],
+  "hypotheses": [
+    {
+      "id": "H1",
+      "claim": "Repeated replacement-label observations remain provisional and do not emit duplicate provisional-validation evidence before goal-region support."
+    },
+    {
+      "id": "H2",
+      "claim": "A separated landmark/goal-region STOP payload reaches terminal geometry and Gate evaluation without the EXP-014 active-turn exception."
+    },
+    {
+      "id": "H3",
+      "claim": "Replacement confirmation occurs only when label visibility and goal-region support agree; otherwise terminal authority remains fail-closed."
+    }
+  ],
+  "completion_rule": "Run exactly one episode after confirming CUDA visibility in the same unsandboxed execution boundary. Stop on episode_end or worker failure. No technical retry is permitted under this protocol.",
+  "maximum_claim": "This Run can validate the repaired repeated-observation-to-geometry lifecycle and localize one later failure for one known development episode only. It cannot establish stable navigation harm, non-inferiority, robustness, or general effectiveness."
+}

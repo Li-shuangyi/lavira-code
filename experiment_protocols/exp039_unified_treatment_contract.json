@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-039",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "title": "Unified treatment-contract mechanism rerun",
+  "source_protocols": ["EXP-037", "EXP-038"],
+  "research_question": "With treatment configuration and delivery verified fail-closed, does the repaired mechanism recover injection-induced failures against frozen EXP-037 injected controls?",
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {
+    "episode_ids": ["181", "187", "232", "454", "643", "670", "705", "748", "765", "1148"],
+    "locked_from": "EXP-037"
+  },
+  "evaluation_contract": {
+    "schema_version": 1, "unit_key": ["replicate", "episode_id"], "expected_units": 30,
+    "conditions": {
+      "normal": {"source_protocol": "EXP-037", "source_condition": "normal", "frozen": true, "expected_runs": 30},
+      "injected": {"source_protocol": "EXP-037", "source_condition": "injected", "frozen": true, "expected_runs": 30},
+      "mechanism": {"source_protocol": "EXP-039", "source_condition": "mechanism", "frozen": false, "expected_runs": 30}
+    },
+    "primary_comparison": {"treatment": "mechanism", "control": "injected"}, "excluded_roles": []
+  },
+  "design": {
+    "episodes": 10,
+    "replicates": 3,
+    "paired_units": 30,
+    "planned_primary_runs": 30,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 150,
+    "shared_prefix_decisions": 8,
+    "pilot_units": ["r1-ep670", "r2-ep670", "r3-ep670"]
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "original_landmark",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted"
+    },
+    "state_semantics": {
+      "replay_source": "normal_derived_prefix",
+      "relevance_landmark_role": "original_landmark",
+      "observation_target_role": "injected_landmark"
+    },
+    "pilot_run_ids": [
+      "exp039-r1-ep670-mechanism",
+      "exp039-r2-ep670-mechanism",
+      "exp039-r3-ep670-mechanism"
+    ],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "replacement", "event": "dialogue_execution_validated", "where": {"boundary": "replacement_observation"}}
+    ]
+  },
+  "repair_policy": {
+    "automatic_failure_classes": ["CONFIG_MISMATCH", "STATE_RELEVANCE_LANDMARK_MISMATCH", "STATE_OBSERVATION_TARGET_MISMATCH", "REQUIRED_LIFECYCLE_INCOMPLETE"],
+    "escalation_boundaries": ["treatment_semantics", "control", "metric", "threshold", "cohort", "claim_boundary", "resource_envelope"],
+    "successor_protocol_required": true
+  },
+  "primary_outcome": "paired success difference EXP-039 mechanism minus frozen EXP-037 injected across 30 units",
+  "secondary_outcomes": ["treatment contract validity", "treatment delivery", "mismatch opportunity", "mismatch activation", "answer consumption", "replacement observed", "authority violations", "SPL", "nDTW", "distance_to_goal"],
+  "resource_envelope": {
+    "gpu": "one NVIDIA GPU",
+    "api": "30 bounded mechanism Runs",
+    "runs": 30,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_hours": 8
+  },
+  "stopping_rule": "The three registered pilots must complete and at least one must deliver the full treatment lifecycle with zero authority violations before population. Contract/config/state failures enter bounded repair under a successor protocol; semantic changes escalate. Stop on quota, authentication, CUDA OOM, frozen-source mismatch, or deadline.",
+  "command": "./eval_scripts/run_exp039.sh",
+  "maximum_claim": "This reuses frozen EXP-037 controls and estimates treatment-verified repaired-mechanism performance on the same cohort; API-time drift remains a limitation and no unseen-cohort or mismatch-type-general claim is permitted."
+}

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Mis-VLN 夜间任务实时监控">
+  <title>Mis-VLN · Night Watch</title>
+  <style>
+    /* HERO: the dashboard's deep slate, softened with a restrained cyan haze. */
+    :root{color-scheme:dark;--bg:#0b111d;--panel:#121b2ad9;--line:#26354a;--ink:#e8eef5;--muted:#8997aa;--amber:#70cbd1;--green:#68c89a;--red:#e8868f}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 86% 0,#17384766 0,transparent 35%),radial-gradient(circle at 4% 88%,#182b4266 0,transparent 34%),var(--bg);color:var(--ink);font-family:"IBM Plex Sans","Noto Sans SC",sans-serif;min-height:100vh}
+    body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.15;background-image:radial-gradient(#7695ac 1px,transparent 1px);background-size:24px 24px;mask-image:linear-gradient(to bottom,#000,transparent 72%)}
+    main{width:min(1440px,calc(100% - 40px));margin:auto;padding:28px 0 48px}.mast{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end;border-bottom:1px solid var(--line);padding-bottom:20px}
+    .eyebrow,.label{font:700 11px/1.2 "JetBrains Mono",monospace;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}h1{font:800 clamp(38px,6vw,82px)/.88 "Arial Narrow","IBM Plex Sans",sans-serif;letter-spacing:-.055em;margin:12px 0 0;text-transform:uppercase}
+    .clock{text-align:right;font:700 13px/1.5 "JetBrains Mono",monospace}.live{display:inline-flex;align-items:center;gap:8px;color:var(--amber)}.dot{width:9px;height:9px;background:currentColor;border-radius:50%;box-shadow:0 0 0 6px color-mix(in srgb,currentColor 14%,transparent);animation:pulse 1.8s infinite}.live.ok{color:var(--green)}.live.bad{color:var(--red)}
+    .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px;margin-top:18px}.card{background:var(--panel);border:1px solid var(--line);padding:20px;min-height:150px;position:relative;overflow:hidden;border-radius:20px;box-shadow:0 18px 46px #02060d38;backdrop-filter:blur(14px)}.card:after{content:attr(data-index);position:absolute;right:13px;top:10px;color:#70cbd116;font:800 48px/1 monospace}.hero{border-radius:30px 12px 30px 12px}
+    .hero{grid-column:span 5}.run{grid-column:span 7}.third{grid-column:span 4}.wide{grid-column:span 8}.full{grid-column:1/-1}.value{font:800 clamp(28px,4vw,54px)/1 "Arial Narrow",sans-serif;letter-spacing:-.035em;margin:20px 0 8px;overflow-wrap:anywhere}.sub{color:var(--muted);line-height:1.55}.pill{display:inline-block;border:1px solid currentColor;padding:5px 8px;margin:4px 5px 0 0;font:700 10px monospace;text-transform:uppercase}.ok{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}
+    .objective{font:700 clamp(20px,2.5vw,34px)/1.35 "IBM Plex Sans","Noto Sans SC",sans-serif;max-width:1100px;margin:18px 0 4px}.gpu-readout{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-top:18px}.gpu-memory{font:800 clamp(25px,3vw,42px)/1 "Arial Narrow",sans-serif}.gpu-util{font:700 12px/1.4 "JetBrains Mono",monospace;color:var(--muted);text-align:right}.meter{height:10px;margin:16px 0 10px;background:#09111d;border:1px solid var(--line);overflow:hidden}.meter>i{display:block;height:100%;width:0;background:var(--amber)}
+    pre{margin:16px 0 0;background:#09111dcc;border-left:3px solid var(--amber);border-radius:0 14px 14px 0;padding:16px;max-height:310px;overflow:auto;color:#b9c7d4;font:12px/1.65 "JetBrains Mono",monospace;white-space:pre-wrap}.process{padding:9px 0;border-bottom:1px dashed var(--line);font:12px/1.45 monospace;color:#b9c7d4;overflow-wrap:anywhere}.report-list{margin:12px 0 0;padding-left:18px;color:#b9c7d4;font-size:12px;line-height:1.55}.report-list strong{color:var(--ink)}.event{display:grid;grid-template-columns:auto 1fr;gap:12px;margin-top:18px}.event b{font:800 42px/1 monospace;color:var(--amber)}.error{margin:24px 0;padding:18px;border:1px solid var(--red);border-radius:14px;background:#351a25;color:var(--red)}
+    @keyframes pulse{50%{opacity:.4;transform:scale(.75)}}@media(max-width:850px){main{width:min(100% - 22px,1440px)}.mast{grid-template-columns:1fr}.clock{text-align:left}.hero,.run,.third,.wide{grid-column:1/-1}}@media(prefers-reduced-motion:reduce){.dot{animation:none}}
+  </style>
+</head>
+<body>
+  <main>
+    <header class="mast"><div><div class="eyebrow">Mis-VLN / Operations surface</div><h1>Night watch</h1></div><div class="clock"><span class="live" id="live"><i class="dot"></i><b>CONNECTING</b></span><div id="observed">—</div></div></header>
+    <div id="error" class="error" hidden></div>
+    <section class="grid" aria-live="polite">
+      <article class="card full" data-index="00"><div class="label">Tonight's objective / 今夜目标</div><div class="objective" id="objective">等待夜间任务目标…</div><div class="sub" id="deadline">—</div></article>
+      <article class="card hero" data-index="01"><div class="label">Execution state</div><div class="value" id="state">—</div><div class="sub" id="service">—</div></article>
+      <article class="card run" data-index="02"><div class="label">Active run</div><div class="value" id="run">—</div><div class="sub" id="event">尚无 trace event</div></article>
+      <article class="card third" data-index="03"><div class="label">Harness mode</div><div class="value" id="mode">—</div><div class="sub" id="manifest">manifest 未创建</div></article>
+      <article class="card third" data-index="04"><div class="label">Checkpoint</div><div class="value" id="checkpoint">—</div><div class="sub" id="phase">尚无 checkpoint</div></article>
+      <article class="card third" data-index="05"><div class="label">GPU 0 memory</div><div class="gpu-readout"><div class="gpu-memory" id="gpuMemory">—</div><div class="gpu-util" id="gpuUtil">—</div></div><div class="meter" role="progressbar" aria-label="GPU 0 显存占用" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="gpuBar"></i></div><div class="sub" id="gpuDetail">等待 GPU 数据…</div></article>
+      <article class="card wide" data-index="06"><div class="label">Owned processes</div><div id="processes"><p class="sub">没有实验进程</p></div></article>
+      <article class="card third" data-index="07"><div class="label">Latest report</div><div class="value" id="report">—</div><div class="sub" id="reportDetail">尚无夜间报告</div><ul class="report-list" id="reportFacts"></ul></article>
+      <article class="card full" data-index="08"><div class="label">Treatment delivery / 机制是否真正执行</div><div class="value" id="treatment">NOT REGISTERED</div><div class="sub" id="treatmentPlan">当前协议没有 treatment contract</div><ul class="report-list" id="treatmentFacts"></ul></article>
+      <article class="card full" data-index="09"><div class="label">Night agent journal · latest 60</div><pre id="journal">等待后台 service 输出…</pre></article>
+    </section>
+  </main>
+  <script>
+    const $=id=>document.getElementById(id), text=(id,value)=>$(id).textContent=value??"—";
+    function renderGpu(raw){
+      const values=(raw||"").split(",").map(value=>Number(value.trim()));
+      if(values.length!==4||values.some(Number.isNaN)){text("gpuMemory","不可用");text("gpuUtil","无遥测数据");text("gpuDetail",raw||"GPU 数据不可用");return;}
+      const [index,used,total,utilization]=values, percent=total?used/total*100:0, meter=$("gpuBar").parentElement;
+      text("gpuMemory",`${(used/1024).toFixed(2)} / ${(total/1024).toFixed(2)} GiB`);text("gpuUtil",`计算利用率 ${utilization}%`);text("gpuDetail",`GPU ${index} · 显存占用 ${percent.toFixed(1)}% · ${used} / ${total} MiB`);
+      $("gpuBar").style.width=`${Math.min(percent,100)}%`;meter.setAttribute("aria-valuenow",percent.toFixed(1));
+    }
+    function render(data){
+      $("error").hidden=true; text("observed",new Date(data.observed_at).toLocaleString("zh-CN",{hour12:false}));
+      const live=$("live"), active=data.state!=="idle"; live.className=`live ${active?"ok":"bad"}`; live.querySelector("b").textContent=active?"LIVE":"IDLE";
+      text("state",data.state.toUpperCase()); text("service",`service ${data.service.state}/${data.service.substate} · PID ${data.service.pid}`);
+      text("run",data.active_run.run_id||"NO ACTIVE RUN"); const e=data.active_run.latest_event; text("event",e?`latest: ${e.event} · step ${e.step??"—"}`:"尚无 trace event");
+      text("objective",data.manifest?.objective||"尚未登记夜间目标");text("deadline",data.manifest?.deadline?`截止时间 ${new Date(data.manifest.deadline).toLocaleString("zh-CN",{hour12:false})}`:"未设置截止时间");
+      text("mode",data.mode?.mode?.toUpperCase()||"UNKNOWN"); text("manifest",data.manifest?`${data.manifest.task_id||"night task"} · ${data.manifest.status||"unknown"}`:"manifest 未创建");
+      text("checkpoint",data.checkpoint?.status?.toUpperCase()||"NONE"); text("phase",data.checkpoint?.current_phase||data.checkpoint?.phase||"尚无 checkpoint");
+      renderGpu(data.gpu[0]);
+      const treatment=data.treatment||{},planned=treatment.planned,actual=treatment.actual,gate=treatment.gate;
+      text("treatment",actual?.status?.toUpperCase()||gate?.status?.toUpperCase()||(planned?"PLANNED":"NOT REGISTERED"));
+      text("treatmentPlan",planned?`${treatment.protocol_id} · relevance=${planned.state_semantics?.relevance_landmark_role} · observation=${planned.state_semantics?.observation_target_role}`:"当前协议没有 treatment contract");
+      const treatmentFacts=$("treatmentFacts");treatmentFacts.replaceChildren();
+      [
+        `配置契约：${actual?.contract_valid===true?"通过":actual?.contract_valid===false?"失败":"等待 Run"}`,
+        `Resolved config：${actual?.resolved_config?Object.entries(actual.resolved_config).map(([key,value])=>`${key}=${value}`).join(" · "):"等待 Run manifest"}`,
+        `完整 lifecycle：${actual?.treatment_delivered===true?"已交付":actual?.treatment_delivered===false?"未交付":"等待证据"}`,
+        `Pilot gate：${gate?.status||"尚未计算"}`,
+        ...(actual?.failures||[]).map(item=>`失败：${item}`),
+      ].forEach(item=>{const li=document.createElement("li");li.textContent=item;treatmentFacts.append(li);});
+      const processes=$("processes"); processes.replaceChildren(...(data.active_run.processes.length?data.active_run.processes.map(line=>{const d=document.createElement("div");d.className="process";d.textContent=line;return d;}):[Object.assign(document.createElement("p"),{className:"sub",textContent:"没有实验进程"})]));
+      const report=data.latest_report;
+      text("report",(report?.outcome||report?.status||"none").toUpperCase());
+      text("reportDetail",report?`${report.task_id||"night task"} · ${report.reported_at?new Date(report.reported_at).toLocaleString("zh-CN",{hour12:false}):"未记录时间"}`:"尚无夜间报告");
+      const facts=$("reportFacts");facts.replaceChildren();
+      if(report){
+        [...(report.verification||[]).map(item=>`✓ ${item}`),...(report.remaining_uncertainty||[]).map(item=>`? ${item}`)].forEach(item=>{const li=document.createElement("li");li.textContent=item;facts.append(li);});
+      }
+      text("journal",data.journal.length?data.journal.join("\n"):"后台 service 当前没有日志；前台 Run 的状态显示在上方。");
+    }
+    async function refresh(){try{const response=await fetch("/api/night-status",{cache:"no-store"});if(!response.ok)throw new Error(`HTTP ${response.status}`);render(await response.json());}catch(error){$("error").hidden=false;text("error",`监控 API 不可用：${error.message}`);}}
+    refresh();setInterval(refresh,3000);
+  </script>
+</body>
+</html>

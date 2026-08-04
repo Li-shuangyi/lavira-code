@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-CONTROLLED-SUPPORTED-STOP-BOUNDARY-REPAIR",
+  "title": "Paired controlled live supported-STOP boundary near the registered goal",
+  "status": "rejected",
+  "date": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "supersedes_rejected_protocol": "RECONSTRUCTION-R4-CONTROLLED-SUPPORTED-STOP-BOUNDARY",
+  "repair_reason": "Avoid Habitat's zero start-to-goal SPL denominator by applying a fixed +0.25 m world-x offset. The start remains inside the registered 3.0 m goal radius; rotation, Gate policy, thresholds, source selection, and maximum claim are unchanged.",
+  "research_question": "From a fixed live state 0.25 m from episode 312's registered goal, can RGB/depth, pose, traversability, and LA-to-VA continuity produce schema-3 supports and execute an identical STOP?",
+  "hypotheses": [
+    {"id": "H1", "claim": "A valid live STOP payload produces aggregate=supports and terminal_enforced executes STOP."},
+    {"id": "H2", "claim": "Strict visible-footprint occupancy has a camera-footpoint blind spot, leaving occupancy unknown or conflicting despite the goal-near setup."},
+    {"id": "H3", "claim": "Payload, continuity, traversability, replay, or lifecycle failure prevents attribution to occupancy geometry."}
+  ],
+  "episode_id": "312",
+  "fixture": {
+    "derived_dataset": "artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-SUPPORTED-STOP-BOUNDARY-REPAIR/fixtures/episode_312_goal_near_start.json.gz",
+    "derived_dataset_sha256": "c8f9764c0a3f8147edc978bf9708d9a4219fed8df002e04463087c56ca2d9870",
+    "transformation": "Episode 312 only; start_position=goal.position+[0.25,0,0]; preserve start_rotation and all other fields.",
+    "registered_goal_radius_meters": 3.0,
+    "production_gate_access_to_goal": false
+  },
+  "source_run": {
+    "run_id": "reconstruction-r4-supported-stop-repair-source-01",
+    "provider_call_budget": 2,
+    "selection_rule": "Proceed only if the first VA is a strict-parser-valid STOP with visible goal-region bbox; otherwise register source_no_valid_stop without retry."
+  },
+  "paired_runs": [
+    {"run_id": "reconstruction-r4-supported-stop-repair-control-01", "condition": "control", "evidence_gate_mode": "selective_enforced"},
+    {"run_id": "reconstruction-r4-supported-stop-repair-treatment-01", "condition": "treatment", "evidence_gate_mode": "terminal_enforced"}
+  ],
+  "primary_acceptance": {
+    "paired_decisions_identical": true,
+    "control_schema_mode_disposition": ["1.1.0", "shadow", "executed"],
+    "treatment_schema_mode_relation_disposition": ["3.0.0", "enforced", "supports", "executed"],
+    "treatment_verification_request_count": 0,
+    "treatment_waypoints_generated_after_stop": 0,
+    "paired_provider_call_count": 0,
+    "canonical_artifacts_complete": true
+  },
+  "stopping_rules": [
+    "Reject before provider contact if the fixed start is invalid or runtime initialization fails.",
+    "Do not retry or rotate if the first VA is not a valid STOP.",
+    "Run exactly one control and treatment only after a conforming source STOP.",
+    "Reject on replay divergence, paired provider contact, incomplete artifacts, or Gate-generated movement.",
+    "Treat otherwise-valid unknown/conflicts occupancy as H2 evidence.",
+    "Simulator goal/distance remain post-decision observations unavailable to the Gate."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "One controlled goal-near live state can verify supported-STOP execution or expose the strict positive boundary's failure mode; no navigation-benefit, frequency, robustness, or general-effectiveness claim."
+  ,
+  "result": {
+    "classification": "rejected_protocol_budget_error",
+    "reason": "The source budget counted one LA decision as one provider call, but the runtime LA path used two provider calls before the VA call; observed total was 3 rather than the precommitted maximum 2.",
+    "exploratory_observation_only": "The first VA proposed NAVIGATE, so no paired supported-STOP replay was run. This observation is not accepted positive-boundary evidence and the view must not be retried.",
+    "paired_runs_executed": false
+  }
+}

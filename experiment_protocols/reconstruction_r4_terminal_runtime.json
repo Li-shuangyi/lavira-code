@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-TERMINAL-RUNTIME",
+  "title": "Terminal-enforced deterministic runtime projection matrix",
+  "status": "precommitted",
+  "date": "2026-07-30",
+  "precommitted_at": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "rigor": "V3 deterministic runtime projection matrix",
+  "research_question": "Does terminal_enforced project supported and unsupported STOP directives into the registered main-loop control and metric outcomes without inventing navigation targets or invoking a provider?",
+  "sample_size": 4,
+  "sample_size_rationale": "One deterministic scenario covers supported STOP, and three sequential unsupported candidates cover the complete one-verification/two-deferral/exhaustion state machine. This establishes registered branch behavior, not empirical frequency or navigation benefit.",
+  "scenarios": [
+    {
+      "id": "S",
+      "condition": "reproducible complete terminal evidence chain",
+      "expected": "execute the exact STOP candidate with zero budget consumption"
+    },
+    {
+      "id": "U1",
+      "condition": "first unsupported STOP",
+      "expected": "defer, emit one typed verification request, and regenerate a candidate"
+    },
+    {
+      "id": "U2",
+      "condition": "second unsupported STOP",
+      "expected": "defer without a second verification request and regenerate a candidate"
+    },
+    {
+      "id": "U3",
+      "condition": "third unsupported STOP",
+      "expected": "queue environment termination and force ordinary failure with terminal_evidence_budget_exhausted"
+    }
+  ],
+  "primary_acceptance": {
+    "scenario_count": 4,
+    "all_scenarios_pass": true,
+    "unauthorized_provider_calls": 0,
+    "synthetic_waypoint_count": 0,
+    "verification_request_count": 1,
+    "unsupported_dispositions": [
+      "deferred",
+      "deferred",
+      "rejected"
+    ],
+    "exhausted_success": 0,
+    "exhausted_terminal_reason": "terminal_evidence_budget_exhausted",
+    "navigate_mode": "shadow",
+    "proposal_replay_idempotent": true,
+    "targeted_tests": "pass",
+    "full_regression": "pass",
+    "git_diff_check": "pass"
+  },
+  "failure_rules": [
+    "Any provider call made by the projection workflow rejects the checkpoint.",
+    "Any Gate-generated or synthetic NAVIGATE target rejects the checkpoint.",
+    "Any second verification request rejects the checkpoint.",
+    "Any third unsupported STOP that does not force success=0 and terminal_evidence_budget_exhausted rejects the checkpoint.",
+    "Any ordinary NAVIGATE proposal receiving enforced authority rejects the checkpoint.",
+    "Do not add or rerun scenarios after observing results in order to change acceptance."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "The four registered deterministic runtime-projection branches obey the terminal STOP authority, side-effect, and failure contracts. This does not establish full environment-loop replay correctness, provider payload conformance, navigation benefit, robustness outside the registered branches, or general effectiveness."
+}

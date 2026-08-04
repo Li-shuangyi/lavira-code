@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-5",
+  "title": "Read-only retained-footprint occupancy feedback",
+  "status": "rejected_protocol_coverage",
+  "date": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "supersedes_completed_protocol": "RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-4-RETRY",
+  "repair_reason": "The accepted repair-4 retry reached navigation Success=1 and live continuity=supports, but the later STOP was deferred solely because agent_in_goal_region remained unknown. The retained canonical footprint was only evaluated when VA had already proposed STOP, so LA/VA could not observe when movement entered or left the footprint. This repair exposes a read-only exact-cell occupancy check at each pending-verification LA/VA boundary. It does not dilate geometry, change evidence, authorize STOP, or prescribe direction, target, waypoint, or movement.",
+  "research_question": "Does timely read-only feedback from the unchanged retained-footprint predicate let ordinary LaViRA commit completion and propose STOP while strict agent occupancy is actually supported?",
+  "hypotheses": [
+    {
+      "id": "H1",
+      "claim": "A high-level boundary reports current occupancy supports; LA commits the final TODO, and a same-region STOP recomputes all strict predicates as supports and executes."
+    },
+    {
+      "id": "H2",
+      "claim": "No high-level boundary enters the retained footprint, so occupancy remains unknown and no supported STOP executes."
+    },
+    {
+      "id": "H3",
+      "claim": "Occupancy feedback reports supports, but a later STOP remains unknown/conflicting on continuity, visual identity, reachability, or recomputed occupancy."
+    },
+    {
+      "id": "H4",
+      "claim": "Provider, replay handoff, simulator, identity, correction, occupancy query, or artifact lifecycle fails."
+    }
+  ],
+  "episode_id": "312",
+  "sample_size": 1,
+  "source": {
+    "derived_trace_path": "artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl",
+    "derived_trace_sha256": "70c56461537923b733ffb4613c05a7ad916976f90cbfb9cbd5054c8a0f7ea9ac",
+    "decision_count": 28,
+    "replay_mode": "prefix_until_terminal_deferral"
+  },
+  "run": {
+    "run_id": "reconstruction-r4-positive-verification-loop-live-repair5-01",
+    "maximum_episode_steps": 500,
+    "provider_call_budget_after_handoff": 20,
+    "gpu_id": 0
+  },
+  "primary_acceptance": {
+    "frozen_prefix_consumed": "28/28",
+    "first_stop_disposition": "deferred",
+    "occupancy_context_relation_before_later_stop": "supports",
+    "final_todo_status_before_stop": "completed",
+    "later_same_region_stop_relation_disposition": ["supports", "executed"],
+    "geometry_dilation_cells": 0,
+    "gate_generated_movements": 0,
+    "outer_process_exit_code": 0,
+    "canonical_artifacts_complete": true
+  },
+  "stopping_rules": [
+    "Run exactly one treatment.",
+    "Stop at supported STOP execution, episode end, 500 Habitat actions, or 20 post-handoff provider calls.",
+    "Reject on replay divergence, provider/simulator failure, canonical-label drift, incomplete artifacts, geometry mutation, or Gate-generated navigation.",
+    "Do not relax projection, exact-cell occupancy, continuity, deferral budgets, or terminal policy."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "One controlled run can validate timely evidence feedback and live supported-STOP lifecycle at this boundary only. It cannot establish navigation benefit, frequency, robustness, or general effectiveness.",
+  "command": "LAVIRA_EXP_NAME=reconstruction-r4-positive-verification-loop-live-repair5-01 LAVIRA_PROTOCOL_ID=RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-5 LAVIRA_TRIAL_INDEX=1 LAVIRA_SOURCE_RUN_ID=reconstruction-r4-positive-verification-loop-live-repair4-retry-01 ./eval_scripts/debug_r2r_episode.sh 312 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/episode_312_incorrect_landmark.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl DECISION_REPLAY.MODE prefix_until_terminal_deferral DECISION_REPLAY.END_AFTER_TERMINAL_DEFERRAL False EVIDENCE_GATE.MODE terminal_enforced",
+  "result": {
+    "classification": "unclassified_protocol_coverage_failure",
+    "outer_process_exit_code": 0,
+    "occupancy_context_checks": 10,
+    "occupancy_support_checks": 8,
+    "first_occupancy_support_step": 265,
+    "final_todo_status": "pending",
+    "later_stop_ingested_by_gate": false,
+    "episode_metrics": {
+      "success": 1.0,
+      "oracle_success": 1.0,
+      "distance_to_goal": 2.1890289783477783,
+      "spl": 0.23175907597171458,
+      "steps_taken": 500.0
+    },
+    "mechanism": "The unchanged exact-cell query reported occupancy supports at eight high-level boundaries, but LA never committed the final TODO. VA STOP outputs were correctly changed to NAVIGATE by the pending-TODO boundary until the action budget ended.",
+    "rejection_reason": "The registered hypotheses omitted the observed branch occupancy_supports_but_LA_never_commits. The run is retained as design evidence and is not forced into H1-H4.",
+    "claim_boundary": "Exploratory evidence validates that retained occupancy became available and was delivered. It does not validate supported STOP or the registered treatment hypothesis set."
+  }
+}

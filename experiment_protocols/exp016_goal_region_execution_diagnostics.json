@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-016",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Discriminate whether EXP-015 failed because retained goal-region geometry lacked an executable traversable target, the footprint had no safe entrance, or pose-to-map occupancy was inconsistent.",
+  "source_experiment": "EXP-015",
+  "episode_id": "187",
+  "condition": "mechanism_diagnostic",
+  "run_id": "exp016-ep187-goal-region-execution-diagnostics",
+  "excluded_attempts": [
+    "exp012-ep187-goal-region-separation",
+    "exp012-ep187-goal-region-separation-retry1",
+    "exp013-ep187-goal-region-separation-recovery",
+    "exp014-ep187-goal-region-separation-unsandboxed-recovery",
+    "exp015-ep187-repeated-observation-geometry-recovery"
+  ],
+  "execution_boundary": "unsandboxed_gpu_device_access",
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json",
+    "sha256": "030e50f2b650411b494dd3dd71697171bef0049b88260a262b1ef50ca012d5d9"
+  },
+  "locked_constraints": {
+    "negative_observation_threshold": 3,
+    "required_sources": 2,
+    "required_locations": 2,
+    "max_episode_steps": 500,
+    "question_budget": 3,
+    "terminal_gate_mode": "terminal_enforced",
+    "recovery_action_semantics_unchanged": true,
+    "no_threshold_tuning": true,
+    "no_episode_replacement": true,
+    "no_retry": true
+  },
+  "attribution_chain": [
+    "opportunity",
+    "detector",
+    "evidence_lifecycle",
+    "replacement_semantics",
+    "goal_region_geometry",
+    "recovery_action",
+    "navigation_outcome"
+  ],
+  "hypotheses": [
+    {
+      "id": "H1",
+      "claim": "The retained footprint contains a traversable cell, but recovery receives no concrete geometry target and therefore relies on unstable semantic navigation."
+    },
+    {
+      "id": "H2",
+      "claim": "The retained footprint has no executable traversable entrance at the recovery boundary."
+    },
+    {
+      "id": "H3",
+      "claim": "Runtime agent map coordinates and geometry occupancy coordinates disagree, producing a false outside-footprint result."
+    }
+  ],
+  "measurements": [
+    "agent_cell",
+    "runtime_agent_map",
+    "persistent_footprint_cell_count",
+    "nearest_traversable_footprint_cell",
+    "nearest_traversable_footprint_distance_cells",
+    "nearest_traversable_footprint_distance_m",
+    "collision_replan",
+    "terminal_stop_disposition",
+    "episode_metrics"
+  ],
+  "completion_rule": "First pass the targeted geometry tests and full regression suite. Then run exactly one episode after confirming CUDA visibility in the same unsandboxed execution boundary. Stop on episode_end or worker failure. Do not retry.",
+  "maximum_claim": "This diagnostic Run may distinguish missing geometry-to-action information, lack of a traversable footprint entrance, or coordinate inconsistency for one known development episode. Because recovery action semantics remain unchanged, it cannot establish that geometry-directed recovery improves navigation, stable recovery-policy harm, non-inferiority, robustness, or general effectiveness."
+}

@@ -33,9 +33,12 @@ class RecoveryInteractionWorkflow:
     def evaluate_stop_proposal(
         self,
         clarification_visibility: str,
+        *,
+        goal_region_supported: bool = True,
     ) -> RecoveryInteractionDirective:
         validation = self.dialogue.validate_stop_proposal(
-            clarification_visibility
+            clarification_visibility,
+            goal_region_supported=goal_region_supported,
         )
         if validation is None:
             raise ValueError(
@@ -68,6 +71,7 @@ class RecoveryInteractionWorkflow:
             "clarification_budget_exhausted",
             "clarification_requery_rejected",
             "selective_enforcement_policy_error",
+            "recovery_execution_timeout",
         }
         if terminal_reason not in failure_reasons:
             return metrics

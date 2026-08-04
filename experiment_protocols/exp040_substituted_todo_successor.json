@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-040",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "title": "Validated replay-TODO substitution successor",
+  "source_protocols": ["EXP-037", "EXP-039"],
+  "research_question": "After eliminating replay/instruction split-brain with validated TODO landmark substitution, does the treatment-delivered mechanism improve over frozen EXP-037 injected controls?",
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {
+    "episode_ids": ["181", "187", "232", "454", "643", "670", "705", "748", "765", "1148"],
+    "locked_from": "EXP-037"
+  },
+  "evaluation_contract": {
+    "schema_version": 1, "unit_key": ["replicate", "episode_id"], "expected_units": 30,
+    "conditions": {
+      "normal": {"source_protocol": "EXP-037", "source_condition": "normal", "frozen": true, "expected_runs": 30},
+      "injected": {"source_protocol": "EXP-037", "source_condition": "injected", "frozen": true, "expected_runs": 30},
+      "mechanism": {"source_protocol": "EXP-040", "source_condition": "mechanism", "frozen": false, "expected_runs": 30}
+    },
+    "primary_comparison": {"treatment": "mechanism", "control": "injected"}, "excluded_roles": ["integration_pilot"]
+  },
+  "design": {
+    "episodes": 10,
+    "replicates": 3,
+    "planned_primary_runs": 30,
+    "integration_pilot_runs": 1,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 150,
+    "shared_prefix_decisions": 8
+  },
+  "integration_pilot": {
+    "run_id": "exp040-pilot-ep670-mechanism",
+    "episode_id": "670",
+    "source_run_id": "exp037-r2-ep670-normal",
+    "source_trace": "artifacts/runs/exp037-r2-ep670-normal/traces/episode_trace.jsonl",
+    "prefix_path": "artifacts/experiments/EXP-040/prefixes/ep670-eligibility.jsonl",
+    "boundary": "first language decision where every TODO before the unique original-landmark TODO is completed",
+    "original_landmark": "second sink",
+    "expected_sha256": "2462dc08a89b5ea4c8261e3a8a5262e24ee2337be18df0628fa4119c2bada7f2"
+    ,"maximum_episode_steps": 500
+  },
+  "primary_expansion_gate": {
+    "run_ids": [
+      "exp040-r1-ep181-mechanism",
+      "exp040-r1-ep187-mechanism",
+      "exp040-r1-ep232-mechanism"
+    ],
+    "requirement": "all three Runs operationally complete with a valid treatment contract, every required lifecycle event, and zero authority violations before Runs 4-30"
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_source": "normal_derived_prefix",
+      "replay_evidence_policy": "no_treatment_authority",
+      "replay_todo_landmark_role": "injected_landmark",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark"
+    },
+    "pilot_run_ids": ["exp040-pilot-ep670-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "replacement", "event": "dialogue_execution_validated", "where": {"boundary": "replacement_observation"}}
+    ]
+  },
+  "repair_policy": {
+    "automatic_failure_classes": ["CONFIG_MISMATCH", "STATE_RELEVANCE_LANDMARK_MISMATCH", "STATE_OBSERVATION_TARGET_MISMATCH", "STATE_REPLAY_TODO_SUBSTITUTION_MISMATCH"],
+    "escalation_boundaries": ["treatment_semantics", "control", "metric", "threshold", "cohort", "claim_boundary", "resource_envelope"],
+    "successor_protocol_required": true
+  },
+  "primary_outcome": "paired success difference EXP-040 mechanism minus frozen EXP-037 injected across 30 primary units",
+  "secondary_outcomes": ["treatment contract validity", "mismatch opportunity", "mismatch activation", "answer consumption", "replacement observed", "authority violations", "SPL", "nDTW", "distance_to_goal"],
+  "resource_envelope": {
+    "gpu": "one NVIDIA GPU",
+    "api": "one integration pilot plus 30 bounded mechanism Runs",
+    "runs": 30,
+    "integration_pilot_runs": 1,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_hours": 9
+  },
+  "stopping_rule": "The independent integration pilot must deliver opportunity, activation, question and replacement with zero authority violations before any primary Run. The first three primary Runs must each complete with a valid contract, every required lifecycle event and zero authority violations before Runs 4-30. Stop on either gate failure, any contract/state mismatch, quota, authentication, CUDA OOM, frozen-source mismatch, or deadline.",
+  "command": "./eval_scripts/run_exp040.sh",
+  "maximum_claim": "This reuses frozen EXP-037 controls and estimates treatment-verified substituted-TODO mechanism performance on the same cohort; the integration pilot is excluded from effectiveness estimates, API-time drift remains a limitation, and no unseen-cohort or mismatch-type-general claim is permitted."
+}

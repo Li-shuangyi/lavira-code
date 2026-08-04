@@ -14,9 +14,23 @@ from .contracts import (
     HypothesisTransition,
     OutcomeObservation,
     RecoveryAttempt,
+    TerminalContinuityContext,
+    TerminalTodoStatus,
+    TerminalEnforcedEvidenceEnvelope,
+    TerminalVerificationRequest,
+    NormalizedBoundingBox,
+    VisualGoalRegionObservation,
+    CameraIntrinsics,
+    DepthSample,
+    GoalRegionGeometryObservation,
+    MapCell,
 )
 from .belief_store import BeliefStore
 from .evidence_store import EvidenceStore
+from .evidence_selection import (
+    DecisionTimeEvidenceSelectionPolicy,
+    EvidenceSelectionAudit,
+)
 from .hypothesis_store import HypothesisStore
 from .outcome_store import OutcomeStore
 from .recovery_attempt_store import RecoveryAttemptStore
@@ -43,6 +57,22 @@ from .selective_enforcement import (
     SelectiveEnforcementDispatcher,
     SelectiveEnforcementEvaluator,
 )
+from .terminal_continuity import TerminalContinuityProducer
+from .visual_goal_region import VisualGoalRegionProducer
+from .goal_region_geometry import GoalRegionGeometryBinder
+from .goal_region_projection import GoalRegionProjector
+from .goal_region_depth_sampler import GoalRegionDepthSampler
+from .terminal_perception_parser import (
+    ParsedTerminalPerception,
+    TerminalPerceptionParser,
+)
+from .terminal_evidence_aggregator import TerminalEvidenceAggregator
+from .terminal_stop_policy import (
+    TerminalSelectiveDecisionGate,
+)
+from .terminal_stop_dispatcher import (
+    TerminalStopEnforcementDispatcher,
+)
 
 __all__ = [
     "ActionExecution",
@@ -55,6 +85,8 @@ __all__ = [
     "EvidenceEnvelope",
     "EvidenceEnvelopeBuilder",
     "EvidenceStore",
+    "DecisionTimeEvidenceSelectionPolicy",
+    "EvidenceSelectionAudit",
     "ExecutedAction",
     "HypothesisState",
     "HypothesisRevisionRef",
@@ -65,6 +97,26 @@ __all__ = [
     "ObserveOnlyEnvelopeBuilder",
     "RecoveryAttempt",
     "RecoveryAttemptStore",
+    "TerminalContinuityContext",
+    "TerminalContinuityProducer",
+    "TerminalTodoStatus",
+    "TerminalEnforcedEvidenceEnvelope",
+    "TerminalVerificationRequest",
+    "NormalizedBoundingBox",
+    "VisualGoalRegionObservation",
+    "VisualGoalRegionProducer",
+    "CameraIntrinsics",
+    "DepthSample",
+    "GoalRegionGeometryBinder",
+    "GoalRegionGeometryObservation",
+    "GoalRegionProjector",
+    "GoalRegionDepthSampler",
+    "ParsedTerminalPerception",
+    "TerminalPerceptionParser",
+    "TerminalEvidenceAggregator",
+    "TerminalSelectiveDecisionGate",
+    "TerminalStopEnforcementDispatcher",
+    "MapCell",
     "InstructionMismatchShadowDecisionGate",
     "LandmarkConflictEvidenceAggregator",
     "EnvelopeConsumerPolicy",

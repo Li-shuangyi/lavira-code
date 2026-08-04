@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from enum import Enum
+import math
 from typing import Any, Dict, Optional, Tuple
 
 
@@ -12,6 +13,7 @@ SCHEMA_VERSION = "1.0.0"
 SHADOW_SCHEMA_VERSION = "1.1.0"
 RECOVERY_SCHEMA_VERSION = "1.2.0"
 ENFORCED_SCHEMA_VERSION = "2.0.0"
+TERMINAL_ENFORCED_SCHEMA_VERSION = "3.0.0"
 
 
 class DecisionKind(str, Enum):
@@ -109,6 +111,12 @@ class RecoveryAttemptStatus(str, Enum):
     COMPLETED = "completed"
     FAILED = "failed"
     NOT_APPLICABLE = "not_applicable"
+
+
+class TerminalTodoStatus(str, Enum):
+    PENDING = "pending"
+    COMPLETED = "completed"
+    UNKNOWN = "unknown"
 
 
 class ExecutionDisposition(str, Enum):
@@ -263,6 +271,159 @@ class ActionProposal:
 
 
 @dataclass(frozen=True)
+class TerminalContinuityContext:
+    preceding_language_step: int
+    preceding_language_action: str
+    final_todo_status: TerminalTodoStatus
+    language_pose: Optional[Tuple[float, float, float]]
+    current_pose: Optional[Tuple[float, float, float]]
+    language_action_count: Optional[int] = None
+    current_action_count: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class NormalizedBoundingBox:
+    """Image-space box using the terminal prompt's 0..1000 coordinates."""
+
+    x1: int
+    y1: int
+    x2: int
+    y2: int
+
+    def __post_init__(self) -> None:
+        coordinates = (self.x1, self.y1, self.x2, self.y2)
+        if any(
+            isinstance(value, bool) or not isinstance(value, (int, float))
+            for value in coordinates
+        ):
+            raise ValueError("bounding-box coordinates must be numeric")
+        if any(value < 0 or value > 1000 for value in coordinates):
+            raise ValueError(
+                "bounding-box coordinates must be normalized to 0..1000"
+            )
+        if self.x2 <= self.x1 or self.y2 <= self.y1:
+            raise ValueError("bounding box must have positive area")
+
+    def to_tuple(self) -> Tuple[int, int, int, int]:
+        return (self.x1, self.y1, self.x2, self.y2)
+
+
+@dataclass(frozen=True)
+class VisualGoalRegionObservation:
+    """Structured image evidence without an image-only occupancy inference."""
+
+    landmark_label: str
+    landmark_visible: bool
+    landmark_bbox: Optional[NormalizedBoundingBox]
+    goal_region_label: str
+    goal_region_visible: bool
+    goal_region_bbox: Optional[NormalizedBoundingBox]
+    image_alone_proves_agent_in_goal_region: bool
+    source_image_sha256: str
+
+
+@dataclass(frozen=True)
+class DepthSample:
+    """One image pixel with a metric depth measurement."""
+
+    pixel_x: int
+    pixel_y: int
+    depth_m: float
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.pixel_x, bool)
+            or isinstance(self.pixel_y, bool)
+            or not isinstance(self.pixel_x, int)
+            or not isinstance(self.pixel_y, int)
+        ):
+            raise ValueError("depth-sample pixels must be integers")
+        if self.pixel_x < 0 or self.pixel_y < 0:
+            raise ValueError("depth-sample pixels cannot be negative")
+        if not math.isfinite(self.depth_m) or self.depth_m <= 0:
+            raise ValueError("depth_m must be finite and positive")
+
+
+@dataclass(frozen=True)
+class CameraIntrinsics:
+    """Pinhole camera parameters needed for deterministic projection."""
+
+    fx: float
+    fy: float
+    cx: float
+    cy: float
+
+    def __post_init__(self) -> None:
+        values = (self.fx, self.fy, self.cx, self.cy)
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError("camera intrinsics must be finite")
+        if self.fx <= 0 or self.fy <= 0:
+            raise ValueError("camera focal lengths must be positive")
+
+
+@dataclass(frozen=True, order=True)
+class MapCell:
+    """A row/column address in the persistent metric map."""
+
+    row: int
+    column: int
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.row, bool)
+            or isinstance(self.column, bool)
+            or not isinstance(self.row, int)
+            or not isinstance(self.column, int)
+        ):
+            raise ValueError("map-cell coordinates must be integers")
+        if self.row < 0 or self.column < 0:
+            raise ValueError("map-cell coordinates cannot be negative")
+
+
+@dataclass(frozen=True)
+class GoalRegionGeometryObservation:
+    """Inputs for binding one visual region to persistent map geometry."""
+
+    observation_id: str
+    goal_region_label: str
+    source_visual_evidence_id: str
+    source_image_sha256: str
+    depth_samples: Tuple[DepthSample, ...]
+    camera_intrinsics: CameraIntrinsics
+    camera_pose: Tuple[float, float, float]
+    current_agent_pose: Tuple[float, float, float]
+    map_resolution_cm: int
+    map_shape: Tuple[int, int]
+    traversable_cells: Tuple[MapCell, ...]
+
+    def __post_init__(self) -> None:
+        if not self.observation_id or not self.goal_region_label:
+            raise ValueError("geometry observation identity cannot be empty")
+        if not self.source_visual_evidence_id:
+            raise ValueError("source visual evidence must be identified")
+        if self.map_resolution_cm <= 0:
+            raise ValueError("map resolution must be positive")
+        if (
+            len(self.map_shape) != 2
+            or self.map_shape[0] <= 0
+            or self.map_shape[1] <= 0
+        ):
+            raise ValueError("map shape must contain two positive dimensions")
+        for pose in (self.camera_pose, self.current_agent_pose):
+            if len(pose) != 3 or not all(math.isfinite(v) for v in pose):
+                raise ValueError("poses must contain three finite values")
+        for cell in self.traversable_cells:
+            if (
+                cell.row >= self.map_shape[0]
+                or cell.column >= self.map_shape[1]
+            ):
+                raise ValueError("traversable cell lies outside map")
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
 class DecisionGateResult:
     proposal_id: str
     mode: GateMode
@@ -324,6 +485,21 @@ class ActionExecution:
                 f"{self.disposition.value} disposition cannot report an "
                 "executed action"
             )
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class TerminalVerificationRequest:
+    """One bounded request for additional terminal evidence."""
+
+    request_id: str
+    proposal_id: str
+    episode_id: str
+    step: int
+    required_predicates: Tuple[str, ...]
+    reason_codes: Tuple[str, ...]
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -429,6 +605,62 @@ class EnforcedEvidenceEnvelope:
                 raise ValueError(
                     "executed action parameters must match the candidate"
                 )
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class TerminalEnforcedEvidenceEnvelope:
+    """Schema-3 authority record restricted to a vision STOP candidate."""
+
+    run_id: str
+    experiment_id: str
+    episode_id: str
+    step: int
+    proposal: ActionProposal
+    belief_ref: str
+    evidence_refs: Tuple[str, ...]
+    gate_result: DecisionGateResult
+    execution: ActionExecution
+    outcome_ref: Optional[str] = None
+    schema_name: str = SCHEMA_NAME
+    schema_version: str = TERMINAL_ENFORCED_SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        if self.schema_name != SCHEMA_NAME:
+            raise ValueError("terminal envelope must use canonical schema")
+        if self.schema_version != TERMINAL_ENFORCED_SCHEMA_VERSION:
+            raise ValueError("terminal envelope requires schema 3.0.0")
+        if (
+            self.proposal.decision_kind != DecisionKind.VISION_ACTION
+            or self.proposal.action.upper() != "STOP"
+        ):
+            raise ValueError(
+                "terminal enforcement is restricted to vision STOP"
+            )
+        if self.gate_result.mode != GateMode.ENFORCED:
+            raise ValueError(
+                "terminal envelope requires an enforced GateResult"
+            )
+        if self.proposal.proposal_id != self.gate_result.proposal_id:
+            raise ValueError("gate result must reference STOP candidate")
+        if self.proposal.proposal_id != self.execution.proposal_id:
+            raise ValueError("execution must reference STOP candidate")
+        if self.proposal.belief_id != self.belief_ref:
+            raise ValueError("belief_ref must match proposal belief")
+        if self.proposal.evidence_ids != self.evidence_refs:
+            raise ValueError("evidence_refs must match proposal evidence")
+        if not self.gate_result.recommendation_applied:
+            raise ValueError(
+                "terminal disposition requires applied Gate authority"
+            )
+        executed = self.execution.executed_action
+        if executed is not None and (
+            executed.action != self.proposal.action
+            or executed.parameters != self.proposal.parameters
+        ):
+            raise ValueError("executed STOP must match candidate identity")
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

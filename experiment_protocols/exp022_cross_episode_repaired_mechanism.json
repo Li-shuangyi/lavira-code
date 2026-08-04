@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-022",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "purpose": "Test whether the repaired mechanism lifecycle generalizes beyond episode 187 across the nine remaining frozen EXP-009 scenes.",
+  "source_experiment": "EXP-009",
+  "condition": "repaired_mechanism_only",
+  "episode_ids": ["181", "232", "454", "643", "670", "705", "748", "765", "1148"],
+  "excluded_episode_ids": ["187"],
+  "locked_constraints": {
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "terminal_gate_mode": "terminal_enforced",
+    "no_threshold_tuning": true,
+    "no_episode_replacement": true,
+    "completed_failure_retry": false,
+    "infrastructure_retry_limit": 1
+  },
+  "hypotheses": [
+    {
+      "id": "H1",
+      "claim": "The repaired mechanism preserves lifecycle invariants across multiple non-187 scenes and improves at least some paired outcomes relative to the frozen EXP-009 injected runs."
+    },
+    {
+      "id": "H2",
+      "claim": "The repair is lifecycle-correct beyond episode 187 but produces no positive navigation signal relative to the frozen injected runs."
+    },
+    {
+      "id": "H3",
+      "claim": "At least one non-187 opportunity reproduces invalid budget consumption, coordinate-order failure, unconsumed geometry targets, or unsupported STOP execution."
+    },
+    {
+      "id": "H4",
+      "claim": "Too few Runs activate the repaired terminal-recovery chain to determine cross-episode generalization."
+    }
+  ],
+  "primary_outcome": "Among mechanism-opportunity Runs, count lifecycle-correct chains and any invariant violations.",
+  "secondary_outcomes": [
+    "paired success difference versus frozen EXP-009 injected Run",
+    "SPL",
+    "nDTW",
+    "distance_to_goal",
+    "mismatch activation",
+    "question count",
+    "terminal STOP dispositions",
+    "geometry target selection and planner consumption"
+  ],
+  "pre_registered_interpretation": [
+    "Any invariant violation supports H3 and blocks declaring the reconstruction logic cross-scene clean.",
+    "At least three opportunity Runs with zero invariant violations supports a bounded cross-scene mechanism-correctness claim.",
+    "Fewer than three opportunity Runs is inconclusive for mechanism generalization regardless of navigation metrics.",
+    "Navigation comparisons are paired exploratory evidence only because current mechanism Runs are compared with historical frozen injected Runs."
+  ],
+  "resource_envelope": {
+    "gpu": "one NVIDIA GPU",
+    "api": "existing configured LA/VA providers",
+    "episodes": 9,
+    "maximum_environment_steps_per_episode": 500,
+    "maximum_concurrent_runs": 1,
+    "expected_wall_time_minutes": 180
+  },
+  "stopping_rule": "Run sequentially and stop on auth/quota failure, CUDA OOM, repeated infrastructure failure, or completion of all nine episode_end records. Preserve all attempts.",
+  "command": "LAVIRA_EXP_NAME=exp022-repaired-mechanism-9ep LAVIRA_PROTOCOL_ID=EXP-022 .venv/bin/python -m eval_scripts.run_exp022",
+  "maximum_claim": "This mechanism-only historical comparison may establish bounded cross-scene lifecycle correctness and exploratory paired navigation changes. It cannot isolate causal navigation benefit, estimate model variance, or prove general effectiveness."
+}

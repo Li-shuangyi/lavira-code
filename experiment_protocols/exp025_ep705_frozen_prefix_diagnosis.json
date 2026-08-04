@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-025",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "purpose": "Diagnose episode 705 recovery behavior from an exact frozen prefix without changing code, prompts, thresholds, or mechanism configuration.",
+  "source_run_id": "exp023-ep705-repaired-mechanism",
+  "episode_ids": ["705"],
+  "hypotheses": [
+    {"id": "H1", "claim": "The frozen prefix reproduces recovery activation and the unchanged mechanism leaves the source failure branch after the scripted answer."},
+    {"id": "H2", "claim": "Recovery activates, but the unchanged post-answer policy remains on or returns to the source failure branch."},
+    {"id": "H3", "claim": "The recovery boundary cannot be reproduced under exact prefix replay, exposing a detector/replay observability limitation."},
+    {"id": "H4", "claim": "Infrastructure, provider, replay divergence, or artifact failure prevents diagnosis."}
+  ],
+  "locked_constraints": {
+    "code_changes": false,
+    "prompt_changes": false,
+    "threshold_changes": false,
+    "mechanism_changes": false,
+    "decision_replay_mode": "prefix_until_recovery",
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "terminal_gate_mode": "terminal_enforced",
+    "completed_run_retry": false,
+    "infrastructure_retry_limit": 1
+  },
+  "measurements": [
+    "prefix decision identity through replay handoff",
+    "recovery and Ask lifecycle events",
+    "first post-handoff behavioral divergence from the source trace",
+    "terminal metrics and failure branch evidence"
+  ],
+  "resource_envelope": {
+    "gpu": "one NVIDIA GPU",
+    "api": "existing configured LA/VA providers after replay handoff",
+    "episodes": 1,
+    "maximum_environment_steps": 500,
+    "maximum_concurrent_runs": 1,
+    "expected_wall_time_minutes": 45
+  },
+  "stopping_rule": "Stop on replay divergence, auth/quota failure, CUDA OOM, repeated infrastructure failure, or one complete episode_end record. Do not modify the system for any observed outcome.",
+  "command": "LAVIRA_EXP_NAME=exp025-ep705-frozen-prefix-diagnosis LAVIRA_PROTOCOL_ID=EXP-025 LAVIRA_TRIAL_INDEX=705 LAVIRA_SOURCE_RUN_ID=exp023-ep705-repaired-mechanism ./eval_scripts/debug_r2r_episode.sh 705 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/exp009_incorrect_landmark_10ep.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/runs/exp023-ep705-repaired-mechanism/traces/episode_trace.jsonl DECISION_REPLAY.MODE prefix_until_recovery EVIDENCE_GATE.MODE terminal_enforced",
+  "maximum_claim": "This single frozen-prefix diagnostic can localize the observed episode-705 failure around recovery handoff; it cannot establish recovery effectiveness or justify a system modification."
+}

@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-4",
+  "title": "Cross-model terminal-state boundary contract",
+  "status": "completed_h4",
+  "date": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "supersedes_completed_protocol": "RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-3",
+  "repair_reason": "Repair-3 showed LA honestly retaining a pending final TODO while VA immediately proposed STOP. This repair rejects VA STOP at the model boundary while the preceding final TODO remains pending, requests one ordinary NAVIGATE correction, and uses the existing NAVIGATE fallback if correction fails. It applies only while a terminal verification request is pending and supplies no target, direction, waypoint, geometry, or oracle state.",
+  "research_question": "Can the cross-model boundary preserve navigation until LA commits completion, then allow a strict supported same-region STOP?",
+  "hypotheses": [
+    {"id": "H1", "claim": "Pending-LA STOP is corrected to NAVIGATE; later LA commits completion and supported STOP executes."},
+    {"id": "H2", "claim": "The contract preserves navigation but LA never commits completion before episode end."},
+    {"id": "H3", "claim": "A STOP after committed completion still has unknown/conflicting strict evidence."},
+    {"id": "H4", "claim": "Correction, provider, replay, simulator, canonical identity, or artifacts fail."}
+  ],
+  "episode_id": "312",
+  "sample_size": 1,
+  "source": {
+    "derived_trace_path": "artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl",
+    "derived_trace_sha256": "70c56461537923b733ffb4613c05a7ad916976f90cbfb9cbd5054c8a0f7ea9ac",
+    "decision_count": 28,
+    "replay_mode": "prefix_until_terminal_deferral"
+  },
+  "run": {
+    "run_id": "reconstruction-r4-positive-verification-loop-live-repair4-01",
+    "maximum_episode_steps": 500,
+    "provider_call_budget_after_handoff": 16,
+    "gpu_id": 0
+  },
+  "primary_acceptance": {
+    "frozen_prefix_consumed": "28/28",
+    "first_stop_disposition": "deferred",
+    "pending_todo_va_stop_ingested": 0,
+    "post_deferral_environment_movement_minimum": 1,
+    "final_todo_status_before_stop": "completed",
+    "later_same_region_stop_relation_disposition": ["supports", "executed"],
+    "gate_generated_movements": 0,
+    "outer_process_exit_code": 0,
+    "canonical_artifacts_complete": true
+  },
+  "stopping_rules": [
+    "Run exactly one treatment.",
+    "Stop at supported STOP execution, episode end, 500 Habitat actions, or 16 post-handoff provider calls.",
+    "Reject replay divergence, provider/simulator failure, label drift, incomplete artifacts, or Gate-generated navigation.",
+    "Do not relax evidence predicates or terminal budgets."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "One controlled boundary can validate lifecycle behavior only, not navigation effectiveness or robustness.",
+  "command": "LAVIRA_EXP_NAME=reconstruction-r4-positive-verification-loop-live-repair4-01 LAVIRA_PROTOCOL_ID=RECONSTRUCTION-R4-POSITIVE-VERIFICATION-LOOP-LIVE-REPAIR-4 LAVIRA_TRIAL_INDEX=1 LAVIRA_SOURCE_RUN_ID=reconstruction-r4-positive-verification-loop-live-repair3-01 ./eval_scripts/debug_r2r_episode.sh 312 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/episode_312_incorrect_landmark.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl DECISION_REPLAY.MODE prefix_until_terminal_deferral DECISION_REPLAY.END_AFTER_TERMINAL_DEFERRAL False EVIDENCE_GATE.MODE terminal_enforced",
+  "result": {
+    "classification": "H4",
+    "outer_process_exit_code": 0,
+    "worker_completed": false,
+    "failure": "AttributeError: 'LaViRA' object has no attribute 'la_agent'",
+    "failure_boundary": "First live VA call after a successful frozen prefix and deferred STOP.",
+    "interpretation": "Rejected technical run. The treatment was not exercised because the runtime referenced the wrong existing LA-agent attribute; no empirical mechanism conclusion is drawn."
+  }
+}

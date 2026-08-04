@@ -139,6 +139,89 @@ class DialogueStopRequeryIntegrationTest(unittest.TestCase):
         self.assertEqual(payload["boundary"], "replacement_observation")
         self.assertEqual(payload["evidence_source"], "vision_frame")
 
+    def test_terminal_mode_keeps_label_observation_provisional(self):
+        trainer = self._trainer()
+        trainer.terminal_stop_workflow = object()
+
+        outcome = trainer._validate_dialogue_observation(
+            {
+                "clarification_landmark_visibility": "observed",
+            },
+            source="vision_frame",
+        )
+
+        self.assertEqual(outcome.next_action, "gather_evidence")
+        self.assertEqual(
+            trainer.dialogue_recovery.turns[0].fact_status,
+            "provisional",
+        )
+
+        allow_stop = trainer._validate_dialogue_stop_proposal(
+            {
+                "action": "STOP",
+                "clarification_landmark_visibility": "observed",
+            },
+            goal_region_supported=True,
+        )
+        self.assertTrue(allow_stop)
+        self.assertEqual(
+            trainer.dialogue_recovery.turns[0].fact_status,
+            "confirmed",
+        )
+
+    def test_repeated_ungrounded_stop_reaches_terminal_geometry(self):
+        trainer = self._trainer()
+        trainer.terminal_stop_workflow = object()
+        trainer._validate_dialogue_observation(
+            {
+                "clarification_landmark_visibility": "observed",
+            },
+            source="vision_frame",
+        )
+        trace_count = len(trainer.trace_events)
+
+        allow_terminal_geometry = trainer._validate_dialogue_stop_proposal(
+            {
+                "action": "STOP",
+                "clarification_landmark_visibility": "observed",
+            },
+            goal_region_supported=False,
+        )
+
+        self.assertTrue(allow_terminal_geometry)
+        self.assertEqual(len(trainer.trace_events), trace_count)
+        self.assertEqual(
+            trainer.dialogue_recovery.turns[0].fact_status,
+            "provisional",
+        )
+
+    def test_positive_landmark_requires_matching_grounded_vision_target(self):
+        trainer = LaViRA.__new__(LaViRA)
+        trainer.landmark_not_observed_detector = SimpleNamespace(
+            landmark="red sofa"
+        )
+
+        self.assertTrue(
+            trainer._vision_landmark_observation_is_grounded(
+                {
+                    "expected_landmark_visibility": "observed",
+                    "target": "red sofa beside the doorway",
+                    "width": 120,
+                    "height": 80,
+                }
+            )
+        )
+        self.assertFalse(
+            trainer._vision_landmark_observation_is_grounded(
+                {
+                    "expected_landmark_visibility": "observed",
+                    "target": "doorway",
+                    "width": 120,
+                    "height": 80,
+                }
+            )
+        )
+
     def test_requery_uses_interaction_proposal_before_second_answer(self):
         trainer = LaViRA.__new__(LaViRA)
         trainer.current_episode_id = "312"

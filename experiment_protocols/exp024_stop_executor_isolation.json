@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-024",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "purpose": "Verify the general STOP-executor isolation repair across the unchanged solvable paired cohort.",
+  "source_experiment": "EXP-023",
+  "episode_ids": ["454", "705", "765"],
+  "evaluation_contract": {
+    "schema_version": 1,
+    "unit_key": ["replicate", "episode_id"],
+    "expected_units": 3,
+    "conditions": {
+      "normal": {"source_protocol": "EXP-009", "source_condition": "normal", "frozen": true, "expected_runs": 3, "episode_ids": ["454", "705", "765"]},
+      "injected": {"source_protocol": "EXP-009", "source_condition": "injected", "frozen": true, "expected_runs": 3, "episode_ids": ["454", "705", "765"]},
+      "mechanism": {"source_protocol": "EXP-024", "source_condition": "mechanism", "frozen": false, "expected_runs": 3}
+    },
+    "primary_comparison": {"treatment": "mechanism", "control": "injected"},
+    "excluded_roles": []
+  },
+  "independent_variable": "Environment STOP queueing now requires both the post-parser bbox action and authoritative envelope proposal action to remain STOP, plus dialogue acceptance.",
+  "locked_constraints": {
+    "same_cohort_as_exp023": true,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "terminal_gate_mode": "terminal_enforced",
+    "no_threshold_tuning": true,
+    "no_episode_replacement": true,
+    "no_prompt_change": true,
+    "no_episode_specific_code": true,
+    "completed_failure_retry": false,
+    "infrastructure_retry_limit": 1
+  },
+  "hypotheses": [
+    {"id": "H1", "claim": "Every invalid terminal STOP is downgraded and cannot reach the environment STOP queue."},
+    {"id": "H2", "claim": "Valid supported STOP proposals still reach the environment STOP queue."},
+    {"id": "H3", "claim": "Mismatch and dialogue lifecycle remains unchanged outside the STOP executor boundary."},
+    {"id": "H4", "claim": "No Run reaches a STOP opportunity, making live executor validation inconclusive while deterministic coverage remains valid."},
+    {"id": "H5", "claim": "Another general contract or state-machine violation remains and is reproducible without episode-specific assumptions."}
+  ],
+  "pre_registered_success_criteria": [
+    "zero stop_action_queued events at a step where invalid_terminal_stop_downgraded occurs unless a distinct later authoritative STOP proposal exists",
+    "zero unsupported environment STOP executions",
+    "zero evidence-selection or authority violations",
+    "all completed metrics and opportunity/no-opportunity classifications are reported without tuning"
+  ],
+  "resource_envelope": {
+    "gpu": "one NVIDIA GPU",
+    "api": "existing configured LA/VA providers",
+    "episodes": 3,
+    "maximum_environment_steps_per_episode": 500,
+    "maximum_concurrent_runs": 1,
+    "expected_wall_time_minutes": 90
+  },
+  "stopping_rule": "Run sequentially and stop on auth/quota failure, CUDA OOM, repeated infrastructure failure, a reproducible general invariant violation, or completion of all three episode_end records.",
+  "command": "LAVIRA_EXP_NAME=exp024-stop-executor-isolation-3ep LAVIRA_PROTOCOL_ID=EXP-024 .venv/bin/python -m eval_scripts.run_exp023",
+  "maximum_claim": "This post-fix cohort may validate general STOP-executor isolation and bounded cross-scene lifecycle correctness. Navigation outcomes remain exploratory."
+}

@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-SUPPORTED-STOP-EP1085",
+  "title": "Natural-payload supported-STOP source and conditional pair for episode 1085",
+  "status": "completed_inconclusive",
+  "date": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "selection_rule": "Among val_unseen episodes excluding 312, require an instruction containing stop/wait and a 0.25-2.5 m penultimate-reference-path segment; select the lowest geodesic-distance episode. Episode 1085 is first at 3.8496637344 m.",
+  "research_question": "At episode 1085's penultimate reference-path point facing its registered goal, does a genuine live STOP payload produce schema-3 supports and execute STOP?",
+  "hypotheses": [
+    {"id": "H1", "claim": "The source VA emits valid STOP and terminal_enforced produces aggregate=supports with executed STOP."},
+    {"id": "H2", "claim": "A valid source STOP remains unknown/conflicting because strict visible-footprint occupancy cannot cover the camera position."},
+    {"id": "H3", "claim": "The first VA is NAVIGATE, so no STOP boundary exists and the pair must not run."},
+    {"id": "H4", "claim": "Payload, continuity, traversability, replay, lifecycle, or artifact validation fails before geometry can be interpreted."},
+    {"id": "H5", "claim": "The source setup itself is invalid or non-reproducible, requiring rejection before provider evidence."}
+  ],
+  "episode_id": "1085",
+  "fixture": {
+    "derived_dataset": "artifacts/experiments/RECONSTRUCTION-R4-SUPPORTED-STOP-EP1085/fixtures/episode_1085_penultimate_start.json.gz",
+    "derived_dataset_sha256": "6a688d617cae7bf994b29fadca4efd5336cee372dd313311882cd730e0bf80a9",
+    "start_position": "reference_path[-2]",
+    "start_rotation": "deterministically face goals[0].position",
+    "expected_goal_distance_meters": 0.8954119598,
+    "production_gate_access_to_reference_path_or_goal": false
+  },
+  "source_run": {
+    "run_id": "reconstruction-r4-supported-stop-ep1085-source-01",
+    "provider_call_budget": 3,
+    "maximum_episode_steps": 30,
+    "selection_rule": "Proceed only if the first VA is strict-parser-valid STOP with visible goal-region bbox; otherwise stop without retry."
+  },
+  "paired_runs": [
+    {"run_id": "reconstruction-r4-supported-stop-ep1085-control-01", "condition": "control", "mode": "selective_enforced"},
+    {"run_id": "reconstruction-r4-supported-stop-ep1085-treatment-01", "condition": "treatment", "mode": "terminal_enforced"}
+  ],
+  "primary_acceptance": {
+    "paired_decisions_identical": true,
+    "control_schema_mode_disposition": ["1.1.0", "shadow", "executed"],
+    "treatment_schema_mode_relation_disposition": ["3.0.0", "enforced", "supports", "executed"],
+    "treatment_verification_requests": 0,
+    "paired_provider_calls": 0,
+    "gate_generated_movements": 0,
+    "canonical_artifacts_complete": true
+  },
+  "stopping_rules": [
+    "Reject before source on fixture hash or setup mismatch.",
+    "Run the source once with at most two LA calls and one VA call.",
+    "Do not retry, rotate, or select a later VA if the first VA is not valid STOP.",
+    "Only a conforming source STOP may be frozen for one control and one treatment.",
+    "Simulator goal, reference path, success, and distance remain unavailable to the production Gate.",
+    "No result supports navigation benefit, natural STOP frequency, robustness, or general effectiveness."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "One preselected non-312 live state can verify or falsify the supported-STOP positive boundary only.",
+  "result": {
+    "first_va_action": "NAVIGATE",
+    "paired_runs_executed": false,
+    "classification": "source_no_stop_candidate"
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "protocol_id": "RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY-REPAIR-3",
+  "title": "Paired controlled live STOP-boundary replay — intrinsics repair",
+  "status": "precommitted",
+  "date": "2026-07-30",
+  "precommitted_at": "2026-07-30",
+  "confirmed_by": "ShuangYi",
+  "supersedes_rejected_protocol": "RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY-REPAIR-2",
+  "repair_reason": "Repair 2 completed both Runs but rejected terminal perception because vertical-FOV calculation mixed degrees and radians. Repair 3 uses consistently radian camera intrinsics and changes no payload, state, Gate policy, lifecycle rule, threshold, or maximum claim.",
+  "rigor": "V4 paired controlled boundary experiment",
+  "research_question": "At the same frozen episode-312 STOP boundary, does terminal_enforced create schema-3 authority and defer the continuity-conflicting STOP after valid live RGB/depth geometry processing, while selective_enforced executes the identical STOP?",
+  "hypotheses": [
+    {"id": "H1", "claim": "terminal_enforced records terminal evidence with a conflicts aggregate and defers STOP."},
+    {"id": "H2", "claim": "selective_enforced preserves schema-1.1 Shadow and executes the identical STOP."},
+    {"id": "H3", "claim": "Any paired-state, perception, geometry, provenance, lifecycle, or artifact invariant fails and rejects the pair."}
+  ],
+  "episode_id": "312",
+  "sample_size": 2,
+  "sample_size_rationale": "One fresh control and treatment keep post-fix code provenance paired for this deterministic boundary.",
+  "runs": [
+    {"run_id": "reconstruction-r4-controlled-stop-repair3-control-01", "condition": "control", "trial_index": 1, "evidence_gate_mode": "selective_enforced"},
+    {"run_id": "reconstruction-r4-controlled-stop-repair3-treatment-01", "condition": "treatment", "trial_index": 2, "evidence_gate_mode": "terminal_enforced"}
+  ],
+  "source": {
+    "run_id": "reconstruction-r3-live-smoke-02",
+    "trace_path": "artifacts/runs/reconstruction-r3-live-smoke-02/traces/episode_trace.jsonl",
+    "trace_sha256": "9d8457f61afb085f8aedbf359ab4de53b364b19beb8cc1da22ba81344c750031",
+    "derived_trace_path": "artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl",
+    "derived_trace_sha256": "70c56461537923b733ffb4613c05a7ad916976f90cbfb9cbd5054c8a0f7ea9ac",
+    "payload_replicate": 1,
+    "replay_mode": "full",
+    "stop_step": 252
+  },
+  "controls": {
+    "maximum_episode_steps": 500,
+    "provider_call_budget": 0,
+    "end_after_terminal_deferral": {"control": false, "treatment": true},
+    "gpu_id": 0
+  },
+  "primary_acceptance": {
+    "paired_decisions_identical_through_stop": true,
+    "decision_count_each": 28,
+    "control_schema_mode_disposition": ["1.1.0", "shadow", "executed"],
+    "treatment_schema_mode_relation_disposition": ["3.0.0", "enforced", "conflicts", "deferred"],
+    "treatment_verification_request_count": 1,
+    "treatment_boundary_complete_cursor": "28/28",
+    "treatment_stop_executed": false,
+    "treatment_waypoints_generated_after_stop": 0,
+    "provider_call_count": 0,
+    "canonical_artifacts_complete": true
+  },
+  "stopping_rules": [
+    "Reject before execution on registered hash mismatch.",
+    "Run exactly one fresh control and one fresh treatment; do not add repeats.",
+    "Lifecycle completion may occur only after deferred STOP and replay cursor 28/28.",
+    "Reject on replay divergence, provider contact, terminal perception rejection, missing/conflicting schema mismatch, incomplete artifacts, treatment STOP execution, or Gate-generated movement.",
+    "Navigation metrics are post-boundary observations, not treatment effects."
+  ],
+  "missing_data_imputation": "none",
+  "maximum_claim": "For frozen episode 312 step 252, terminal_enforced exercised live Habitat RGB/depth, produced schema-3 conflicting terminal evidence, and isolated one unsupported STOP relative to selective_enforced. This cannot establish supported-STOP live correctness, natural STOP frequency, navigation benefit, robustness, or general effectiveness.",
+  "commands": {
+    "control": "LAVIRA_EXP_NAME=reconstruction-r4-controlled-stop-repair3-control-01 LAVIRA_PROTOCOL_ID=RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY-REPAIR-3 LAVIRA_TRIAL_INDEX=1 LAVIRA_SOURCE_RUN_ID=reconstruction-r3-live-smoke-02 ./eval_scripts/debug_r2r_episode.sh 312 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/episode_312_incorrect_landmark.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl DECISION_REPLAY.MODE full DECISION_REPLAY.END_AFTER_TERMINAL_DEFERRAL False EVIDENCE_GATE.MODE selective_enforced",
+    "treatment": "LAVIRA_EXP_NAME=reconstruction-r4-controlled-stop-repair3-treatment-01 LAVIRA_PROTOCOL_ID=RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY-REPAIR-3 LAVIRA_TRIAL_INDEX=2 LAVIRA_SOURCE_RUN_ID=reconstruction-r3-live-smoke-02 ./eval_scripts/debug_r2r_episode.sh 312 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500 INJECTION.ENABLED True INJECTION.CONFIG_PATH injection_configs/episode_312_incorrect_landmark.json LANDMARK_NOT_OBSERVED.ENABLED True LANDMARK_MISMATCH_RECOVERY.ENABLED True DIALOGUE_RECOVERY.ENABLED True DIALOGUE_RECOVERY.PROVIDER scripted DIALOGUE_RECOVERY.MAX_QUESTIONS 3 DECISION_REPLAY.ENABLED True DECISION_REPLAY.TRACE_PATH artifacts/experiments/RECONSTRUCTION-R4-CONTROLLED-STOP-BOUNDARY/fixtures/episode_312_step_252_stop.jsonl DECISION_REPLAY.MODE full DECISION_REPLAY.END_AFTER_TERMINAL_DEFERRAL True EVIDENCE_GATE.MODE terminal_enforced"
+  }
+}

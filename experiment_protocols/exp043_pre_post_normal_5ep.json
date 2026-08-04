@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-043",
+  "experiment_type": "code_version_comparison",
+  "status": "precommitted",
+  "title": "Pre/post-reconstruction normal navigation comparison",
+  "research_question": "On the same five-episode sequence, how do normal navigation success rates differ between pre-reconstruction LaViRA and the current reconstruction snapshot?",
+  "versions": {
+    "pre_refactor": {"git_commit": "911aaeb", "label": "pre-reconstruction LaViRA"},
+    "post_refactor": {"git_commit": "9372fb807937fd9c0b4c1eec13aef41dffa7a8ec", "label": "current reconstruction worktree snapshot", "require_run_provenance": true}
+  },
+  "comparison_contract": {
+    "schema_version": 1,
+    "unit_key": ["episode_id"],
+    "ordered_episode_ids": ["181", "187", "232", "454", "643"],
+    "conditions": {
+      "pre_refactor_normal": {
+        "role": "baseline",
+        "label": "Pre-refactor",
+        "code_snapshot": "911aaeb"
+      },
+      "post_refactor_normal": {
+        "role": "candidate",
+        "label": "Post-refactor",
+        "code_snapshot": "9372fb807937fd9c0b4c1eec13aef41dffa7a8ec"
+      }
+    },
+    "primary_comparison": {
+      "control": "pre_refactor_normal",
+      "treatment": "post_refactor_normal"
+    },
+    "execution_order": "baseline_then_candidate_within_unit"
+  },
+  "cohort_selection": {
+    "episode_ids": ["181", "187", "232", "454", "643"],
+    "locked_from": "first five episodes of the frozen EXP-009 cohort"
+  },
+  "design": {
+    "conditions": ["pre_refactor_normal", "post_refactor_normal"],
+    "runs_per_condition": 5,
+    "planned_runs": 10,
+    "execution_order": "For each episode in the registered sequence, run pre_refactor_normal then post_refactor_normal.",
+    "maximum_episode_steps": 500
+  },
+  "normal_contract": {
+    "INJECTION.ENABLED": "False",
+    "LANDMARK_NOT_OBSERVED.ENABLED": "False",
+    "LANDMARK_MISMATCH_RECOVERY.ENABLED": "False",
+    "DIALOGUE_RECOVERY.ENABLED": "False",
+    "DECISION_REPLAY.ENABLED": "False",
+    "EVIDENCE_GATE.MODE": "observe_only"
+  },
+  "amendments": [
+    {
+      "date": "2026-08-03",
+      "change": "Do not pass the post-reconstruction EVIDENCE_GATE.MODE key to pre-refactor 911aaeb, where that configuration surface does not exist. Use repair1 Run IDs after two pre-simulator configuration failures.",
+      "reason": "The first pre-refactor attempt and retry were rejected by YACS before environment or API startup; they are technical preflight artifacts, not scientific Runs. The normal semantics remain legacy default behavior for pre-refactor and observe-only/no-action-authority for post-refactor."
+    }
+  ],
+  "primary_outcome": "Descriptive success rate for each version across the same five episodes",
+  "secondary_outcomes": ["paired success outcomes", "SPL", "nDTW", "distance_to_goal", "steps_taken", "technical failure class"],
+  "analysis": "Report both success counts and rates plus every paired episode outcome. No non-inferiority threshold or significance claim is precommitted.",
+  "missing_data": "A technical failure is excluded from navigation outcomes and retried once on the same version and episode; episodes are never replaced.",
+  "stopping_rule": "Stop on source-version mismatch, API authentication or quota failure, CUDA OOM, unknown GPU owner, repeated technical failure, or any normal-contract mismatch.",
+  "resource_envelope": {
+    "gpu": "one NVIDIA GPU",
+    "api": "ten bounded normal navigation Runs",
+    "runs": 10,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_hours": 4
+  },
+  "maximum_claim": "This is a descriptive five-episode same-sequence comparison. It can reveal an observed success-rate difference or gross regression on this cohort, but cannot establish statistical non-inferiority, unseen-cohort equivalence, or general effectiveness.",
+  "command": ".venv/bin/python -m eval_scripts.run_exp043"
+}
