@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-011",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Verify the general lifecycle repair for repeated provisional replacement validation before evaluating navigation effectiveness.",
   "supersedes_incomplete_protocol": "EXP-010",

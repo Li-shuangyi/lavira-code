@@ -99,6 +99,7 @@ class LegacyDecisionAdapter:
             expected_outcome=self._expected_outcome(
                 decision_kind,
                 action,
+                decision,
             ),
             producer=self._producer(decision_kind, decision),
             uncertainty_state_id=uncertainty_state_id,
@@ -108,6 +109,7 @@ class LegacyDecisionAdapter:
     def _expected_outcome(
         decision_kind: DecisionKind,
         action: str,
+        decision: Dict[str, Any],
     ) -> Dict[str, Any]:
         if decision_kind == DecisionKind.RECOVERY_ACTION:
             return {"status": "recovery_context_activated"}
@@ -119,7 +121,26 @@ class LegacyDecisionAdapter:
                     else "interaction_skipped"
                 )
             }
-        return {"status": "not_declared_by_legacy_producer"}
+        if decision_kind == DecisionKind.LANGUAGE_ACTION:
+            if action.upper() == "BACKTRACK":
+                return {
+                    "status": "backtrack_target_selected",
+                    "waypoint": decision.get("waypoint"),
+                }
+            return {
+                "status": "navigation_direction_selected",
+                "direction": decision.get("direction", "forward"),
+            }
+        if decision_kind == DecisionKind.VISION_ACTION:
+            return {
+                "status": (
+                    "episode_terminal"
+                    if action.upper() == "STOP"
+                    else "grounded_navigation_target_selected"
+                ),
+                "target": decision.get("target"),
+            }
+        raise ValueError(f"unsupported decision_kind: {decision_kind}")
 
     @staticmethod
     def _producer(

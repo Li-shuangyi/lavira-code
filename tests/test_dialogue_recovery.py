@@ -1,13 +1,42 @@
 import unittest
+from types import SimpleNamespace
 
 from vlnce_baselines.injection.dialogue_recovery import (
     DialogueRecovery,
     ScriptedHumanHelpProvider,
     create_scripted_dialogue_recovery,
 )
+from vlnce_baselines.lavira_main import LaViRA
 
 
 class DialogueRecoveryTest(unittest.TestCase):
+    def test_confirmed_answer_becomes_active_instruction_and_todo(self):
+        dialogue = DialogueRecovery(
+            "treadmill",
+            ScriptedHumanHelpProvider("second sink"),
+            trust_answer=True,
+        )
+        turn = dialogue.ask_for_help()
+        trainer = LaViRA.__new__(LaViRA)
+        trainer.instruction = "Walk past the treadmill and wait there."
+        trainer.agent = SimpleNamespace(
+            todo_list=[
+                {"content": "Wait by treadmill", "status": "pending", "result": ""}
+            ]
+        )
+        traces = []
+        trainer._trace = lambda event, **payload: traces.append((event, payload))
+
+        self.assertTrue(trainer._apply_confirmed_instruction_patch(turn))
+        self.assertEqual(
+            trainer.instruction,
+            "Walk past the second sink and wait there.",
+        )
+        self.assertEqual(trainer.agent.todo_list[0]["content"], "Wait by second sink")
+        self.assertTrue(turn.execution_target_applied)
+        self.assertFalse(trainer._apply_confirmed_instruction_patch(turn))
+        self.assertEqual(len(traces), 1)
+
     def test_question_preparation_has_no_provider_side_effect(self):
         class RecordingProvider:
             replacement_landmark = "lounge chairs"
@@ -69,6 +98,11 @@ class DialogueRecoveryTest(unittest.TestCase):
             dialogue.prompt_context(),
         )
         self.assertIn("next_information_goal", dialogue.prompt_context())
+        self.assertIn("ordered_route_rule", dialogue.prompt_context())
+        self.assertIn(
+            "replacement landmark alone is not evidence",
+            dialogue.prompt_context(),
+        )
         self.assertIn("stop_proposal_condition", dialogue.prompt_context())
         self.assertIn("stop_authorization_condition", dialogue.prompt_context())
         self.assertIn("a model STOP is only a proposal", dialogue.prompt_context())
@@ -142,6 +176,26 @@ class DialogueRecoveryTest(unittest.TestCase):
         self.assertEqual(outcome.next_action, "safe_terminate")
         self.assertEqual(dialogue.active_fact_status, "rolled_back")
         self.assertIsNone(dialogue.execution_started_step)
+
+    def test_trusted_answer_is_immediately_confirmed_and_never_times_out(self):
+        dialogue = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+            trust_answer=True,
+        )
+
+        turn = dialogue.ask_for_help()
+        dialogue.start_execution(100)
+
+        self.assertEqual(turn.fact_status, "confirmed")
+        self.assertIn("confirmed evidence", dialogue.prompt_context())
+        self.assertIn("authoritative", dialogue.prompt_context())
+        self.assertIn("changes only the terminal landmark", dialogue.prompt_context())
+        self.assertIn("follow the route turn first", dialogue.prompt_context())
+        self.assertNotIn("ordered_route_rule", dialogue.prompt_context())
+        self.assertNotIn("Structured recovery objective", dialogue.prompt_context())
+        self.assertIsNone(dialogue.execution_started_step)
+        self.assertIsNone(dialogue.validate_execution_timeout(500, 0))
 
     def test_confirmed_answer_cannot_time_out(self):
         dialogue = DialogueRecovery(

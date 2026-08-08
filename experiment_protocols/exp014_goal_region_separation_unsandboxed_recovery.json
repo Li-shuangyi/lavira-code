@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-014",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Recover the landmark/goal-region separation probe outside the Codex device sandbox after EXP-013 ended before episode start with zero visible CUDA devices.",
   "source_experiment": "EXP-013",

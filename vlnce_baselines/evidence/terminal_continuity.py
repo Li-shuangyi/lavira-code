@@ -66,6 +66,12 @@ class TerminalContinuityProducer:
             current_action_count=self._action_count(
                 current_context.get("navigation_action_count")
             ),
+            language_translation_count=self._action_count(
+                preceding_context.get("navigation_translation_count")
+            ),
+            current_translation_count=self._action_count(
+                current_context.get("navigation_translation_count")
+            ),
         )
 
     @staticmethod
@@ -81,6 +87,21 @@ class TerminalContinuityProducer:
     def _intervening_movement(
         context: TerminalContinuityContext,
     ) -> Optional[bool]:
+        if (
+            context.language_translation_count is not None
+            and context.current_translation_count is not None
+        ):
+            if (
+                context.current_translation_count
+                < context.language_translation_count
+            ):
+                raise ValueError(
+                    "navigation_translation_count cannot decrease"
+                )
+            return (
+                context.current_translation_count
+                > context.language_translation_count
+            )
         if (
             context.language_action_count is not None
             and context.current_action_count is not None
@@ -177,6 +198,12 @@ class TerminalContinuityProducer:
                     context.language_action_count
                 ),
                 "current_action_count": context.current_action_count,
+                "language_translation_count": (
+                    context.language_translation_count
+                ),
+                "current_translation_count": (
+                    context.current_translation_count
+                ),
                 "intervening_movement": intervening_movement,
                 "pose_changed": pose_changed,
                 "reason": reason,

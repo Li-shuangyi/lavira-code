@@ -1,0 +1,54 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-079",
+  "experiment_type": "architecture_smoke",
+  "experiment_level": "implementation_verification",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-05T09:20:00+08:00",
+  "title": "Canonical navigation architecture single-episode smoke",
+  "goal": "Verify that the refactored L3-L2-L1-L0 runtime completes one bounded episode without state, transaction, or process-lifecycle failure.",
+  "source_protocols": ["EXP-037", "EXP-078"],
+  "selection_contract": {
+    "selection_rule": "Use one previously registered normal-success/injected-failure sequence; this is architecture verification, not a mechanism-effectiveness estimate.",
+    "episode_id": "643",
+    "normal_run": "exp037-r2-ep643-normal",
+    "injected_run": "exp037-r2-ep643-injected",
+    "run_id": "exp079-architecture-r1-ep643-mechanism"
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/debug_r2r_episode.sh",
+      "vlnce_baselines/control/contracts.py",
+      "vlnce_baselines/control/spatial_semantics.py",
+      "vlnce_baselines/control/state_model.py",
+      "vlnce_baselines/control/state_reducers.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/goal_region_geometry.py",
+      "vlnce_baselines/evidence/goal_region_projection.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/workflows/action_transaction_workflow.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py",
+      "vlnce_baselines/workflows/terminal_navigation_workflow.py"
+    ],
+    "sha256": "2f7ca7c64eca41103e431f77dadbc4cb7c9e8b7ab4e7dae1d4eacdb9fc460385"
+  },
+  "execution": {
+    "host": "nj-server-2",
+    "required_environment": {"CUDA_VISIBLE_DEVICES": "3"},
+    "maximum_episode_steps": 500,
+    "maximum_concurrent_runs": 1,
+    "maximum_technical_retries": 0
+  },
+  "required_gates": [
+    "fresh_run_id",
+    "complete_episode_end",
+    "no_traceback",
+    "no_pending_command",
+    "no_pending_terminal_transaction",
+    "canonical_navigation_phase_serializable",
+    "zero_architecture_authority_violations"
+  ],
+  "stopping_rule": "Run episode 643 once for at most 500 environment steps. Stop on source mismatch, API/auth/quota failure, CUDA OOM, traceback, or contract/state/transaction failure. Preserve every artifact and do not retry under EXP-079.",
+  "command": "LAVIRA_PROTOCOL_ID=EXP-079 LAVIRA_EXP_NAME=exp079-architecture-r1-ep643-mechanism CUDA_VISIBLE_DEVICES=3 ./eval_scripts/debug_r2r_episode.sh 643 TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS 500",
+  "maximum_claim": "A pass establishes one bounded end-to-end architecture smoke only; it does not establish mechanism effectiveness, navigation improvement, robustness, generalization, or production readiness."
+}

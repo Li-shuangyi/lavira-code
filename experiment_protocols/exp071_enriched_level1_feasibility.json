@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-071",
+  "experiment_type": "failure_localization",
+  "experiment_level": "level_1_code_feasibility",
+  "status": "precommitted",
+  "title": "Outcome-enriched canonical-state Level-1 feasibility",
+  "research_question": "Can the current mechanism complete its full contract and recover at least two of three frozen sequences where normal succeeded and injected failed?",
+  "source_protocols": ["EXP-037", "EXP-070"],
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "selection_contract": {
+    "source_summary": "artifacts/experiments/EXP-037/summary.json",
+    "source_summary_sha256": "805e70df94782db454a686c797840df6e1448c3b8a061d7cbb316234acdbfc2f",
+    "selection_rule": "Before consulting new mechanism outcomes, choose the first qualifying replicate for each of the first three distinct episodes whose frozen paired unit has normal Success=1 and injected Success=0.",
+    "mechanism_outcomes_consulted": false,
+    "selected_units": [
+      {"replicate": 1, "episode_id": "454", "normal_run": "exp037-r1-ep454-normal", "injected_run": "exp037-r1-ep454-injected", "prefix_path": "artifacts/experiments/EXP-037/prefixes/r1-ep454.jsonl", "prefix_sha256": "7fc4033f97d076e2cdd90162d200d694d184bbe5ec1a65dda4e764124f9d7653", "prefix_decisions": 8, "run_id": "exp071-r1-ep454-mechanism"},
+      {"replicate": 2, "episode_id": "643", "normal_run": "exp037-r2-ep643-normal", "injected_run": "exp037-r2-ep643-injected", "prefix_path": "artifacts/experiments/EXP-037/prefixes/r2-ep643.jsonl", "prefix_sha256": "126fe5aa413daeebe520db3280fd9754dbab865a0d73e68ff69b607db96ac7fb", "prefix_decisions": 8, "run_id": "exp071-r2-ep643-mechanism"},
+      {"replicate": 2, "episode_id": "1148", "normal_run": "exp037-r2-ep1148-normal", "injected_run": "exp037-r2-ep1148-injected", "prefix_path": "artifacts/experiments/EXP-037/prefixes/r2-ep1148.jsonl", "prefix_sha256": "e8593674e70b818e6d853673daf42332e6816c40044e92f7619ad04d63899859", "prefix_decisions": 8, "run_id": "exp071-r2-ep1148-mechanism"}
+    ]
+  },
+  "code_snapshot": {
+    "files": ["vlnce_baselines/lavira_main.py", "vlnce_baselines/control/task_state.py"],
+    "sha256": "203b3b09aefb11cf321ac4b5954a4281a30c70672e4847c7cd986cac4fcdb058"
+  },
+  "design": {"episodes": 3, "replicates": 1, "planned_runs": 3, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0, "success_threshold": 2},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_todo_landmark_role": "injected_landmark",
+      "replay_evidence_policy": "no_treatment_authority",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": []
+    },
+    "pilot_run_ids": ["exp071-r1-ep454-mechanism", "exp071-r2-ep643-mechanism", "exp071-r2-ep1148-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "objective_replaced", "event": "confirmed_instruction_patch_applied"},
+      {"name": "route_invalidated", "event": "stale_route_state_invalidated"}
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "All three code gates pass and mechanism succeeds on at least two distinct sequences.",
+    "H2": "All code gates pass but mechanism succeeds on at most one sequence, showing limited existence without Level-1 feasibility.",
+    "H3": "At least one sequence fails operational, treatment, lifecycle, canonical-state, or authority gates before navigation feasibility can be judged."
+  },
+  "primary_outcome": "Level-1 pass requires 3/3 valid code-gate vectors and at least 2/3 mechanism Success.",
+  "secondary_outcomes": ["per-sequence Success", "SPL", "nDTW", "distance_to_goal", "recovery outcome", "lifecycle step", "authority violations"],
+  "resource_envelope": {"gpu": "one available local NVIDIA GPU", "api": "three bounded 500-step mechanism Runs", "runs": 3, "maximum_technical_retries": 0, "maximum_environment_steps_per_run": 500, "maximum_concurrent_runs": 1, "estimated_wall_time_hours": 1},
+  "stopping_rule": "Run the three selected units exactly once in the registered order. Stop immediately on any source hash, configuration, operational, treatment, lifecycle, canonical-state, authority, quota, authentication, CUDA OOM, or technical failure; preserve complete/partial artifacts. Navigation failure alone does not stop the sequence because the 2/3 threshold requires all three outcomes. Never rotate units or retry under EXP-071.",
+  "command": "./eval_scripts/run_exp071.sh",
+  "maximum_claim": "A pass establishes code feasibility on this three-sequence outcome-enriched cohort only. It cannot establish population effectiveness, statistical significance, unseen-cohort behavior, robustness, or production readiness."
+}

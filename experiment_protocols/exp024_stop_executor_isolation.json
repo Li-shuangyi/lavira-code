@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-024",
-  "experiment_type": "mechanism_comparison",
   "status": "precommitted",
   "purpose": "Verify the general STOP-executor isolation repair across the unchanged solvable paired cohort.",
   "source_experiment": "EXP-023",

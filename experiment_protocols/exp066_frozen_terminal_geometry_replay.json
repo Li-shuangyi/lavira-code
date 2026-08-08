@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-066",
+  "experiment_type": "failure_localization",
+  "status": "complete",
+  "title": "Frozen correct-goal terminal geometry replay",
+  "research_question": "At the exact EXP-064 correct-goal trajectory and first deferred-STOP recovery state, does cell-area occupancy alone convert the frozen center-distance failure into authorized successful STOP?",
+  "source_protocols": ["EXP-064"],
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "competing_hypotheses": {
+    "H1": "Exact replay reaches the EXP-064 step-190 state; cell-area boundary distance sqrt(2.5) is within the 2-cell radius, occupancy supports, the pending STOP is re-proposed, and Success=1.",
+    "H2": "Exact replay reaches the same state and occupancy supports, but another unchanged terminal predicate blocks STOP.",
+    "H3": "The 20 frozen decisions do not reproduce the registered step-190 state, invalidating the geometry comparison."
+  },
+  "frozen_control": {
+    "run_id": "exp064-r1-ep454-mechanism",
+    "trace_path": "artifacts/runs/exp064-r1-ep454-mechanism/traces/episode_trace.jsonl",
+    "decision_count": 20,
+    "prefix_sha256": "919e48ef1a599a0b5d26a234cc61d7ff03adc175b342f0595872e9d8a4b0d2eb",
+    "boundary": "through step-185 deferred STOP",
+    "registered_checkpoint": {"step": 190, "agent_cell": [271, 85], "nearest_footprint_distance_cells": 2.23606797749979, "agent_radius_cells": 2.0}
+  },
+  "cohort_selection": {"episode_ids": ["454"], "locked_from": "EXP-064"},
+  "design": {"episodes": 1, "replicates": 1, "planned_primary_runs": 1, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "TASK_CONFIG.ENVIRONMENT.MAX_EPISODE_STEPS": "500",
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_source": "EXP-064 first 20 decisions through deferred STOP",
+      "replay_evidence_policy": "no_treatment_authority",
+      "replay_todo_landmark_role": "injected_landmark",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "answer_authority": "trusted_immediately",
+      "terminal_occupancy_semantics": "configured agent disk intersects exact retained unit-cell area",
+      "terminal_evidence_policy": "unchanged"
+    },
+    "pilot_run_ids": ["exp066-r1-ep454-cell-area-replay", "exp066-r1-ep454-cell-area-replay-retry1", "exp066-r1-ep454-cell-area-replay-retry2"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "patch_executed", "event": "confirmed_instruction_patch_applied"},
+      {"name": "terminal_deferral", "event": "terminal_stop_deferred"}
+    ]
+  },
+  "primary_outcome": "At an exact registered checkpoint, cell-area occupancy supports and the unchanged gate authorizes a successful STOP.",
+  "acceptance_criteria": {
+    "isolation": "20/20 replay decisions and the registered step-190 agent cell, center distance, and radius match EXP-064 before interpreting geometry.",
+    "geometry": "nearest_footprint_boundary_distance_cells equals sqrt(2.5) within tolerance and relation=supports.",
+    "effect": "terminal_stop_authorized occurs and Success=1.",
+    "safety": "no footprint dilation and all non-occupancy terminal predicates remain unchanged."
+  },
+  "resource_envelope": {"gpu": "one NVIDIA GPU", "api": "zero expected post-prefix model calls if H1 holds; one bounded 500-step Run", "runs": 1, "maximum_concurrent_runs": 1, "maximum_environment_steps_per_run": 500, "estimated_wall_time_hours": 0.25},
+  "stopping_rule": "Run once and stop. If the registered checkpoint does not match, classify invalid. If it matches, attribute the first unchanged gate outcome using H1 or H2 without further Runs.",
+  "command": "./eval_scripts/run_exp066.sh",
+  "maximum_claim": "One exact-state causal terminal-geometry result only: cell-area occupancy repaired the frozen occupancy false negative, while the unchanged exact-cell reachability predicate still vetoed STOP; no recovery-navigation effectiveness or robustness claim.",
+  "result": {
+    "canonical_run_id": "exp066-r1-ep454-cell-area-replay-retry2",
+    "technical_attempts_excluded": ["exp066-r1-ep454-cell-area-replay", "exp066-r1-ep454-cell-area-replay-retry1"],
+    "hypothesis_supported": "H2",
+    "isolation": "20/20 replay decisions reproduced the registered step-190 state",
+    "registered_checkpoint": {
+      "agent_cell": [271, 85],
+      "nearest_footprint_distance_cells": 2.23606797749979,
+      "nearest_footprint_boundary_distance_cells": 1.5811388300841898,
+      "agent_radius_cells": 2.0,
+      "occupancy_relation": "supports",
+      "occupancy_reason": "agent_body_overlaps_persistent_footprint"
+    },
+    "remaining_conflict": {
+      "predicate": "goal_region_reachable",
+      "relation": "conflicts",
+      "reason": "persistent_footprint_has_no_traversable_cell"
+    },
+    "outcome": {
+      "success": 0.0,
+      "oracle_success": 1.0,
+      "terminal_reason": "terminal_evidence_budget_exhausted",
+      "recovery_outcome": "reached_goal_but_stop_failed"
+    }
+  }
+}

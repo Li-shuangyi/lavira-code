@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-027",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Separate panoramic direction grounding from corrected-terminal STOP proposal at EXP-025 step 309, where a fire extinguisher is directly visible in the labeled behind view and the episode later reports oracle_success=1.",
   "source_run_id": "exp025-ep705-frozen-prefix-diagnosis",

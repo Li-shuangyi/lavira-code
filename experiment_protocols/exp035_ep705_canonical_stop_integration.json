@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-035",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Verify end-to-end terminal evaluation after deterministic canonicalization of the redundant STOP target.",
   "source_run_id": "exp033-ep705-bounded-stop-correction",

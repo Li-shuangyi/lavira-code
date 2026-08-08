@@ -230,11 +230,12 @@ class DashboardRunDiscoveryTest(unittest.TestCase):
                 "paired_mechanism_vs_injected": {
                     "wins": 0, "losses": 1, "ties": 0, "success_difference": -1,
                 },
+                "mechanism_lifecycle": {"opportunity": 1, "activation": 1},
                 "claim_boundary": "frozen cohort only",
                 "records": [
                     {"run_id": f"run-{condition}", "replicate": 1, "episode_id": "181",
                      "condition": condition, "metrics": {"success": condition == "injected"},
-                     "lifecycle": {"mismatch_activated": False}}
+                     "lifecycle": {"mismatch_activated": False}, "treatment": None}
                     for condition in ("normal", "injected", "mechanism")
                 ],
             }), encoding="utf-8")
@@ -246,50 +247,28 @@ class DashboardRunDiscoveryTest(unittest.TestCase):
             self.assertEqual(experiments[0]["canonical_runs"], 3)
             self.assertEqual(source["summary"]["interpretation"], "no_positive_signal")
             self.assertEqual(source["summary"]["primary"]["paired_losses"], 1)
+            self.assertEqual(source["summary"]["mechanism_lifecycle"]["opportunity_runs"], 1)
+            self.assertEqual(source["summary"]["mechanism_lifecycle"]["activated_runs"], 1)
             self.assertEqual(len(source["summary"]["paired_episode_results"]), 1)
             self.assertEqual(len(source["trials"]), 3)
 
-    def test_loads_pre_post_summary_without_replicate(self):
+    def test_ignores_legacy_records_without_pairing_keys(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            experiment_dir = Path(temp_dir) / "EXP-043"
+            experiment_dir = Path(temp_dir) / "EXP-LEGACY"
             experiment_dir.mkdir()
             (experiment_dir / "summary.json").write_text(json.dumps({
-                "protocol_id": "EXP-043",
-                "status": "complete_descriptive",
-                "completed_runs": 2,
-                "condition_summary": {
-                    "pre_refactor_normal": {"n": 1, "successes": 1},
-                    "post_refactor_normal": {"n": 1, "successes": 0},
-                },
-                "paired_episode_results": {
-                    "181": {
-                        "pre_refactor_normal": {"success": 1},
-                        "post_refactor_normal": {"success": 0},
-                    },
-                },
-                "records": [
-                    {"trial_index": 1, "episode_id": "181",
-                     "condition": "pre_refactor_normal", "run_id": "pre",
-                     "metrics": {"success": 1}},
-                    {"trial_index": 2, "episode_id": "181",
-                     "condition": "post_refactor_normal", "run_id": "post",
-                     "metrics": {"success": 0}},
-                ],
+                "protocol_id": "EXP-LEGACY",
+                "status": "complete",
+                "condition_summary": {},
+                "records": [{"run_id": "legacy-run", "metrics": {"success": 1}}],
             }), encoding="utf-8")
 
             experiments = SERVER.discover_experiments(Path(temp_dir))
             source = SERVER.build_experiment_source(experiment_dir)
 
-        self.assertEqual(experiments[0]["experiment_id"], "EXP-043")
-        self.assertEqual(experiments[0]["experiment_type"], "code_version_comparison")
-        self.assertEqual(experiments[0]["canonical_runs"], 2)
-        self.assertEqual(len(source["episode_comparison"]["episodes"]), 1)
-        self.assertEqual(source["trials"][0]["episode_id"], "181")
-        self.assertEqual(
-            source["summary"]["paired_episode_results"]["181"]
-            ["pre_refactor_normal"]["success"],
-            1,
-        )
+            self.assertEqual(experiments[0]["experiment_id"], "EXP-LEGACY")
+            self.assertEqual(source["summary"]["paired_episode_results"], {})
+            self.assertEqual(source["trials"], [])
 
     def test_joins_exp037_controls_to_exp042_mechanism_by_episode_and_repeat(self):
         with tempfile.TemporaryDirectory() as directory:

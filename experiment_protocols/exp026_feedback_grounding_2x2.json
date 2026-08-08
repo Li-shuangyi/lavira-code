@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-026",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Discriminate immediate answer-information and recovery-objective-consumption effects at the exact first live observation after the EXP-025 handoff, without modifying the production mechanism.",
   "source_run_id": "exp025-ep705-frozen-prefix-diagnosis",

@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-015",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Validate that the EXP-014 repeated ungrounded replacement-observation repair reaches goal-region geometry without duplicating provisional-validation evidence or confirming the patch early.",
   "source_experiment": "EXP-014",

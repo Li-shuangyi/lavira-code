@@ -6,22 +6,35 @@ from vlnce_baselines.injection.interactive_recovery import (
 
 
 class LandmarkInteractionPolicyTest(unittest.TestCase):
-    def test_query_requires_grounded_multisource_evidence(self):
+    def test_first_negative_observation_immediately_requests_clarification(self):
+        assessment, gate = LandmarkInteractionPolicy().assess(
+            landmark="red sofa",
+            negative_evidence_count=1,
+            source_count=1,
+            location_count=1,
+        )
+
+        self.assertEqual(assessment.completed_actions, ())
+        self.assertTrue(gate.approved)
+
+    def test_query_records_that_autonomous_recovery_was_skipped(self):
         policy = LandmarkInteractionPolicy()
 
         assessment, gate = policy.assess("red sofa", 3, 2, 2)
 
         self.assertEqual(
-            assessment.completed_actions, ("re_observe", "local_explore")
+            assessment.completed_actions, ()
         )
+        self.assertIn("re_observe", assessment.skipped_actions)
+        self.assertIn("local_explore", assessment.skipped_actions)
         self.assertIn("backtrack", assessment.skipped_actions)
         self.assertEqual(gate.information_source, "user")
         self.assertTrue(gate.approved)
         self.assertEqual(len(gate.distinguishes_hypotheses), 2)
 
-    def test_query_is_rejected_before_evidence_quorum(self):
+    def test_query_is_rejected_without_negative_evidence(self):
         _, gate = LandmarkInteractionPolicy().assess(
-            "red sofa", 2, 1, 1
+            "red sofa", 0, 0, 0
         )
 
         self.assertFalse(gate.approved)

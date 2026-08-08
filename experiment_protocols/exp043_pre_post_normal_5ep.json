@@ -1,35 +1,12 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-043",
-  "experiment_type": "code_version_comparison",
   "status": "precommitted",
   "title": "Pre/post-reconstruction normal navigation comparison",
   "research_question": "On the same five-episode sequence, how do normal navigation success rates differ between pre-reconstruction LaViRA and the current reconstruction snapshot?",
   "versions": {
     "pre_refactor": {"git_commit": "911aaeb", "label": "pre-reconstruction LaViRA"},
     "post_refactor": {"git_commit": "9372fb807937fd9c0b4c1eec13aef41dffa7a8ec", "label": "current reconstruction worktree snapshot", "require_run_provenance": true}
-  },
-  "comparison_contract": {
-    "schema_version": 1,
-    "unit_key": ["episode_id"],
-    "ordered_episode_ids": ["181", "187", "232", "454", "643"],
-    "conditions": {
-      "pre_refactor_normal": {
-        "role": "baseline",
-        "label": "Pre-refactor",
-        "code_snapshot": "911aaeb"
-      },
-      "post_refactor_normal": {
-        "role": "candidate",
-        "label": "Post-refactor",
-        "code_snapshot": "9372fb807937fd9c0b4c1eec13aef41dffa7a8ec"
-      }
-    },
-    "primary_comparison": {
-      "control": "pre_refactor_normal",
-      "treatment": "post_refactor_normal"
-    },
-    "execution_order": "baseline_then_candidate_within_unit"
   },
   "cohort_selection": {
     "episode_ids": ["181", "187", "232", "454", "643"],

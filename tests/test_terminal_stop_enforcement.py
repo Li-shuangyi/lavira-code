@@ -29,6 +29,9 @@ from vlnce_baselines.evidence.terminal_evidence_aggregator import (
 from vlnce_baselines.workflows.terminal_stop_enforcement_workflow import (
     TerminalStopEnforcementWorkflow,
 )
+from vlnce_baselines.workflows.evidence_decision_workflow import (
+    EvidenceDecisionWorkflow,
+)
 
 
 class TerminalStopEnforcementTest(unittest.TestCase):
@@ -168,12 +171,15 @@ class TerminalStopEnforcementTest(unittest.TestCase):
             run_id="r4-stop",
             experiment_id="R4-STOP",
             gate_policy=self.gate,
+        )
+        decision_workflow = EvidenceDecisionWorkflow(
+            builder=builder,
             terminal_stop_workflow=self.workflow,
         )
         for item in evidence:
             builder.evidence_store.append(item)
 
-        _, envelope = builder.observe(
+        _, envelope = decision_workflow.observe(
             decision={
                 "action": "STOP",
                 "target": "poolside standing surface",
@@ -192,7 +198,7 @@ class TerminalStopEnforcementTest(unittest.TestCase):
             envelope.execution.disposition,
             ExecutionDisposition.EXECUTED,
         )
-        directive = builder.terminal_stop_directive_for(
+        directive = decision_workflow.terminal_stop_directive_for(
             envelope.proposal.proposal_id
         )
         self.assertIsNotNone(directive)

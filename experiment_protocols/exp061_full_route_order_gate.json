@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-061",
+  "experiment_type": "failure_localization",
+  "status": "complete",
+  "title": "Full recovery-route order gate",
+  "source_protocols": ["EXP-037", "EXP-060"],
+  "research_question": "Does rejecting the first out-of-order recovery TODO transition, rather than only terminal-suffix transitions, prevent ep454's wrong branch?",
+  "competing_hypotheses": {
+    "H1": "The wrong branch is caused by step 85 completing Walk into the bedroom while Take a right at the doll hutch remains pending; enforcing order across the full route will preserve the correct stage and recover the EXP-057 route.",
+    "H2": "The model will still navigate into the wrong branch or satisfy the ordered states across adjacent decisions, showing that state order alone is insufficient and an independently grounded route-stage validator is required."
+  },
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {"episode_ids": ["454"], "locked_from": "EXP-037"},
+  "design": {"episodes": 1, "replicates": 1, "planned_primary_runs": 1, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True", "LANDMARK_NOT_OBSERVED.ENABLED": "True", "LANDMARK_NOT_OBSERVED.THRESHOLD": "1", "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1", "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1", "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark", "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False", "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True", "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True", "DIALOGUE_RECOVERY.ENABLED": "True", "DIALOGUE_RECOVERY.PROVIDER": "scripted", "DIALOGUE_RECOVERY.TRUST_ANSWER": "True", "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0", "EVIDENCE_GATE.MODE": "terminal_enforced", "DECISION_REPLAY.ENABLED": "True", "DECISION_REPLAY.MODE": "prefix_until_exhausted", "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_source": "normal_derived_prefix", "replay_evidence_policy": "no_treatment_authority", "replay_todo_landmark_role": "injected_landmark", "relevance_landmark_role": "injected_landmark", "observation_target_role": "injected_landmark", "answer_authority": "trusted_immediately", "confirmed_patch_execution": "active_instruction_and_todo", "recovery_language_temperature": 0, "recovery_route_order": "every TODO completion requires its immediate predecessor to have been completed before the decision", "terminal_occupancy_semantics": "configured_agent_disk_intersects_persistent_goal_footprint", "terminal_evidence_policy": "unchanged", "api_request_timeout_seconds": 300
+    },
+    "pilot_run_ids": ["exp061-r1-ep454-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"}, {"name": "activation", "event": "landmark_mismatch_recovery_activated"}, {"name": "question", "event": "dialogue_help_requested"}, {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}}, {"name": "patch_executed", "event": "confirmed_instruction_patch_applied"}
+    ]
+  },
+  "primary_outcome": "Reject step 85's bedroom completion while Take a right remains pending, then reach the correct bathroom and Success=1.",
+  "secondary_outcomes": ["todo_update_rejections", "success", "oracle_success", "distance_to_goal", "agent_body_overlaps_persistent_footprint", "terminal_evidence_budget_exhausted"],
+  "acceptance_criteria": {"lifecycle": "first relevant negative immediately Ask, zero autonomous actions before Ask, treatment delivered, zero authority violations", "state_gate": "any out-of-order recovery update is rejected without mutating TODO state", "effect": "correct bathroom reached and Success=1", "safety": "terminal evidence and STOP authorization remain unchanged"},
+  "resource_envelope": {"gpu": "one NVIDIA GPU", "api": "one bounded 500-step mechanism Run with 300-second per-request timeout", "runs": 1, "maximum_concurrent_runs": 1, "maximum_environment_steps_per_run": 500, "estimated_wall_time_hours": 0.5},
+  "stopping_rule": "Run ep454 once and stop. If early rejection fires but the route remains wrong, do not rerun; implement an independently grounded route-stage validator.",
+  "command": "./eval_scripts/run_exp061.sh",
+  "result_summary": {
+    "run_id": "exp061-r1-ep454-mechanism",
+    "treatment_delivered": true,
+    "authority_violations": 0,
+    "first_relevant_negative_immediate_ask": true,
+    "autonomous_actions_before_ask": 0,
+    "todo_update_rejections": 10,
+    "first_rejection": "step 85 rejected Walk into the bedroom while Take a right at the doll hutch was pending",
+    "success": 0.0,
+    "oracle_success": 0.0,
+    "distance_to_goal": 11.255248069763184,
+    "steps_taken": 491.0,
+    "recovery_outcome": "replacement_navigation_failed",
+    "conclusion": "H2 supported: full-route ordering prevents TODO-state corruption, but the rejected decision's navigation action is still executed. The model repeatedly navigates from an invalid claimed route state while the ledger remains pending, so rejection must feed back into action selection."
+  },
+  "maximum_claim": "Single-episode full-route state-gate validation only."
+}

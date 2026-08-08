@@ -43,10 +43,15 @@ echo "Artifacts: ${ARTIFACT_DIR}/"
 echo "Trace: ${ARTIFACT_DIR}/traces/episode_trace.jsonl"
 echo "Images: ${ARTIFACT_DIR}/images/${EPISODE_ID}/"
 
-export CUDA_VISIBLE_DEVICES=0
+export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
 export GLOG_minloglevel=0
 export MAGNUM_LOG=verbose
 export EGL_PLATFORM=surfaceless
+# Evaluation nodes may not have Hugging Face egress. Registered model assets
+# are frozen in the local cache, so fail fast instead of spending minutes on
+# network retries before using them.
+export HF_HUB_OFFLINE=1
+export TRANSFORMERS_OFFLINE=1
 
 METADATA_ARGS=()
 if [[ -n "${LAVIRA_PROTOCOL_ID:-}" ]]; then
@@ -59,7 +64,7 @@ if [[ -n "${LAVIRA_SOURCE_RUN_ID:-}" ]]; then
     METADATA_ARGS+=(--source-run-id "${LAVIRA_SOURCE_RUN_ID}")
 fi
 
-"${REPO_ROOT}/.venv/bin/python" run_mp.py \
+"${R2R_PYTHON:-${REPO_ROOT}/.venv/bin/python}" run_mp.py \
     --exp_name "${EXP_NAME}" \
     --run-type eval \
     --exp-config vlnce_baselines/config/r2r.yaml \

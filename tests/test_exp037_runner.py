@@ -8,6 +8,7 @@ from eval_scripts.run_exp037 import (
     extract_prefix,
     load_protocol,
     plan,
+    resolved_condition_overrides,
     run_once,
     update_night_checkpoint,
     validate_resume_state,
@@ -15,6 +16,23 @@ from eval_scripts.run_exp037 import (
 
 
 class Exp037RunnerTest(unittest.TestCase):
+    def test_runtime_overrides_apply_to_every_condition(self):
+        protocol = {
+            "injection_config": {"path": "injection.json"},
+            "design": {
+                "maximum_episode_steps": 500,
+                "question_budget": 3,
+                "recovery_max_execution_steps": 0,
+            },
+            "runtime_overrides": {"MAP.MAP_SIZE_CM": 4800},
+        }
+        for condition in ("normal", "injected", "mechanism"):
+            overrides = dict(zip(
+                resolved_condition_overrides(protocol, condition, None)[::2],
+                resolved_condition_overrides(protocol, condition, None)[1::2],
+            ))
+            self.assertEqual(overrides["MAP.MAP_SIZE_CM"], "4800")
+
     def test_technical_failure_is_recorded_for_supervisor(self):
         with tempfile.TemporaryDirectory() as directory:
             artifacts = Path(directory) / "artifacts"
@@ -63,6 +81,28 @@ class Exp037RunnerTest(unittest.TestCase):
             self.assertEqual(
                 json.loads(checkpoint.read_text())["active_run_id"], actual_id
             )
+
+    def test_incomplete_first_retry_advances_to_second_retry(self):
+        with tempfile.TemporaryDirectory() as directory:
+            artifacts = Path(directory) / "artifacts"
+            run_id = "exp037-r2-ep181-normal"
+            for candidate in (run_id, f"{run_id}-retry1"):
+                (artifacts / "runs" / candidate).mkdir(parents=True)
+
+            def complete_retry(**kwargs):
+                trace = artifacts / "runs" / kwargs["run_id"] / "traces" / "episode_trace.jsonl"
+                trace.parent.mkdir(parents=True)
+                trace.write_text('{"event":"episode_end"}\n')
+                return 0
+
+            with patch("eval_scripts.run_exp037.execute", side_effect=complete_retry):
+                actual_id = run_once(
+                    protocol=load_protocol(), episode_id="181", condition="normal",
+                    run_id=run_id, trial_index=31,
+                    artifacts=artifacts, prefix_path=None,
+                )
+
+            self.assertEqual(actual_id, f"{run_id}-retry2")
 
     def test_night_checkpoint_is_updated_atomically(self):
         with tempfile.TemporaryDirectory() as directory:

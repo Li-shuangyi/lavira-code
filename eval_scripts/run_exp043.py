@@ -127,9 +127,6 @@ def run_item(protocol: dict, item: dict) -> str:
             *overrides,
         ]
         code = subprocess.run(command, cwd=run_root, env=environment).returncode
-        completed = completed_run_id(item["run_id"])
-        if completed:
-            return completed
         if code == 0 and has_episode_end(target):
             return run_id
     raise RuntimeError(f"technical retry failed: {item['run_id']}")

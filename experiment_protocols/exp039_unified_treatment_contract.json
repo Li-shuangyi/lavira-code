@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-039",
-  "experiment_type": "mechanism_comparison",
   "status": "precommitted",
   "title": "Unified treatment-contract mechanism rerun",
   "source_protocols": ["EXP-037", "EXP-038"],

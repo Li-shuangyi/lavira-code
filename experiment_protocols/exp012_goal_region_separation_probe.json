@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-012",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Discriminate whether landmark/goal-region conflation causes the repaired mechanism to exhaust terminal evidence on development episode 187.",
   "source_experiment": "EXP-011",

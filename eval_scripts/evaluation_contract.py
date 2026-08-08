@@ -102,10 +102,12 @@ def materialize_evaluation_summary(
         else:
             records, source_path = _load_source_records(experiments_root, spec["source_protocol"])
         episode_ids = {str(item) for item in spec.get("episode_ids", [])}
+        replicates = {int(item) for item in spec.get("replicates", [])}
         rows = [
             record for record in records
             if record.get("condition") == spec["source_condition"]
             and (not episode_ids or str(record.get("episode_id")) in episode_ids)
+            and (not replicates or int(record.get("replicate", 1)) in replicates)
             and record.get("role") not in excluded_roles
         ]
         if require_complete and len(rows) != spec["expected_runs"]:

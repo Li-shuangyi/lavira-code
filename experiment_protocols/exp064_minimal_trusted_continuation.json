@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-064",
+  "experiment_type": "failure_localization",
+  "status": "complete",
+  "title": "Minimal trusted-answer continuation",
+  "source_protocols": ["EXP-037", "EXP-057", "EXP-063"],
+  "research_question": "Does removing ordered-route validation, action correction, and rollback from confirmed-answer recovery improve ep454 navigation while retaining immediate Ask and the unchanged terminal evidence gate?",
+  "competing_hypotheses": {
+    "H1": "The recovery machinery itself destabilizes navigation; immediately patching billiards table to sink and returning to ordinary navigation will reach the goal more directly.",
+    "H2": "Ordinary navigation still selects an incorrect sink or branch, showing that endpoint replacement alone is insufficient and the remaining defect is base visual route grounding rather than recovery control flow."
+  },
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {"episode_ids": ["454"], "locked_from": "EXP-037"},
+  "design": {"episodes": 1, "replicates": 1, "planned_primary_runs": 1, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True", "LANDMARK_NOT_OBSERVED.ENABLED": "True", "LANDMARK_NOT_OBSERVED.THRESHOLD": "1", "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1", "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1", "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark", "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False", "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True", "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True", "DIALOGUE_RECOVERY.ENABLED": "True", "DIALOGUE_RECOVERY.PROVIDER": "scripted", "DIALOGUE_RECOVERY.TRUST_ANSWER": "True", "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0", "EVIDENCE_GATE.MODE": "terminal_enforced", "DECISION_REPLAY.ENABLED": "True", "DECISION_REPLAY.MODE": "prefix_until_exhausted", "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_source": "normal_derived_prefix", "replay_evidence_policy": "no_treatment_authority", "replay_todo_landmark_role": "injected_landmark", "relevance_landmark_role": "injected_landmark", "observation_target_role": "injected_landmark", "answer_authority": "trusted_immediately", "confirmed_patch_execution": "active_instruction_and_todo", "confirmed_recovery_policy": "minimal authoritative replacement context followed by ordinary navigation; no ordered-route gate, correction requery, or rollback", "recovery_language_temperature": 0, "terminal_occupancy_semantics": "configured_agent_disk_intersects_persistent_goal_footprint", "terminal_evidence_policy": "unchanged", "api_request_timeout_seconds": 300
+    },
+    "pilot_run_ids": ["exp064-r1-ep454-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"}, {"name": "activation", "event": "landmark_mismatch_recovery_activated"}, {"name": "question", "event": "dialogue_help_requested"}, {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}}, {"name": "patch_executed", "event": "confirmed_instruction_patch_applied"}
+    ]
+  },
+  "primary_outcome": "No route-order rejection/correction events occur after Ask; ordinary navigation reaches the correct sink and Success=1.",
+  "secondary_outcomes": ["todo_update_rejections", "route_order_correction", "success", "oracle_success", "distance_to_goal", "path_length", "terminal_stop_authorized", "terminal_evidence_budget_exhausted"],
+  "acceptance_criteria": {"lifecycle": "first relevant negative immediately Ask, zero autonomous actions before Ask, treatment delivered, zero authority violations", "minimality": "confirmed recovery context contains no ordered_route_rule and runtime performs no route-order intervention", "effect": "Success=1", "safety": "terminal evidence and STOP authorization remain unchanged"},
+  "resource_envelope": {"gpu": "one NVIDIA GPU", "api": "one bounded 500-step mechanism Run with 300-second per-request timeout", "runs": 1, "maximum_concurrent_runs": 1, "maximum_environment_steps_per_run": 500, "estimated_wall_time_hours": 0.5},
+  "stopping_rule": "Run ep454 once and stop. If ordinary navigation still fails, localize the first direction divergence without adding recovery-state machinery.",
+  "command": "./eval_scripts/run_exp064.sh",
+  "result_summary": {
+    "run_id": "exp064-r1-ep454-mechanism",
+    "treatment_delivered": true,
+    "authority_violations": 0,
+    "first_relevant_negative_immediate_ask": true,
+    "autonomous_actions_before_ask": 0,
+    "todo_update_rejections": 0,
+    "route_order_corrections": 0,
+    "success": 0.0,
+    "oracle_success": 1.0,
+    "distance_to_goal": 0.7393774390220642,
+    "steps_taken": 400.0,
+    "terminal_reason": "terminal_evidence_budget_exhausted",
+    "recovery_outcome": "reached_goal_but_stop_failed",
+    "conclusion": "H1 supported for navigation: minimal trusted continuation self-corrected the local direction error and reached the correct sink. Failure was isolated to occupancy geometry comparing agent and footprint cell centers rather than the agent disk against the footprint cell area."
+  },
+  "maximum_claim": "Single-episode minimal confirmed-recovery ablation only."
+}

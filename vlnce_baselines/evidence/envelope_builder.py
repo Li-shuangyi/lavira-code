@@ -67,7 +67,6 @@ class EvidenceEnvelopeBuilder:
         visual_goal_region_producer: VisualGoalRegionProducer = None,
         goal_region_geometry_binder: GoalRegionGeometryBinder = None,
         terminal_evidence_aggregator: TerminalEvidenceAggregator = None,
-        terminal_stop_workflow=None,
         evidence_selection_policy: DecisionTimeEvidenceSelectionPolicy = None,
     ) -> None:
         self.run_id = run_id
@@ -104,7 +103,6 @@ class EvidenceEnvelopeBuilder:
         self.terminal_evidence_aggregator = (
             terminal_evidence_aggregator or TerminalEvidenceAggregator()
         )
-        self.terminal_stop_workflow = terminal_stop_workflow
         self.evidence_selection_policy = (
             evidence_selection_policy
             or DecisionTimeEvidenceSelectionPolicy()
@@ -121,7 +119,6 @@ class EvidenceEnvelopeBuilder:
         self._new_aggregate_hypothesis_transitions = []
         self._latest_language_decisions = {}
         self._new_terminal_continuity_evidence = []
-        self._terminal_stop_directives = {}
         self._evidence_selection_audits = {}
 
     def record_visual_goal_region(
@@ -205,6 +202,7 @@ class EvidenceEnvelopeBuilder:
         original_instruction: str = "not_available_at_adapter_boundary",
         active_instruction_patches: Tuple[Dict[str, Any], ...] = (),
         decision_context: Dict[str, Any] = None,
+        defer_terminal_authority: bool = False,
     ) -> Tuple[
         Dict[str, Any],
         EvidenceEnvelope | EnforcedEvidenceEnvelope,
@@ -294,26 +292,20 @@ class EvidenceEnvelopeBuilder:
         self.belief_store.append(belief)
         self._proposals_by_id[proposal.proposal_id] = proposal
         self.sequence += 1
-        terminal_directive = None
         if (
-            self.terminal_stop_workflow is not None
+            defer_terminal_authority
             and proposal.decision_kind == DecisionKind.VISION_ACTION
             and proposal.action.upper() == "STOP"
         ):
-            evidence_items = tuple(
-                self.evidence_store.get(evidence_id)
-                for evidence_id in proposal.evidence_ids
+            gate_result = DecisionGateResult(
+                proposal_id=proposal.proposal_id,
+                mode=GateMode.OBSERVE_ONLY,
+                decision=GateDecision.ALLOW,
+                support_status=SupportStatus.UNKNOWN,
+                reason_codes=("terminal_authority_deferred_to_l2",),
+                missing_evidence=(),
+                conflicting_evidence_ids=(),
             )
-            terminal_directive = (
-                self.terminal_stop_workflow.evaluate_stop(
-                    proposal=proposal,
-                    evidence_items=evidence_items,
-                )
-            )
-            gate_result = terminal_directive.gate_result
-            self._terminal_stop_directives[
-                proposal.proposal_id
-            ] = terminal_directive
         else:
             gate_result = self._evaluate_gate(proposal, belief)
         common_envelope = {
@@ -326,12 +318,7 @@ class EvidenceEnvelopeBuilder:
             "evidence_refs": proposal.evidence_ids,
             "gate_result": gate_result,
         }
-        if terminal_directive is not None:
-            envelope = TerminalEnforcedEvidenceEnvelope(
-                **common_envelope,
-                execution=terminal_directive.execution,
-            )
-        elif gate_result.mode == GateMode.ENFORCED:
+        if gate_result.mode == GateMode.ENFORCED:
             envelope = EnforcedEvidenceEnvelope(
                 **common_envelope,
                 execution=self.enforcement_dispatcher.disposition(
@@ -364,9 +351,29 @@ class EvidenceEnvelopeBuilder:
             }
         return decision, envelope
 
-    def terminal_stop_directive_for(self, proposal_id: str):
-        """Return the bounded STOP directive for a schema-3 proposal."""
-        return self._terminal_stop_directives.get(str(proposal_id))
+    def apply_terminal_enforcement(
+        self,
+        *,
+        proposal_id: str,
+        gate_result: DecisionGateResult,
+        execution,
+    ) -> TerminalEnforcedEvidenceEnvelope:
+        """Store L0 terminal results produced by an owning L2 workflow."""
+        proposal_id = str(proposal_id)
+        envelope = self._envelopes_by_proposal[proposal_id]
+        terminal_envelope = TerminalEnforcedEvidenceEnvelope(
+            run_id=envelope.run_id,
+            experiment_id=envelope.experiment_id,
+            episode_id=envelope.episode_id,
+            step=envelope.step,
+            proposal=envelope.proposal,
+            belief_ref=envelope.belief_ref,
+            evidence_refs=envelope.evidence_refs,
+            gate_result=gate_result,
+            execution=execution,
+        )
+        self._envelopes_by_proposal[proposal_id] = terminal_envelope
+        return terminal_envelope
 
     def evidence_selection_audit_for(self, proposal_id: str):
         """Return the immutable coverage audit for one proposal."""

@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-009",
-  "experiment_type": "mechanism_comparison",
   "title": "Frozen 10-episode incorrect-landmark paired evaluation",
   "status": "precommitted",
   "date": "2026-07-30",

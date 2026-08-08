@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-023",
-  "experiment_type": "mechanism_comparison",
   "status": "precommitted",
   "purpose": "Evaluate the repaired mechanism only on frozen EXP-009 episodes where normal LaViRA succeeded, excluding episode 187 already used for development.",
   "source_experiment": "EXP-009",

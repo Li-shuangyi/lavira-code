@@ -29,6 +29,8 @@ class TerminalContinuityProducerTest(unittest.TestCase):
         current_pose=(13.44, 9.11, -30.0),
         language_action_count=12,
         current_action_count=12,
+        language_translation_count=None,
+        current_translation_count=None,
     ):
         return TerminalContinuityContext(
             preceding_language_step=251,
@@ -38,6 +40,8 @@ class TerminalContinuityProducerTest(unittest.TestCase):
             current_pose=current_pose,
             language_action_count=language_action_count,
             current_action_count=current_action_count,
+            language_translation_count=language_translation_count,
+            current_translation_count=current_translation_count,
         )
 
     def test_pending_todo_without_pose_change_conflicts_with_stop(self):
@@ -99,6 +103,40 @@ class TerminalContinuityProducerTest(unittest.TestCase):
 
         self.assertEqual(item.relation, EvidenceRelation.UNKNOWN)
         self.assertFalse(item.observation["pose_changed"])
+        self.assertTrue(item.observation["intervening_movement"])
+
+    def test_heading_only_reobservation_preserves_continuity(self):
+        item = self.producer.produce(
+            episode_id="312",
+            step=252,
+            sequence=0,
+            context=self.context(
+                todo_status=TerminalTodoStatus.COMPLETED,
+                current_pose=(13.44, 9.11, 60.0),
+                current_action_count=15,
+                language_translation_count=7,
+                current_translation_count=7,
+            ),
+        )
+
+        self.assertEqual(item.relation, EvidenceRelation.SUPPORTS)
+        self.assertFalse(item.observation["intervening_movement"])
+        self.assertTrue(item.observation["pose_changed"])
+
+    def test_move_and_return_remains_unknown_with_translation_count(self):
+        item = self.producer.produce(
+            episode_id="312",
+            step=260,
+            sequence=0,
+            context=self.context(
+                todo_status=TerminalTodoStatus.COMPLETED,
+                current_action_count=16,
+                language_translation_count=7,
+                current_translation_count=9,
+            ),
+        )
+
+        self.assertEqual(item.relation, EvidenceRelation.UNKNOWN)
         self.assertTrue(item.observation["intervening_movement"])
 
 

@@ -29,6 +29,36 @@ from vlnce_baselines.injection.dialogue_recovery import (
 
 
 class LandmarkConflictAggregatorTest(unittest.TestCase):
+    def test_early_ask_threshold_opens_supported_hypothesis(self):
+        builder = EvidenceEnvelopeBuilder(
+            run_id="early-ask",
+            experiment_id="EXP-045",
+            conflict_aggregator=LandmarkConflictEvidenceAggregator(
+                LandmarkConflictAssessor(1, 1, 1)
+            ),
+        )
+        builder.record_landmark_observation(
+            observation=SimpleNamespace(
+                landmark="treadmill",
+                source="vision_frame",
+                location_id="3",
+                visibility=SimpleNamespace(value="not_observed"),
+            ),
+            episode_id="670",
+            step=211,
+            relevant=True,
+        )
+
+        aggregate = builder.drain_aggregated_evidence()[0]
+        hypothesis, _ = builder.drain_aggregate_hypothesis_transitions()[0]
+        self.assertEqual(
+            builder.landmark_conflict_aggregate_id(
+                episode_id="670", landmark="treadmill"
+            ),
+            aggregate.evidence_id,
+        )
+        self.assertIn(aggregate.evidence_id, hypothesis.supporting_evidence_ids)
+
     @staticmethod
     def atomic(
         sequence,

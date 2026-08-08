@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-052",
+  "experiment_type": "mechanism_repair_validation",
+  "status": "precommitted",
+  "title": "Precision recovery and terminal continuation",
+  "source_protocols": ["EXP-037", "EXP-050", "EXP-051"],
+  "research_question": "After a confirmed replacement becomes executable, do strict recovery-target approach and persistent terminal-geometry targets prevent zero-motion loops and post-STOP drift?",
+  "competing_hypotheses": {
+    "H1": "The generic 0.75 m arrival threshold causes ep670 current-cell loops; a 1-cell threshold restores translational recovery progress.",
+    "H2": "Clearing terminal geometry at the generic 30-step timeout causes ep187 post-STOP drift; refreshing the latest footprint target preserves goal approach.",
+    "H3": "Wrong-instance grounding or a footprint with no traversable cells remains independently limiting even after precision continuation."
+  },
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {"episode_ids": ["187", "454", "670", "705", "765"], "locked_from": "EXP-037"},
+  "design": {"episodes": 5, "replicates": 1, "planned_primary_runs": 5, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_source": "normal_derived_prefix",
+      "replay_evidence_policy": "no_treatment_authority",
+      "replay_todo_landmark_role": "injected_landmark",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "answer_authority": "trusted_immediately",
+      "confirmed_patch_execution": "active_instruction_and_todo",
+      "confirmed_recovery_target_threshold_cells": 1,
+      "terminal_verification_target_threshold_cells": 1,
+      "terminal_geometry_timeout": "refresh_latest_footprint_target",
+      "api_request_timeout_seconds": 300,
+      "terminal_evidence_policy": "unchanged"
+    },
+    "pilot_run_ids": ["exp052-r1-ep187-mechanism", "exp052-r1-ep454-mechanism", "exp052-r1-ep670-mechanism", "exp052-r1-ep705-mechanism", "exp052-r1-ep765-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "patch_executed", "event": "confirmed_instruction_patch_applied"}
+    ]
+  },
+  "primary_outcome": "Per-episode replacement navigation, oracle goal reach, and terminal success under precision continuation.",
+  "secondary_outcomes": ["post-answer forward actions", "net displacement", "precision target reverifications", "terminal target refreshes", "distance_to_goal", "oracle_success", "success", "recovery_outcome"],
+  "resource_envelope": {"gpu": "one NVIDIA GPU", "api": "five bounded 500-step mechanism Runs with 300-second per-request timeout", "runs": 5, "maximum_concurrent_runs": 1, "maximum_environment_steps_per_run": 500, "estimated_wall_time_hours": 2},
+  "stopping_rule": "Run the five locked episodes sequentially. Stop immediately on a technical/configuration/required-lifecycle failure; otherwise complete all five. Do not change detector thresholds, answer authority, cohort, terminal evidence, or STOP authorization.",
+  "command": "./eval_scripts/run_exp052.sh",
+  "maximum_claim": "Five selected-episode precision-continuation diagnostic only; no unseen-cohort, statistical, detector, or general-effectiveness claim."
+}

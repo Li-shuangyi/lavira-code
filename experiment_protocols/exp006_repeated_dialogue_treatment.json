@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-006",
-  "experiment_type": "failure_localization",
   "title": "Repeated episode-312 dialogue recovery treatment",
   "status": "precommitted",
   "episode_id": "312",

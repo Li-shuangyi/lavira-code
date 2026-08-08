@@ -4,10 +4,12 @@ import gzip
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import time
 from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import asdict
 from typing import List, Dict
 
@@ -60,11 +62,19 @@ from vlnce_baselines.evidence.contracts import (
     GateDecision,
     GateMode,
     OutcomeStatus,
+    GoalRegionGeometryObservation,
     MapCell,
 )
+from vlnce_baselines.control import NavigationPhase
 from vlnce_baselines.evidence.envelope_builder import (
     EvidenceEnvelopeBuilder,
     load_run_identity,
+)
+from vlnce_baselines.evidence.landmark_conflict_aggregator import (
+    LandmarkConflictEvidenceAggregator,
+)
+from vlnce_baselines.evidence.landmark_conflict_assessor import (
+    LandmarkConflictAssessor,
 )
 from vlnce_baselines.evidence.goal_region_depth_sampler import (
     GoalRegionDepthSampler,
@@ -76,6 +86,8 @@ from vlnce_baselines.evidence.terminal_perception_parser import (
     terminal_stop_target_matches_goal_region,
 )
 from vlnce_baselines.workflows import (
+    EvidenceDecisionWorkflow,
+    RecoveryExecutionWorkflow,
     build_evidence_gate_runtime,
     LandmarkMismatchVerificationWorkflow,
     RecoveryInteractionWorkflow,
@@ -91,8 +103,81 @@ from .utils.visualization import LaViRAVisualizer
 import warnings
 
 warnings.filterwarnings('ignore')
- 
+
+
+class _CanonicalTerminalField:
+    """Compatibility view backed by CanonicalTaskState.terminal_state."""
+
+    def __init__(self, field_name, default_factory=lambda: None):
+        self.field_name = field_name
+        self.default_factory = default_factory
+
+    def __get__(self, instance, owner):
+        if instance is None:
+            return self
+        store = getattr(instance, "task_state_store", None)
+        if store is not None and store.initialized:
+            value = copy.deepcopy(
+                getattr(store.state.terminal_state, self.field_name)
+            )
+        else:
+            fallback = getattr(instance, "_terminal_state_fallback", {})
+            value = copy.deepcopy(
+                fallback.get(self.field_name, self.default_factory())
+            )
+        if self.field_name == "blocked_target_cells":
+            return {
+                MapCell(row=int(row), column=int(column))
+                for row, column in value
+            }
+        return value
+
+    def __set__(self, instance, value):
+        if self.field_name == "blocked_target_cells":
+            value = tuple(
+                (
+                    (int(cell.row), int(cell.column))
+                    if hasattr(cell, "row") and hasattr(cell, "column")
+                    else (int(cell[0]), int(cell[1]))
+                )
+                for cell in value
+            )
+        store = getattr(instance, "task_state_store", None)
+        if store is not None and store.initialized:
+            store.update_terminal_state(**{self.field_name: value})
+            return
+        fallback = getattr(instance, "_terminal_state_fallback", None)
+        if fallback is None:
+            fallback = {}
+            instance._terminal_state_fallback = fallback
+        fallback[self.field_name] = copy.deepcopy(value)
+
+
 class VLMReasoningAgent:
+    @property
+    def todo_list(self):
+        store = getattr(self, "task_state_store", None)
+        if store is not None and store.initialized:
+            if not store.state.todos_installed:
+                return None
+            return store.planning_todo_list()
+        return getattr(self, "_todo_list_fallback", None)
+
+    @todo_list.setter
+    def todo_list(self, value):
+        store = getattr(self, "task_state_store", None)
+        if store is not None and store.initialized:
+            if value is None:
+                if store.state.todos_installed:
+                    store.clear_todos()
+                return
+            value = copy.deepcopy(list(value))
+            if store.state.todos_installed and value == store.planning_todo_list():
+                return
+            store.install_todos(value)
+            return
+        self._todo_list_fallback = copy.deepcopy(value)
+
     def __init__(self, visualizer: LaViRAVisualizer):
         va_api_key = os.getenv('VA_API_KEY', None)
         va_base_url = os.getenv("VA_BASE_URL", None)
@@ -114,11 +199,22 @@ class VLMReasoningAgent:
         self.model.eval()
         self.visualizer = visualizer
         self.todo_list = None
+        self.task_state_store = None
         self.latest_output = {}
         self.decision_replay = None
+        self.route_order_corrections = 0
 
     def set_decision_replay(self, decision_replay):
         self.decision_replay = decision_replay
+
+    def set_task_state_store(self, task_state_store):
+        self.task_state_store = task_state_store
+
+    def _install_todos(self, todos):
+        if self.task_state_store is None or not self.task_state_store.initialized:
+            self.todo_list = todos
+            return
+        self.task_state_store.install_todos(todos)
 
     def _format_todo_for_prompt(self):
         if not self.todo_list:
@@ -142,7 +238,7 @@ class VLMReasoningAgent:
         match = re.search(r'\{.*\}', output_text, re.DOTALL)
         try:
             todos = json.loads(match.group()).get("todos", []) if match else []
-            self.todo_list = [
+            todos = [
                 {
                     "content": str(item["content"]),
                     "status": "completed" if item.get("status") == "completed" else "pending",
@@ -151,13 +247,29 @@ class VLMReasoningAgent:
                 for item in todos if isinstance(item, dict) and item.get("content")
             ]
         except (AttributeError, TypeError, ValueError, json.JSONDecodeError):
-            self.todo_list = []
-        if not self.todo_list:
-            self.todo_list = [{"content": instruction, "status": "pending", "result": ""}]
+            todos = []
+        if not todos:
+            todos = [{"content": instruction, "status": "pending", "result": ""}]
+        self._install_todos(todos)
 
-    def _apply_todo_updates(self, updates):
+    def _apply_todo_updates(
+        self,
+        updates,
+        *,
+        enforce_recovery_order=False,
+    ):
+        task_state_store = getattr(self, "task_state_store", None)
+        if task_state_store is not None and task_state_store.initialized:
+            raise RuntimeError(
+                "canonical TODO updates require a decision transaction"
+            )
+        rejections = []
         if not isinstance(updates, list) or not isinstance(self.todo_list, list):
-            return
+            return rejections
+        completed_before = [
+            item.get("status") == "completed"
+            for item in self.todo_list
+        ]
         for update in updates:
             if not isinstance(update, dict):
                 continue
@@ -165,10 +277,36 @@ class VLMReasoningAgent:
             if not isinstance(index, int) or not 0 <= index < len(self.todo_list):
                 continue
             if update.get("status") == "completed" and str(update.get("result", "")).strip():
+                if (
+                    enforce_recovery_order
+                    and index > 0
+                    and not completed_before[index - 1]
+                ):
+                    rejections.append(
+                        {
+                            "index": index,
+                            "reason": "immediate_predecessor_not_previously_completed",
+                            "predecessor_index": index - 1,
+                        }
+                    )
+                    continue
                 self.todo_list[index]["status"] = "completed"
                 self.todo_list[index]["result"] = str(update["result"])
             elif update.get("status") == "pending":
                 self.todo_list[index]["status"] = "pending"
+        return rejections
+
+    def _preview_todo_updates(self, updates, *, enforce_recovery_order=False):
+        task_state_store = getattr(self, "task_state_store", None)
+        if task_state_store is None or not task_state_store.initialized:
+            rejections = self._apply_todo_updates(
+                updates, enforce_recovery_order=enforce_recovery_order
+            )
+            proposed = copy.deepcopy(self.todo_list)
+            return proposed, rejections, None
+        return task_state_store.preview_todo_updates(
+            updates, enforce_order=enforce_recovery_order
+        )
 
     def _resolved_bbox_format(self):
         bbox_format = self.va_bbox_format
@@ -232,7 +370,7 @@ class VLMReasoningAgent:
             and self.decision_replay.should_replay()
         ):
             replayed = self.decision_replay.take("language", replay_step)
-            self.todo_list = replayed.todo_list_after
+            self._install_todos(replayed.todo_list_after)
             result = replayed.output
             result["_decision_replay"] = {
                 "kind": replayed.kind,
@@ -339,10 +477,11 @@ class VLMReasoningAgent:
 
         messages = [{"role": "user", "content": content}]
 
+        language_temperature = 0 if mismatch_recovery_context else 0.7
         output_text = self.model.generate(
             messages=messages,
             max_new_tokens=8192,
-            temperature=0.7,
+            temperature=language_temperature,
             use_la=True
         )
 
@@ -355,7 +494,7 @@ class VLMReasoningAgent:
             output_text = self.model.generate(
                 messages=messages,
                 max_new_tokens=8192,
-                temperature=0.7,
+                temperature=language_temperature,
                 use_la=True
             )
             logger.info('Retried.')
@@ -384,7 +523,7 @@ class VLMReasoningAgent:
                 corrected_text = self.model.generate(
                     messages=messages,
                     max_new_tokens=8192,
-                    temperature=0.7,
+                    temperature=language_temperature,
                     use_la=True,
                 )
                 logger.info(
@@ -406,6 +545,131 @@ class VLMReasoningAgent:
                         occupancy_supported=True,
                     ):
                         response_data = corrected_response
+            proposed_todos, todo_update_rejections, proposal_state_version = (
+                self._preview_todo_updates(
+                response_data.get('todo_updates', []),
+                enforce_recovery_order=bool(
+                    mismatch_recovery_context
+                    and "ordered_route_rule:"
+                    in mismatch_recovery_context
+                )
+            )
+            )
+            route_order_correction = None
+            ordered_recovery_active = bool(
+                mismatch_recovery_context
+                and "ordered_route_rule:" in mismatch_recovery_context
+            )
+            if todo_update_rejections and ordered_recovery_active:
+                terminal_suffix = {
+                    len(self.todo_list) - 2,
+                    len(self.todo_list) - 1,
+                }
+                preserve_terminal_progress = (
+                    getattr(self, "route_order_corrections", 0) >= 1
+                    and response_data.get(
+                        "clarification_landmark_visibility"
+                    ) == "observed"
+                    and all(
+                        rejection["index"] in terminal_suffix
+                        for rejection in todo_update_rejections
+                    )
+                )
+                if preserve_terminal_progress:
+                    rejected_indices = {
+                        rejection["index"]
+                        for rejection in todo_update_rejections
+                    }
+                    for update in response_data.get("todo_updates", []):
+                        if (
+                            update.get("index") in rejected_indices
+                            and update.get("status") == "completed"
+                            and str(update.get("result", "")).strip()
+                        ):
+                            index = update["index"]
+                            proposed_todos[index]["status"] = "completed"
+                            proposed_todos[index]["result"] = str(
+                                update["result"]
+                            )
+                    route_order_correction = {
+                        "triggered": False,
+                        "mode": "terminal_progress_preserved",
+                        "original_action_suppressed": False,
+                        "prior_route_corrections": getattr(
+                            self, "route_order_corrections", 0
+                        ),
+                    }
+                else:
+                    self.route_order_corrections = getattr(
+                        self, "route_order_corrections", 0
+                    ) + 1
+            if (
+                todo_update_rejections
+                and ordered_recovery_active
+                and route_order_correction is None
+            ):
+                earliest_pending_index = next(
+                    (
+                        index
+                        for index, item in enumerate(self.todo_list)
+                        if item.get("status") != "completed"
+                    ),
+                    None,
+                )
+                earliest_pending = (
+                    self.todo_list[earliest_pending_index]["content"]
+                    if earliest_pending_index is not None
+                    else "the first unresolved route stage"
+                )
+                messages[0]["content"].append(
+                    {
+                        "type": "text",
+                        "text": (
+                            "ROUTE-ORDER CORRECTION: The previous response "
+                            "claimed a later route stage before its predecessor "
+                            "was completed, so its proposed navigation action "
+                            "will not be executed. Re-evaluate the same views "
+                            f"and choose an action that advances only TODO "
+                            f"[{earliest_pending_index}] '{earliest_pending}'. "
+                            "Use BACKTRACK when the current location is already "
+                            "beyond or inconsistent with that stage. Return the "
+                            "normal JSON response with todo_updates set to []."
+                        ),
+                    }
+                )
+                corrected_text = self.model.generate(
+                    messages=messages,
+                    max_new_tokens=8192,
+                    temperature=language_temperature,
+                    use_la=True,
+                )
+                logger.info("Retried LA after route-order rejection:")
+                logger.info("%s", corrected_text)
+                corrected_match = re.search(
+                    r"\{.*\}", corrected_text, re.DOTALL
+                )
+                if corrected_match is not None:
+                    try:
+                        response_data = json.loads(corrected_match.group())
+                    except json.JSONDecodeError:
+                        response_data = {}
+                else:
+                    response_data = {}
+                response_data["todo_updates"] = []
+                if not response_data.get("action"):
+                    response_data["action"] = (
+                        f"backtrack to {num_waypoints - 1}"
+                        if num_waypoints > 0
+                        else "navigate to forward"
+                    )
+                route_order_correction = {
+                    "triggered": True,
+                    "earliest_pending_index": earliest_pending_index,
+                    "earliest_pending": earliest_pending,
+                    "original_action_suppressed": True,
+                }
+            if proposal_state_version is None:
+                self.todo_list = copy.deepcopy(proposed_todos)
             action = response_data.get('action', 'navigate to forward') or ''
             progress_analysis = response_data.get('progress_analysis', '')
             legacy_reasoning = response_data.get('reasoning', '')
@@ -417,7 +681,6 @@ class VLMReasoningAgent:
             clarification_landmark_visibility = response_data.get(
                 "clarification_landmark_visibility", "unknown"
             )
-            self._apply_todo_updates(response_data.get('todo_updates', []))
             action = action.lower()
             if action.startswith('backtrack to'):
                 waypoint_id = action.split('backtrack to ')[-1].strip()
@@ -436,6 +699,12 @@ class VLMReasoningAgent:
                         'clarification_landmark_visibility': (
                             clarification_landmark_visibility
                         ),
+                        'todo_update_rejections': todo_update_rejections,
+                        'route_order_correction': route_order_correction,
+                        '_task_state_transition': {
+                            'expected_state_version': proposal_state_version,
+                            'todos': proposed_todos,
+                        },
                     }
                     self.latest_output = result
                     return result
@@ -463,6 +732,12 @@ class VLMReasoningAgent:
                 'clarification_landmark_visibility': (
                     clarification_landmark_visibility
                 ),
+                'todo_update_rejections': todo_update_rejections,
+                'route_order_correction': route_order_correction,
+                '_task_state_transition': {
+                    'expected_state_version': proposal_state_version,
+                    'todos': proposed_todos,
+                },
             }
             self.latest_output = result
             return result
@@ -590,6 +865,7 @@ class VLMReasoningAgent:
                 json_match = re.search(r'\{.*\}', output_text, re.DOTALL)
 
             if json_match:
+                terminal_stop_rejection_reason = None
                 try:
                     response_data = json.loads(json_match.group())
                 except:
@@ -599,6 +875,11 @@ class VLMReasoningAgent:
                     terminal_verification_requires_navigation,
                     terminal_verification_final_todo_completed,
                 ):
+                    terminal_stop_rejection_reason = (
+                        "terminal_verification_requires_navigation"
+                        if terminal_verification_requires_navigation
+                        else "final_todo_pending"
+                    )
                     messages[0]["content"].append(
                         {
                             "type": "text",
@@ -752,6 +1033,10 @@ class VLMReasoningAgent:
                     'raw_bbox_2d': bbox_2d,
                     'bbox_format': bbox_format
                 }
+                if terminal_stop_rejection_reason is not None:
+                    bbox["terminal_stop_rejection_reason"] = (
+                        terminal_stop_rejection_reason
+                    )
 
                 # Ensure bbox is within image bounds
                 bbox['x1'] = max(0, min(bbox['x1'], img_w - 1))
@@ -840,11 +1125,47 @@ class VLMReasoningAgent:
         # self.model.reset_stats()
         self.todo_list = None
         self.latest_output = {}
+        self.route_order_corrections = 0
 
 
 
 @baseline_registry.register_trainer(name="lavira")
 class LaViRA(BaseTrainer):
+    pending_terminal_verification_request = _CanonicalTerminalField(
+        "verification_request"
+    )
+    canonical_terminal_goal_region_label = _CanonicalTerminalField(
+        "goal_region_label"
+    )
+    terminal_verification_start_action_count = _CanonicalTerminalField(
+        "verification_start_action_count"
+    )
+    pending_terminal_stop_bbox = _CanonicalTerminalField("stop_bbox")
+    pending_terminal_visual_evidence_id = _CanonicalTerminalField(
+        "visual_evidence_id"
+    )
+    pending_terminal_source_image_sha256 = _CanonicalTerminalField(
+        "source_image_sha256"
+    )
+
+    @property
+    def instruction(self):
+        store = getattr(self, "task_state_store", None)
+        if store is not None and store.initialized:
+            return store.state.instruction
+        return getattr(self, "_instruction_fallback", "")
+
+    @instruction.setter
+    def instruction(self, value):
+        store = getattr(self, "task_state_store", None)
+        if store is not None and store.initialized:
+            if str(value) != store.state.instruction:
+                raise RuntimeError(
+                    "instruction mutation requires an objective transaction"
+                )
+            return
+        self._instruction_fallback = str(value)
+
     def __init__(self, config, r2r) -> None:
         super().__init__()
         self.backtrack_steps = 0
@@ -900,11 +1221,21 @@ class LaViRA(BaseTrainer):
         self.visited_targets = []  # List of targets the agent has identified/visited
         self.current_step = 0  # Track current step for navigation decisions
         self.navigation_action_count = 0
+        self.navigation_translation_count = 0
+        self.recovery_diagnostic_mode = str(
+            config.RECOVERY_DIAGNOSTIC.MODE
+        ).strip().lower()
+        if self.recovery_diagnostic_mode not in {
+            "off", "sliding_window_stuck", "goal_progress_lock",
+        }:
+            raise ValueError("unsupported RECOVERY_DIAGNOSTIC.MODE")
 
         # Distance thresholds for target management (in map units)
         self.target_reached_threshold = getattr(config, 'TARGET_REACHED_THRESHOLD', 15.0)
         self.collision_replan_threshold = getattr(config, 'COLLISION_REPLAN_THRESHOLD', 3)
         self.agent = VLMReasoningAgent(self.visualizer)
+        self.task_state_store = RecoveryExecutionWorkflow()
+        self.agent.set_task_state_store(self.task_state_store)
         self.trace_enabled = bool(getattr(getattr(config, "TRACE", None), "ENABLED", False))
         trace_name = getattr(getattr(config, "TRACE", None), "FILENAME", "episode_trace.jsonl")
         self.trace_path = os.path.join(config.TRACE.DIR, trace_name)
@@ -918,6 +1249,17 @@ class LaViRA(BaseTrainer):
                 "TERMINAL_CONTINUITY_ENABLED",
                 False,
             )
+        )
+        landmark_conflict_assessor = LandmarkConflictAssessor(
+            minimum_observations=(
+                self.config.LANDMARK_NOT_OBSERVED.THRESHOLD
+            ),
+            minimum_sources=(
+                self.config.LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES
+            ),
+            minimum_locations=(
+                self.config.LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS
+            ),
         )
         gate_runtime = build_evidence_gate_runtime(
             mode=gate_mode,
@@ -937,6 +1279,7 @@ class LaViRA(BaseTrainer):
             terminal_max_deferrals=(
                 config.EVIDENCE_GATE.TERMINAL_MAX_DEFERRALS
             ),
+            conflict_assessor=landmark_conflict_assessor,
         )
         gate_policy = gate_runtime.gate_policy
         self.terminal_stop_workflow = (
@@ -949,7 +1292,13 @@ class LaViRA(BaseTrainer):
             run_id=envelope_run_id,
             experiment_id=envelope_experiment_id,
             gate_policy=gate_policy,
+            conflict_aggregator=LandmarkConflictEvidenceAggregator(
+                landmark_conflict_assessor
+            ),
             terminal_continuity_enabled=terminal_continuity_enabled,
+        )
+        self.evidence_decision_workflow = EvidenceDecisionWorkflow(
+            builder=self.evidence_envelope_builder,
             terminal_stop_workflow=self.terminal_stop_workflow,
         )
         self.terminal_perception_parser = None
@@ -957,6 +1306,9 @@ class LaViRA(BaseTrainer):
         self.pending_terminal_verification_request = None
         self.canonical_terminal_goal_region_label = None
         self.terminal_verification_start_action_count = None
+        self.pending_terminal_stop_bbox = None
+        self.pending_terminal_visual_evidence_id = None
+        self.pending_terminal_source_image_sha256 = None
         if terminal_stop_enabled:
             self.terminal_perception_parser = TerminalPerceptionParser()
             self.terminal_verification_workflow = (
@@ -970,6 +1322,7 @@ class LaViRA(BaseTrainer):
         self.landmark_not_observed = False
         self.landmark_mismatch_verification_workflow = None
         self.landmark_mismatch_opportunity_recorded = False
+        self.forced_eligibility_negative_recorded = False
         self.landmark_mismatch_verification_signature = None
         self.landmark_mismatch_recovery = None
         self.dialogue_recovery = None
@@ -992,7 +1345,7 @@ class LaViRA(BaseTrainer):
             return value.detach().cpu().tolist()
         if isinstance(value, (list, tuple)):
             return [LaViRA._trace_value(item) for item in value]
-        if isinstance(value, dict):
+        if isinstance(value, Mapping):
             return {str(key): LaViRA._trace_value(item) for key, item in value.items()}
         return value
 
@@ -1009,6 +1362,81 @@ class LaViRA(BaseTrainer):
         with open(self.trace_path, "a", encoding="utf-8") as trace_file:
             trace_file.write(json.dumps(record, ensure_ascii=False) + "\n")
         logger.info(f"TRACE {event}: {payload}")
+
+    @staticmethod
+    def _expected_environment_outcome(action):
+        action = int(action)
+        if action == int(HabitatSimActions.STOP):
+            return "episode_terminal"
+        if action == int(HabitatSimActions.MOVE_FORWARD):
+            return "translation_or_blockage_observed"
+        if action in {
+            int(HabitatSimActions.TURN_LEFT),
+            int(HabitatSimActions.TURN_RIGHT),
+        }:
+            return "heading_change_observed"
+        return "environment_response_observed"
+
+    def _prepare_environment_command(self, action):
+        command = self.task_state_store.prepare_command(
+            action=int(action),
+            expected_outcome=self._expected_environment_outcome(action),
+        )
+        self._trace("canonical_command_prepared", command=command.to_dict())
+        return command
+
+    def _execute_environment_actions(self, actions, prepared_command=None):
+        """The only L3 boundary allowed to dispatch Habitat actions."""
+        action_values = {
+            int(item["action"])
+            for item in actions
+            if isinstance(item, dict) and "action" in item
+        }
+        if len(action_values) != 1 or not actions:
+            raise ValueError(
+                "one canonical command requires one shared environment action"
+            )
+        action = action_values.pop()
+        command = prepared_command or self._prepare_environment_command(action)
+        if command.action != action:
+            raise RuntimeError("prepared command action does not match dispatch")
+        def normalize_outcome(outputs):
+            first_observation, _, first_done, _ = outputs[0]
+            sensor_pose = first_observation.get("sensor_pose")
+            observations = {"done": bool(first_done)}
+            if sensor_pose is not None:
+                pose_values = tuple(float(value) for value in sensor_pose)
+                observations["sensor_pose"] = pose_values
+                if action == int(HabitatSimActions.MOVE_FORWARD):
+                    translated = self.task_state_store.translation_observed(
+                        pose_values
+                    )
+                    if translated is not None:
+                        observations["translated"] = translated
+                        observations["blocked"] = not translated
+            return {
+                "status": (
+                    "mismatched"
+                    if action == int(HabitatSimActions.STOP) and not first_done
+                    else "matched"
+                ),
+                "observations": observations,
+            }
+
+        outputs = self.task_state_store.execute_action(
+            command,
+            lambda _action: self.envs.step(actions),
+            normalize_outcome=normalize_outcome,
+        )
+        state = self.task_state_store.state
+        self._trace(
+            "canonical_action_outcome_recorded",
+            command=command.to_dict(),
+            outcome=state.last_outcome.to_dict(),
+            state_version=state.state_version,
+            progress_status=state.progress_status,
+        )
+        return outputs
 
     def _observe_high_level_decision(
         self,
@@ -1034,7 +1462,18 @@ class LaViRA(BaseTrainer):
                 f"{belief_id}:terminal:"
                 f"{self.evidence_envelope_builder.sequence}"
             )
-        observed, envelope = self.evidence_envelope_builder.observe(
+        evidence_decision_workflow = getattr(
+            self, "evidence_decision_workflow", None
+        )
+        if evidence_decision_workflow is None:
+            evidence_decision_workflow = EvidenceDecisionWorkflow(
+                builder=self.evidence_envelope_builder,
+                terminal_stop_workflow=getattr(
+                    self, "terminal_stop_workflow", None
+                ),
+            )
+            self.evidence_decision_workflow = evidence_decision_workflow
+        observed, envelope = evidence_decision_workflow.observe(
             decision=decision,
             decision_kind=decision_kind,
             episode_id=str(self.current_episode_id),
@@ -1052,6 +1491,15 @@ class LaViRA(BaseTrainer):
             active_instruction_patches=active_patches,
             decision_context=decision_context,
         )
+        transition = observed.get("_task_state_transition")
+        if isinstance(transition, dict):
+            transition["proposal_id"] = envelope.proposal.proposal_id
+            transition["expected_outcome"] = copy.deepcopy(
+                envelope.proposal.expected_outcome
+            )
+            transition["evidence_ids"] = tuple(
+                envelope.proposal.evidence_ids
+            )
         for item in (
             self.evidence_envelope_builder
             .drain_terminal_continuity_evidence()
@@ -1278,10 +1726,18 @@ class LaViRA(BaseTrainer):
                 hypothesis=hypothesis.to_dict(),
                 transition=transition.to_dict(),
             )
-        if observation.newly_detected:
+        retry_recovery = (
+            not observation.newly_detected
+            and self.task_state_store.recovery_evidence_is_actionable(
+                episode_detected=observation.episode_detected,
+                evidence_count=observation.negative_evidence_count,
+            )
+        )
+        if observation.newly_detected or retry_recovery:
             self._trace(
                 "landmark_not_observed",
                 relevant=relevant,
+                retry=bool(retry_recovery),
                 **metadata,
             )
             if self.landmark_mismatch_recovery:
@@ -1290,6 +1746,17 @@ class LaViRA(BaseTrainer):
                     .landmark_conflict_aggregate_id(
                         episode_id=str(self.current_episode_id),
                         landmark=observation.landmark,
+                    )
+                )
+                recovery_attempt_ready = (
+                    self.task_state_store.register_recovery_evidence(
+                        evidence_count=observation.negative_evidence_count,
+                        aggregate_evidence_id=aggregate_evidence_id,
+                        hypothesis_id=(
+                            f"hypothesis:{aggregate_evidence_id}"
+                            if aggregate_evidence_id is not None
+                            else None
+                        ),
                     )
                 )
                 recovery_decision = {
@@ -1321,12 +1788,22 @@ class LaViRA(BaseTrainer):
                     proposal_id=recovery_proposal_id,
                 )
                 activated = False
-                if self._candidate_executes(recovery_envelope):
-                    activated = self.landmark_mismatch_recovery.activate(
-                        source=observation.source,
-                        location_id=observation.location_id,
-                        negative_evidence_count=(
-                            observation.negative_evidence_count
+                if recovery_attempt_ready:
+                    candidate_executes = self._candidate_executes(
+                        recovery_envelope
+                    )
+                    activated = self.task_state_store.execute_recovery_activation(
+                        recovery_proposal_id,
+                        lambda: (
+                            self.landmark_mismatch_recovery.activate(
+                                source=observation.source,
+                                location_id=observation.location_id,
+                                negative_evidence_count=(
+                                    observation.negative_evidence_count
+                                ),
+                            )
+                            if candidate_executes
+                            else False
                         ),
                     )
                 if activated:
@@ -1448,13 +1925,17 @@ class LaViRA(BaseTrainer):
                             trigger="mismatch_quorum",
                             proposal_id=interaction_proposal_id,
                         )
-                    turn = (
-                        self.dialogue_recovery
-                        .answer_prepared_question(question)
-                        if request_approved
-                        else None
+                    turn = self.task_state_store.consume_recovery_answer(
+                        (interaction_proposal_id,),
+                        lambda: (
+                            self.dialogue_recovery
+                            .answer_prepared_question(question)
+                            if request_approved
+                            else None
+                        ),
                     )
                     if turn is not None:
+                        self._apply_confirmed_instruction_patch(turn)
                         self.dialogue_recovery.start_execution(
                             getattr(self, "current_step", 0)
                         )
@@ -1484,6 +1965,10 @@ class LaViRA(BaseTrainer):
                             ),
                         )
                         self._trace_finalized_outcomes()
+                else:
+                    self.task_state_store.consume_recovery_answer(
+                        (), lambda: None
+                    )
                 if (
                     self.decision_replay
                     and self.decision_replay.disable_after_recovery()
@@ -1671,6 +2156,64 @@ class LaViRA(BaseTrainer):
                 outcome_status=OutcomeStatus.MATCHED,
             )
             self._trace_finalized_outcomes()
+
+    def _apply_confirmed_instruction_patch(self, turn):
+        """Make a trusted clarification the planner's executable objective."""
+        if turn.fact_status != "confirmed" or turn.execution_target_applied:
+            return False
+
+        patch = turn.instruction_patch
+        if not hasattr(self, "task_state_store"):
+            self.task_state_store = RecoveryExecutionWorkflow()
+        if not self.task_state_store.initialized:
+            self.task_state_store.start_episode(
+                getattr(self, "current_episode_id", "unscoped"),
+                self.instruction,
+            )
+            self.task_state_store.install_todos(self.agent.todo_list or [])
+            if hasattr(self.agent, "set_task_state_store"):
+                self.agent.set_task_state_store(self.task_state_store)
+        previous_state = self.task_state_store.state
+        state = self.task_state_store.replace_confirmed_objective(
+            patch.unreliable_landmark, patch.replacement_landmark
+        )
+        self.agent.todo_list = state.todo_list()
+        turn.execution_target_applied = True
+        self._trace(
+            "confirmed_instruction_patch_applied",
+            question_index=turn.question_index,
+            unreliable_landmark=patch.unreliable_landmark,
+            replacement_landmark=patch.replacement_landmark,
+            previous_objective_id=previous_state.objective_id,
+            objective_id=state.objective_id,
+            state_version=state.state_version,
+            route_version=state.route_version,
+        )
+        return True
+
+    def _commit_decision_task_state(self, decision, *, authorized=True):
+        transition = decision.pop("_task_state_transition", None)
+        if transition is None:
+            return
+        expected_version = transition.get("expected_state_version")
+        if expected_version is None:
+            return
+        previous_state = self.task_state_store.state
+        state = self.task_state_store.commit_todos(
+            transition["todos"],
+            expected_state_version=expected_version,
+            authorized=authorized,
+            proposal_id=transition.get("proposal_id", ""),
+            expected_outcome=transition.get("expected_outcome", {}),
+            evidence_ids=tuple(transition.get("evidence_ids", ())),
+        )
+        self._trace(
+            "canonical_task_state_committed",
+            objective_id=state.objective_id,
+            previous_state_version=previous_state.state_version,
+            state_version=state.state_version,
+            route_version=state.route_version,
+        )
 
     def _trace_dialogue_validation(
         self,
@@ -2015,6 +2558,27 @@ class LaViRA(BaseTrainer):
                 metric,
                 directive=terminal_directive,
             )
+        if (
+            self.dialogue_recovery is not None
+            and self.dialogue_recovery.active_fact_status == "confirmed"
+        ):
+            recovery_outcome = (
+                "recovery_success"
+                if bool(metric["success"])
+                else (
+                    "reached_goal_but_stop_failed"
+                    if bool(metric["oracle_success"])
+                    else "replacement_navigation_failed"
+                )
+            )
+            metric["recovery_outcome"] = recovery_outcome
+            self._trace(
+                "recovery_outcome_classified",
+                outcome=recovery_outcome,
+                success=bool(metric["success"]),
+                oracle_success=bool(metric["oracle_success"]),
+                distance_to_goal=metric["distance_to_goal"],
+            )
         self.state_eps[ep_id] = metric
         if self.decision_replay:
             self.decision_replay.validate_episode_end()
@@ -2293,7 +2857,11 @@ class LaViRA(BaseTrainer):
         self.pending_terminal_verification_request = None
         self.canonical_terminal_goal_region_label = None
         self.terminal_verification_start_action_count = None
+        self.pending_terminal_stop_bbox = None
+        self.pending_terminal_visual_evidence_id = None
+        self.pending_terminal_source_image_sha256 = None
         self.landmark_mismatch_opportunity_recorded = False
+        self.forced_eligibility_negative_recorded = False
         self.landmark_mismatch_verification_signature = None
         if self.terminal_stop_workflow is not None:
             self.terminal_stop_workflow.reset_episode(
@@ -2315,8 +2883,12 @@ class LaViRA(BaseTrainer):
             self.current_episode_id,
             injections,
         )
-        self.instruction = injection_result.effective_instruction
-        self.original_instruction = self.instruction
+        effective_instruction = injection_result.effective_instruction
+        self.original_instruction = effective_instruction
+        self.task_state_store.start_episode(
+            self.current_episode_id, effective_instruction
+        )
+        self.agent.todo_list = None
         injected_landmark = (
             injection_result.injection.injected_landmark
             if injection_result.applied and injection_result.injection
@@ -2392,6 +2964,7 @@ class LaViRA(BaseTrainer):
             unreliable_landmark=injected_landmark,
             replacement_landmark=original_landmark,
             max_questions=self.config.DIALOGUE_RECOVERY.MAX_QUESTIONS,
+            trust_answer=self.config.DIALOGUE_RECOVERY.TRUST_ANSWER,
         )
         if injection_result.applied:
             logger.info(
@@ -2427,6 +3000,7 @@ class LaViRA(BaseTrainer):
                 "max_execution_steps": (
                     self.config.DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS
                 ),
+                "trust_answer": self.config.DIALOGUE_RECOVERY.TRUST_ANSWER,
             },
             decision_replay=(
                 self.decision_replay.trace_metadata()
@@ -2457,7 +3031,7 @@ class LaViRA(BaseTrainer):
             actions = []
             for _ in range(self.config.NUM_ENVIRONMENTS):
                 actions.append({"action": HabitatSimActions.TURN_LEFT})
-            outputs = self.envs.step(actions)
+            outputs = self._execute_environment_actions(actions)
             obs, _, dones, infos = [list(x) for x in zip(*outputs)]
             self.current_step = step
             if dones[0]:
@@ -2629,10 +3203,16 @@ class LaViRA(BaseTrainer):
                     map_resolution_cm=self.resolution,
                     map_shape=self.map_shape,
                     traversable_cells=traversable_cells,
+                    agent_radius_m=float(
+                        self.config.TASK_CONFIG.SIMULATOR.AGENT_0.RADIUS
+                    ),
                     decision_context={
                         "pose": tuple(current_pose),
                         "navigation_action_count": (
                             self.navigation_action_count
+                        ),
+                        "navigation_translation_count": (
+                            self.navigation_translation_count
                         ),
                     },
                 )
@@ -2644,6 +3224,59 @@ class LaViRA(BaseTrainer):
                 reason=str(error),
             )
             return None
+        canonical_state = self.task_state_store.state
+        if canonical_state.executable_objective is not None:
+            landmark_item = next(
+                item
+                for item in bundle.visual_items
+                if item.claim.get("predicate") == "visible_in_image"
+            )
+            footprint = tuple(
+                bundle.geometry_items[0].observation.get(
+                    "persistent_footprint_cells", ()
+                )
+            )
+            if (
+                parsed.visual_observation.landmark_visible
+                and footprint
+            ):
+                canonical_state = (
+                    self.task_state_store.ground_executable_objective(
+                        expected_objective_id=canonical_state.objective_id,
+                        expected_route_version=canonical_state.route_version,
+                        target_entity_id=(
+                            "entity:"
+                            + parsed.visual_observation.landmark_label
+                            .casefold()
+                            .replace(" ", "-")
+                        ),
+                        target_instance_id=(
+                            "instance:" + landmark_item.evidence_id
+                        ),
+                        goal_region_label=(
+                            parsed.visual_observation.goal_region_label
+                        ),
+                        target_footprint=footprint,
+                        grounding_evidence_ids=tuple(
+                            item.evidence_id
+                            for item in (
+                                *bundle.visual_items,
+                                *bundle.geometry_items,
+                            )
+                        ),
+                    )
+                )
+                self._trace(
+                    "canonical_objective_grounded",
+                    objective_id=canonical_state.objective_id,
+                    route_version=canonical_state.route_version,
+                    state_version=canonical_state.state_version,
+                    target_instance_id=(
+                        canonical_state.executable_objective
+                        .target_instance_id
+                    ),
+                    target_footprint_cell_count=len(footprint),
+                )
         self._trace(
             "terminal_evidence_recorded",
             depth_sample_count=bundle.depth_sample_count,
@@ -2677,10 +3310,109 @@ class LaViRA(BaseTrainer):
                         np.asarray(self.traversable).astype(bool)
                     )
                 ),
+                excluded_navigation_cells=(
+                    MapCell(row=row, column=column)
+                    for column, row in (
+                        self.task_state_store
+                        .blocked_cells_for_current_revision()
+                    )
+                ),
+                agent_radius_m=float(
+                    self.config.TASK_CONFIG.SIMULATOR.AGENT_0.RADIUS
+                ),
             )
         )
         self._trace("terminal_occupancy_context", **status)
         return status
+
+    @staticmethod
+    def _terminal_reproposal_ready(occupancy_status, pending_stop_bbox):
+        return bool(
+            pending_stop_bbox
+            and occupancy_status is not None
+            and occupancy_status.get("relation") == "supports"
+        )
+
+    def _record_terminal_occupancy_recheck(self, current_pose, bbox):
+        if (
+            self.pending_terminal_visual_evidence_id is None
+            or self.pending_terminal_source_image_sha256 is None
+            or self.canonical_terminal_goal_region_label is None
+        ):
+            return None
+        intrinsics = self._get_camera_intrinsics()
+        traversable_cells = tuple(
+            MapCell(row=int(row), column=int(column))
+            for row, column in np.argwhere(
+                np.asarray(self.traversable).astype(bool)
+            )
+        )
+        geometry_items = (
+            self.evidence_envelope_builder.record_goal_region_geometry(
+                observation=GoalRegionGeometryObservation(
+                    observation_id=(
+                        f"terminal-occupancy-recheck:"
+                        f"{self.current_episode_id}:{self.current_step}"
+                    ),
+                    goal_region_label=(
+                        self.canonical_terminal_goal_region_label
+                    ),
+                    source_visual_evidence_id=(
+                        self.pending_terminal_visual_evidence_id
+                    ),
+                    source_image_sha256=(
+                        self.pending_terminal_source_image_sha256
+                    ),
+                    depth_samples=(),
+                    camera_intrinsics=CameraIntrinsics(
+                        fx=float(intrinsics[0, 0]),
+                        fy=float(intrinsics[1, 1]),
+                        cx=float(intrinsics[0, 2]),
+                        cy=float(intrinsics[1, 2]),
+                    ),
+                    camera_pose=tuple(current_pose),
+                    current_agent_pose=tuple(current_pose),
+                    map_resolution_cm=self.resolution,
+                    map_shape=self.map_shape,
+                    traversable_cells=traversable_cells,
+                    agent_radius_m=float(
+                        self.config.TASK_CONFIG.SIMULATOR.AGENT_0.RADIUS
+                    ),
+                ),
+                episode_id=self.current_episode_id,
+                step=self.current_step,
+            )
+        )
+        self.evidence_envelope_builder.record_terminal_continuity_for_stop(
+            decision=bbox,
+            episode_id=self.current_episode_id,
+            step=self.current_step,
+            decision_context={
+                "pose": tuple(current_pose),
+                "navigation_action_count": self.navigation_action_count,
+                "navigation_translation_count": (
+                    self.navigation_translation_count
+                ),
+            },
+        )
+        aggregate = (
+            self.evidence_envelope_builder.record_terminal_evidence_aggregate(
+                episode_id=self.current_episode_id,
+                step=self.current_step,
+                goal_region_label=(
+                    self.canonical_terminal_goal_region_label
+                ),
+            )
+        )
+        self._trace(
+            "terminal_occupancy_recheck_recorded",
+            geometry_evidence_ids=[
+                item.evidence_id for item in geometry_items
+            ],
+            aggregate_evidence_id=aggregate.evidence_id,
+            aggregate_relation=aggregate.relation.value,
+        )
+        return aggregate
 
     @staticmethod
     def _terminal_recovery_target(occupancy_status):
@@ -2690,6 +3422,8 @@ class LaViRA(BaseTrainer):
         ):
             return None
         cell = occupancy_status.get(
+            "nearest_terminal_navigation_cell"
+        ) or occupancy_status.get(
             "nearest_traversable_footprint_cell"
         )
         if cell is None:
@@ -2698,11 +3432,31 @@ class LaViRA(BaseTrainer):
         return int(column), int(row)
 
     @staticmethod
-    def _terminal_geometry_target_requires_reverification(
-        active,
-        navigation_action,
+    def _navigation_planner_stop_requires_reobservation(navigation_action):
+        return int(navigation_action) == 0
+
+    @staticmethod
+    def _final_todo_completed(todo_list, *, todo_progress_status=None):
+        return bool(
+            (
+                not todo_list
+                or todo_list[-1].get("status") == "completed"
+            )
+            and (
+                todo_progress_status is None
+                or todo_progress_status in {"proposed", "grounded"}
+            )
+        )
+
+    @staticmethod
+    def _precision_navigation_active(
+        terminal_navigation_active,
+        pending_terminal_verification_request,
     ):
-        return bool(active) and int(navigation_action) == 0
+        return bool(
+            terminal_navigation_active
+            or pending_terminal_verification_request is not None
+        )
 
     @staticmethod
     def _downgrade_invalid_terminal_stop(
@@ -2729,6 +3483,13 @@ class LaViRA(BaseTrainer):
         )
 
     @staticmethod
+    def _terminal_stop_has_grounding_authority(terminal_control):
+        return bool(
+            terminal_control is not None
+            and terminal_control.accept_candidate_stop
+        )
+
+    @staticmethod
     def _select_bbox_target_pixel(bbox, depth_image, max_depth=5.0):
         """Choose a relatively distant valid depth pixel inside a bbox."""
         image_height, image_width = depth_image.shape[:2]
@@ -2750,6 +3511,13 @@ class LaViRA(BaseTrainer):
         pixel = (int(global_x[best]), int(global_y[best]))
         return pixel, float(depth_image[pixel[1], pixel[0]])
 
+    def _legacy_replay_invalid_depth_target(self):
+        """Preserve the frozen prefix; live execution must fail closed."""
+        replay = self.decision_replay
+        if replay is not None and replay.active and not replay.exhausted:
+            return np.array([12.0, 12.0], dtype=np.float32)
+        return None
+
     def get_panorama(self, obs: Observations, step: int):
         """
         Turn around(12 turns) to get panorama
@@ -2759,7 +3527,7 @@ class LaViRA(BaseTrainer):
 
         for turn_step in range(1, 12 + 1):
             turn_action = [{"action": HabitatSimActions.TURN_LEFT}]  # 30 deg
-            turn_outputs = self.envs.step(turn_action)
+            turn_outputs = self._execute_environment_actions(turn_action)
             turn_obs, _, turn_dones, turn_infos = [list(x) for x in zip(*turn_outputs)]
 
             if turn_dones[0]:
@@ -2805,18 +3573,119 @@ class LaViRA(BaseTrainer):
 
         # --- Initialize ---
         action_list = []
-        going_to_stop = False
-        panorama_got = False
-        navigate_or_not = False
+        queued_stop_command = None
         collided = 0
         search_destination = False
         current_pose = full_pose[0] if full_pose is not None else None
 
-        target_map_x, target_map_y = None, None
-        terminal_geometry_target_active = False
+        def navigation_target():
+            return self.task_state_store.state.navigation_target or (
+                None,
+                None,
+            )
+
+        def set_navigation_target(target, *, step, terminal=False):
+            try:
+                directive = self.task_state_store.set_runtime_navigation_target(
+                    target, step=step, terminal=terminal
+                )
+            except RuntimeError as error:
+                if "blocked target" not in str(error):
+                    raise
+                self._trace(
+                    "blocked_navigation_target_rejected",
+                    target=target,
+                    spatial_revision=(
+                        self.task_state_store.state.spatial_revision
+                    ),
+                )
+                return None, None
+            return directive.target_xy or (None, None)
+
+        def clear_navigation_target(reason):
+            self.task_state_store.clear_navigation_target(reason=reason)
+            return None, None
+
+        self.task_state_store.clear_navigation_target(reason="episode_start")
+        target_map_x, target_map_y = navigation_target()
 
         max_steps_to_target = 30  # Renavigate after 30 steps
-        target_set_step = None  # Record the steps after target set
+        active_route_version = self.task_state_store.state.route_version
+
+        def queue_stop():
+            nonlocal queued_stop_command
+            if queued_stop_command is None:
+                queued_stop_command = self._prepare_environment_command(
+                    HabitatSimActions.STOP
+                )
+            action_list.append(int(HabitatSimActions.STOP))
+
+        def install_terminal_snapshot(
+            envelope,
+            stop_bbox,
+            *,
+            require_terminal_evidence,
+            ground_todo_progress,
+        ):
+            proposal = envelope.proposal
+            terminal_payload = stop_bbox.get("terminal_evidence")
+            goal_region_label = (
+                terminal_payload.get("goal_region_label")
+                if isinstance(terminal_payload, dict)
+                else None
+            ) or self.canonical_terminal_goal_region_label or stop_bbox.get(
+                "target"
+            )
+            gate_result = getattr(envelope, "gate_result", None)
+            authority_id = (
+                f"authority:{proposal.proposal_id}:"
+                f"{getattr(gate_result, 'policy_id', 'decision-boundary')}"
+            )
+            if ground_todo_progress:
+                self.task_state_store.ground_todo_with_terminal_authority(
+                    terminal_proposal_id=proposal.proposal_id,
+                    terminal_evidence_ids=tuple(proposal.evidence_ids),
+                    authority_id=authority_id,
+                )
+            install_snapshot = (
+                self.task_state_store.install_terminal_proposal
+                if require_terminal_evidence
+                else self.task_state_store.install_observed_terminal_proposal
+            )
+            state = install_snapshot(
+                proposal_id=proposal.proposal_id,
+                evidence_ids=tuple(proposal.evidence_ids),
+                authority_id=authority_id,
+                goal_region_label=goal_region_label,
+                stop_bbox=stop_bbox,
+            )
+            self._trace(
+                "terminal_snapshot_installed",
+                proposal_id=proposal.proposal_id,
+                snapshot_digest=state.terminal_state.snapshot.digest,
+            )
+
+        def invalidate_stale_route_state():
+            nonlocal target_map_x, target_map_y
+            nonlocal active_route_version
+            state = self.task_state_store.state
+            if state.route_version == active_route_version:
+                return False
+            action_list.clear()
+            self.task_state_store.reset_navigation_route()
+            target_map_x, target_map_y = navigation_target()
+            self.pending_terminal_verification_request = None
+            self.pending_terminal_stop_bbox = None
+            self.pending_terminal_visual_evidence_id = None
+            self.pending_terminal_source_image_sha256 = None
+            active_route_version = state.route_version
+            self._trace(
+                "stale_route_state_invalidated",
+                objective_id=state.objective_id,
+                state_version=state.state_version,
+                route_version=state.route_version,
+            )
+            return True
 
         # Initial map status
         full_map = self.mapping_module.get_full_map()
@@ -2824,7 +3693,6 @@ class LaViRA(BaseTrainer):
         for step in range(12, self.max_step):
             # import sys
             # sys.stdout.flush()
-            # logger.info(action_list, panorama_got)
             # =================================================================
             # 1. (ANALYZE STATE for step N)
             #
@@ -2832,6 +3700,7 @@ class LaViRA(BaseTrainer):
             if dones[0]:
                 self._calculate_metric(infos)
                 return
+            invalidate_stale_route_state()
             self.visualizer.instruction = self.instruction
             self.visualizer.destination = self.destination
             self.visualizer._action = self._action
@@ -2883,9 +3752,17 @@ class LaViRA(BaseTrainer):
                     self._calculate_metric(infos)
                     return
 
-            position = current_pose[:2] * 100 / self.resolution
-            agent_map_x, agent_map_y = int(position[0]), int(position[1])
-            self._trace("step_state", pose=current_pose, agent_map=[agent_map_x, agent_map_y], target_map=[target_map_x, target_map_y], queued_actions=list(action_list), panorama_ready=panorama_got, awaiting_vision_target=navigate_or_not, stopping=going_to_stop, visited_waypoints=len(self.visited_targets))
+            agent_cell = self.task_state_store.pose_to_grid_cell(
+                current_pose,
+                map_resolution_cm=self.resolution,
+                map_shape=tuple(self.map_shape),
+            )
+            if agent_cell is None:
+                raise RuntimeError("current pose is outside canonical map")
+            agent_map_y, agent_map_x = agent_cell
+            navigation_runtime = self.task_state_store.state.navigation_runtime
+            target_map_x, target_map_y = navigation_target()
+            self._trace("step_state", pose=current_pose, agent_map=[agent_map_x, agent_map_y], target_map=[target_map_x, target_map_y], queued_actions=list(action_list), navigation_phase=navigation_runtime.phase.value, visited_waypoints=len(self.visited_targets))
             # logger.info("full pose: ", current_pose)
 
             self.visualizer._save_rgb_frame(
@@ -2909,55 +3786,137 @@ class LaViRA(BaseTrainer):
                 # or incomplete in the learned traversibility map. Repeating the
                 # same blocked forward action cannot improve the map or policy
                 # state, so abandon that target and request a fresh observation.
+                navigation_runtime = self.task_state_store.state.navigation_runtime
+                replan_reason = self.task_state_store.navigation_replan_reason(
+                    consecutive_low_displacement=collided,
+                    collision_threshold=self.collision_replan_threshold,
+                )
                 if (
-                    collided >= self.collision_replan_threshold
+                    replan_reason is not None
                     and target_map_x is not None
                     and target_map_y is not None
                 ):
                     self._trace(
-                        "collision_replan",
+                        "terminal_navigation_cycle_replan"
+                        if replan_reason == "terminal_two_cell_cycle"
+                        else "collision_replan",
                         consecutive_low_displacement=int(collided),
                         abandoned_target=[target_map_x, target_map_y],
+                        translation_cells=list(
+                            navigation_runtime.translation_cells
+                        ),
                     )
-                    if self.visited_targets:
-                        self.visited_targets.pop()
-                    panorama_got = False
-                    navigate_or_not = False
-                    target_map_x, target_map_y = None, None
-                    terminal_geometry_target_active = False
-                    target_set_step = None
+                    terminal_navigation = (
+                        navigation_runtime.phase
+                        is NavigationPhase.TERMINAL_NAVIGATING
+                    )
+                    recovery_target = None
+                    occupancy_status = None
+                    if terminal_navigation:
+                        occupancy_status = self._terminal_occupancy_status(
+                            current_pose
+                        )
+                        recovery_target = self._terminal_recovery_target(
+                            occupancy_status
+                        )
+                    if not terminal_navigation:
+                        if self.visited_targets:
+                            self.visited_targets.pop()
+                    previous_target = [target_map_x, target_map_y]
+                    directive = self.task_state_store.replan_terminal_navigation(
+                        blocked_target_xy=(target_map_x, target_map_y),
+                        replacement_target_xy=recovery_target,
+                        step=step,
+                        reason=replan_reason,
+                    )
+                    target_map_x, target_map_y = navigation_target()
+                    if directive.target_xy is not None:
+                        self._trace(
+                            "terminal_geometry_target_refreshed",
+                            reason=replan_reason,
+                            previous_target=previous_target,
+                            target_map=[target_map_x, target_map_y],
+                            source_cell=occupancy_status[
+                                "nearest_terminal_navigation_cell"
+                            ],
+                            distance_m=occupancy_status.get(
+                                "nearest_traversable_footprint_distance_m"
+                            ),
+                        )
                     collided = 0
 
                 # Timeout
-                if target_map_x is not None and target_map_y is not None and target_set_step is not None:
-                    steps_since_target_set = step - target_set_step
-                    if steps_since_target_set >= max_steps_to_target:
-                        # logger.info(f"Target timeout: {steps_since_target_set} steps since target set, exceeding {max_steps_to_target} limit.")
-
-                        if len(self.visited_targets) > 0:
-                            self.visited_targets.pop()
-
-                        # Step 4: Reset
-                        panorama_got = False
-                        navigate_or_not = False
-                        target_map_x, target_map_y = None, None
-                        terminal_geometry_target_active = False
-                        target_set_step = None
-                        # logger.info("Reset navigation state due to timeout.")
+                if (
+                    target_map_x is not None
+                    and target_map_y is not None
+                    and self.task_state_store.navigation_timed_out(
+                        step=step, max_steps=max_steps_to_target
+                    )
+                ):
+                        navigation_runtime = self.task_state_store.state.navigation_runtime
+                        terminal_navigation = (
+                            navigation_runtime.phase
+                            is NavigationPhase.TERMINAL_NAVIGATING
+                        )
+                        recovery_target = None
+                        occupancy_status = None
+                        if terminal_navigation:
+                            occupancy_status = self._terminal_occupancy_status(
+                                current_pose
+                            )
+                            recovery_target = self._terminal_recovery_target(
+                                occupancy_status
+                            )
+                        if not terminal_navigation:
+                            if len(self.visited_targets) > 0:
+                                self.visited_targets.pop()
+                        previous_target = [target_map_x, target_map_y]
+                        directive = self.task_state_store.replan_terminal_navigation(
+                            blocked_target_xy=(target_map_x, target_map_y),
+                            replacement_target_xy=recovery_target,
+                            step=step,
+                            reason="navigation_timeout",
+                        )
+                        target_map_x, target_map_y = navigation_target()
+                        collided = 0
+                        if directive.target_xy is not None:
+                            self._trace(
+                                "terminal_geometry_target_refreshed",
+                                previous_target=previous_target,
+                                target_map=[target_map_x, target_map_y],
+                                source_cell=occupancy_status[
+                                    "nearest_terminal_navigation_cell"
+                                ],
+                                distance_m=occupancy_status.get(
+                                    "nearest_traversable_footprint_distance_m"
+                                ),
+                            )
 
                 # Check if arrival
                 if target_map_x is not None and target_map_y is not None:
-                    distance_to_target = np.sqrt((target_map_x - agent_map_x) ** 2 + (target_map_y - agent_map_y) ** 2)
                     # logger.info(f"Agent: ({agent_map_x}, {agent_map_y}), Target: ({target_map_x}, {target_map_y})")
-                    # logger.info(f"Distance to target: {distance_to_target:.2f} (threshold: {self.target_reached_threshold})")
-                    reached_threshold = (
-                        1.0
-                        if terminal_geometry_target_active
-                        else self.target_reached_threshold
+                    precision_navigation_active = (
+                        self.task_state_store.state.navigation_runtime.phase
+                        is NavigationPhase.TERMINAL_NAVIGATING
                     )
-                    if distance_to_target < reached_threshold:
-                        # logger.info(f"Target reached! Distance: {distance_to_target:.2f}")
-
+                    target_reached = (
+                        self.task_state_store.navigation_target_reached(
+                        (agent_map_y, agent_map_x),
+                        (target_map_y, target_map_x),
+                        precision_navigation=precision_navigation_active,
+                        normal_threshold_cells=self.target_reached_threshold,
+                        )
+                    )
+                    occupancy_status = (
+                        self._terminal_occupancy_status(current_pose)
+                        if precision_navigation_active
+                        else None
+                    )
+                    directive = self.task_state_store.navigation_arrival(
+                        target_reached=target_reached,
+                        occupancy_status=occupancy_status,
+                    )
+                    if directive.state.phase is NavigationPhase.PANORAMA:
                         # Check arrival image
                         if len(self.visited_targets) > 0:
                             dist_calc = lambda target: np.sqrt(
@@ -2971,18 +3930,15 @@ class LaViRA(BaseTrainer):
                                     break
 
                         # Step 4: Reset status
-                        panorama_got = False
-                        navigate_or_not = False
-                        target_map_x, target_map_y = None, None
-                        terminal_geometry_target_active = False
-                        target_set_step = None
+                        target_map_x, target_map_y = navigation_target()
                         # logger.info("Reset navigation state - target reached.")
 
                 # Step 1: No target and haven't got the panorama -> turn around first“当前还没有具体目标、需要先看一圈再决定方向”的情况
-                if target_map_x is None and not panorama_got and going_to_stop:
+                navigation_phase = self.task_state_store.state.navigation_runtime.phase
+                if target_map_x is None and navigation_phase is NavigationPhase.STOP_PENDING:
                     # logger.info('Final stop.')
-                    action_list.append(0)  # STOP action
-                elif target_map_x is None and not navigate_or_not:
+                    queue_stop()
+                elif target_map_x is None and navigation_phase is NavigationPhase.PANORAMA:
                     # logger.info("Step 1: Getting panorama and deciding navigation direction...")
                     current_rgb = obs[0]['rgb'].copy()
 
@@ -3006,6 +3962,32 @@ class LaViRA(BaseTrainer):
                     landmark_relevant_before_language_decision = (
                         self._landmark_observation_is_relevant()
                     )
+                    force_negative_source = None
+                    if (
+                        self.config.LANDMARK_NOT_OBSERVED
+                        .FORCE_AT_REPLAY_EXHAUSTION
+                        and self.decision_replay is not None
+                        and not self.decision_replay.should_replay()
+                    ):
+                        force_negative_source = "replay_exhaustion_boundary"
+                    elif (
+                        landmark_relevant_before_language_decision
+                        and self.config.LANDMARK_NOT_OBSERVED
+                        .FORCE_AT_ELIGIBILITY_BOUNDARY
+                    ):
+                        force_negative_source = "eligibility_boundary"
+                    if (
+                        force_negative_source is not None
+                        and not self.forced_eligibility_negative_recorded
+                    ):
+                        self.forced_eligibility_negative_recorded = True
+                        self._record_landmark_observation(
+                            visibility="not_observed",
+                            source=force_negative_source,
+                            location_id=waypoint_id,
+                            relevant=True,
+                        )
+                    invalidate_stale_route_state()
                     terminal_occupancy_status = (
                         self._terminal_occupancy_status(current_pose)
                     )
@@ -3050,8 +4032,12 @@ class LaViRA(BaseTrainer):
                             "navigation_action_count": (
                                 self.navigation_action_count
                             ),
+                            "navigation_translation_count": (
+                                self.navigation_translation_count
+                            ),
                         },
                     )
+                    self._commit_decision_task_state(decision)
                     self._trace(
                         "language_action_decision",
                         waypoint_id=waypoint_id,
@@ -3086,17 +4072,18 @@ class LaViRA(BaseTrainer):
                     if decision.get('action', 'NAVIGATE') == 'BACKTRACK':
                         target_waypoint_id = decision.get('waypoint', 0)
                         if isinstance(target_waypoint_id, int) and target_waypoint_id < len(self.visited_targets) - 1:
-                            target_map_x, target_map_y = self.visited_targets[target_waypoint_id]['world_coords']
-                            terminal_geometry_target_active = False
+                            target_map_x, target_map_y = set_navigation_target(
+                                self.visited_targets[target_waypoint_id]['world_coords'],
+                                step=step,
+                            )
                             self.visited_targets.pop()  # remove unfinished waypoint
                             # (f"Backtracking to waypoint {target_waypoint_id} at ({target_map_x}, {target_map_y})")
                             self.visited_targets = self.visited_targets[:target_waypoint_id + 1]
                         else:
                             # logger.info("Invalid waypoint ID for backtrack, continuing with navigation")
                             decision['action'] = 'NAVIGATE'
-                        panorama_got = True
                     if decision.get('action', 'NAVIGATE') == 'NAVIGATE':
-                        navigate_or_not = True
+                        self.task_state_store.await_navigation_target()
                         direction = decision.get('direction', 'forward')
                         progress_analysis = replay_safe_progress_analysis(
                             decision,
@@ -3133,16 +4120,23 @@ class LaViRA(BaseTrainer):
                         elif direction == 'behind':
                             action_list.extend([2] * 6)  # left 6*30
 
-                        panorama_got = True
                         # logger.info(f"Step 1 completed: Direction decision = {direction}, added turn actions")
 
                 # Step 2: After getting to the right direction, query_llm to get target position
-                elif target_map_x is None and panorama_got and not action_list:
+                elif (
+                    target_map_x is None
+                    and self.task_state_store.state.navigation_runtime.phase
+                    is NavigationPhase.TARGET_SELECTION
+                    and not action_list
+                ):
                     # logger.info("Step 2: Querying LLM for specific target...")
 
                     progress_analysis = self.visited_targets[-1].get('progress_analysis', '')
                     landmark_observation_relevant = (
                         self._landmark_observation_is_relevant()
+                    )
+                    terminal_occupancy_status = (
+                        self._terminal_occupancy_status(current_pose)
                     )
 
                     bbox = self.agent.query_llm(
@@ -3171,9 +4165,7 @@ class LaViRA(BaseTrainer):
                                     and self.navigation_action_count
                                     > self.terminal_verification_start_action_count
                                 ),
-                                self._terminal_occupancy_status(
-                                    current_pose
-                                ),
+                                terminal_occupancy_status,
                             )
                         ),
                         terminal_verification_requires_navigation=(
@@ -3185,15 +4177,57 @@ class LaViRA(BaseTrainer):
                             <= self.terminal_verification_start_action_count
                         ),
                         terminal_verification_final_todo_completed=(
-                            self.pending_terminal_verification_request is None
-                            or not self.agent.todo_list
-                            or self.agent.todo_list[-1].get("status")
-                            == "completed"
+                            self._final_todo_completed(
+                                self.agent.todo_list,
+                                todo_progress_status=(
+                                    self.task_state_store.state
+                                    .todo_progress_status
+                                ),
+                            )
                         ),
                         terminal_evidence_enabled=(
                             self.terminal_stop_workflow is not None
                         ),
                     )
+                    if bbox.get("terminal_stop_rejection_reason"):
+                        self._trace(
+                            "terminal_stop_rejected_before_evidence",
+                            reason=bbox[
+                                "terminal_stop_rejection_reason"
+                            ],
+                            final_todo_completed=(
+                                self._final_todo_completed(
+                                    self.agent.todo_list,
+                                    todo_progress_status=(
+                                        self.task_state_store.state
+                                        .todo_progress_status
+                                    ),
+                                )
+                            ),
+                            terminal_verification_pending=(
+                                self.pending_terminal_verification_request
+                                is not None
+                            ),
+                        )
+                    terminal_reproposal = self._terminal_reproposal_ready(
+                        terminal_occupancy_status,
+                        self.pending_terminal_stop_bbox,
+                    )
+                    if terminal_reproposal:
+                        bbox = copy.deepcopy(
+                            self.pending_terminal_stop_bbox
+                        )
+                        self._record_terminal_occupancy_recheck(
+                            current_pose,
+                            bbox,
+                        )
+                        self._trace(
+                            "terminal_stop_reproposed_after_occupancy",
+                            original_proposal_id=(
+                                self.pending_terminal_verification_request
+                                .proposal_id
+                            ),
+                        )
                     dialogue_stop_accepted = None
                     if (
                         self.terminal_stop_workflow is not None
@@ -3202,7 +4236,7 @@ class LaViRA(BaseTrainer):
                         dialogue_stop_accepted = (
                             self._validate_dialogue_stop_proposal(
                                 bbox,
-                                goal_region_supported=False,
+                                goal_region_supported=terminal_reproposal,
                             )
                         )
                         if not dialogue_stop_accepted:
@@ -3212,13 +4246,15 @@ class LaViRA(BaseTrainer):
                                 "clarification validation"
                             )
                     terminal_evidence_bundle = (
-                        self._record_terminal_stop_evidence(
+                        None
+                        if terminal_reproposal
+                        else self._record_terminal_stop_evidence(
                             bbox=bbox,
                             observation=obs[0],
                             current_pose=current_pose,
                         )
                     )
-                    if self._downgrade_invalid_terminal_stop(
+                    if not terminal_reproposal and self._downgrade_invalid_terminal_stop(
                         bbox,
                         self.terminal_stop_workflow is not None,
                         terminal_evidence_bundle,
@@ -3237,6 +4273,9 @@ class LaViRA(BaseTrainer):
                                 "navigation_action_count": (
                                     self.navigation_action_count
                                 ),
+                                "navigation_translation_count": (
+                                    self.navigation_translation_count
+                                ),
                             },
                         )
                     )
@@ -3247,7 +4286,7 @@ class LaViRA(BaseTrainer):
                         == "STOP"
                     ):
                         terminal_directive = (
-                            self.evidence_envelope_builder
+                            self.evidence_decision_workflow
                             .terminal_stop_directive_for(
                                 terminal_envelope.proposal.proposal_id
                             )
@@ -3275,6 +4314,21 @@ class LaViRA(BaseTrainer):
                         )
                         self.terminal_verification_start_action_count = (
                             self.navigation_action_count
+                        )
+                        visual_region_item = next(
+                            item
+                            for item in terminal_evidence_bundle.visual_items
+                            if item.claim.get("predicate")
+                            == "identified_in_image"
+                        )
+                        self.pending_terminal_stop_bbox = copy.deepcopy(bbox)
+                        self.pending_terminal_visual_evidence_id = (
+                            visual_region_item.evidence_id
+                        )
+                        self.pending_terminal_source_image_sha256 = (
+                            visual_region_item.provenance.get(
+                                "source_image_sha256"
+                            )
                         )
                         self._trace(
                             "terminal_verification_requested",
@@ -3321,8 +4375,6 @@ class LaViRA(BaseTrainer):
                             and self.decision_replay
                             .disable_after_terminal_deferral()
                         )
-                        panorama_got = False
-                        navigate_or_not = False
                         occupancy_status = self._terminal_occupancy_status(
                             current_pose
                         )
@@ -3330,9 +4382,9 @@ class LaViRA(BaseTrainer):
                             occupancy_status
                         )
                         if recovery_target is not None:
-                            target_map_x, target_map_y = recovery_target
-                            terminal_geometry_target_active = True
-                            target_set_step = step
+                            target_map_x, target_map_y = set_navigation_target(
+                                recovery_target, step=step, terminal=True
+                            )
                             self._trace(
                                 "terminal_geometry_target_selected",
                                 target_map=[
@@ -3341,7 +4393,7 @@ class LaViRA(BaseTrainer):
                                 ],
                                 source_cell=(
                                     occupancy_status[
-                                        "nearest_traversable_footprint_cell"
+                                        "nearest_terminal_navigation_cell"
                                     ]
                                 ),
                                 distance_m=occupancy_status.get(
@@ -3393,9 +4445,15 @@ class LaViRA(BaseTrainer):
                         self.recovery_terminal_reason = (
                             terminal_directive.terminal_reason
                         )
-                        going_to_stop = True
-                        navigate_or_not = False
-                        action_list.append(0)
+                        self.task_state_store.queue_terminal_stop()
+                        target_map_x, target_map_y = navigation_target()
+                        install_terminal_snapshot(
+                            terminal_envelope,
+                            bbox,
+                            require_terminal_evidence=True,
+                            ground_todo_progress=False,
+                        )
+                        queue_stop()
                         self._trace(
                             "terminal_stop_budget_exhausted",
                             proposal_id=(
@@ -3442,9 +4500,23 @@ class LaViRA(BaseTrainer):
                         # Execute the accepted terminal decision directly on
                         # the next loop iteration. Do not project the STOP
                         # bbox into a new navigation target.
-                        going_to_stop = True
-                        navigate_or_not = False
-                        action_list.append(0)
+                        self.task_state_store.queue_terminal_stop()
+                        target_map_x, target_map_y = navigation_target()
+                        install_terminal_snapshot(
+                            terminal_envelope,
+                            bbox,
+                            require_terminal_evidence=(
+                                self._terminal_stop_has_grounding_authority(
+                                    terminal_control
+                                )
+                            ),
+                            ground_todo_progress=(
+                                self._terminal_stop_has_grounding_authority(
+                                    terminal_control
+                                )
+                            ),
+                        )
+                        queue_stop()
                         self._trace(
                             "stop_action_queued",
                             reason="accepted_model_stop",
@@ -3469,25 +4541,80 @@ class LaViRA(BaseTrainer):
                         "bbox_depth_pixel_selected", pixel=list(coords),
                         selected_depth_m=selected_depth,
                     )
+                    replay_invalid_depth_target = None
+                    if selected_depth is None:
+                        replay_invalid_depth_target = (
+                            self._legacy_replay_invalid_depth_target()
+                        )
+                    if (
+                        selected_depth is None
+                        and replay_invalid_depth_target is None
+                    ):
+                        self._trace(
+                            "visual_target_depth_unavailable",
+                            pixel=list(coords),
+                            target=bbox.get("target"),
+                        )
+                        target_map_x, target_map_y = clear_navigation_target(
+                            "visual_target_depth_unavailable"
+                        )
+                        continue
 
                     # Convert pixel to map position
                     # Note that we don't want the target position untraversible, thus we reduce depth and make the target closer to the agent if so
                     while True:
-                        target = get_world_xz_from_pixel(
-                            pixel_coords=coords,
-                            depth_image=depth_image,
-                            full_pose=current_pose,
-                            camera_intrinsics=self._get_camera_intrinsics(),
+                        target = replay_invalid_depth_target
+                        if target is None:
+                            target = get_world_xz_from_pixel(
+                                pixel_coords=coords,
+                                depth_image=depth_image,
+                                full_pose=current_pose,
+                                camera_intrinsics=self._get_camera_intrinsics(),
+                            )
+                        if target is None:
+                            replay_invalid_depth_target = (
+                                self._legacy_replay_invalid_depth_target()
+                            )
+                            target = replay_invalid_depth_target
+                            if target is None:
+                                self._trace(
+                                    "visual_target_depth_exhausted",
+                                    pixel=list(coords),
+                                    target=bbox.get("target"),
+                                )
+                                target_map_x, target_map_y = clear_navigation_target(
+                                    "visual_target_depth_exhausted"
+                                )
+                                break
+                        if replay_invalid_depth_target is not None:
+                            self._trace(
+                                "replay_legacy_invalid_depth_projection",
+                                pixel=list(coords),
+                                world_xz=target,
+                            )
+                        target_cell = self.task_state_store.pose_to_grid_cell(
+                            (float(target[0]), float(target[1]), 0.0),
+                            map_resolution_cm=self.resolution,
+                            map_shape=tuple(self.map_shape),
                         )
-                        new_target_x = int(target[0] * 100.0 / self.resolution)
-                        new_target_y = int(target[1] * 100.0 / self.resolution)
-                        new_target_x = max(0, min(new_target_x, self.map_shape[0] - 1))
-                        new_target_y = max(0, min(new_target_y, self.map_shape[1] - 1))
+                        if target_cell is None:
+                            self._trace(
+                                "visual_target_outside_canonical_map",
+                                pixel=list(coords),
+                                world_xz=target,
+                            )
+                            target_map_x, target_map_y = clear_navigation_target(
+                                "visual_target_outside_map"
+                            )
+                            break
+                        new_target_y, new_target_x = target_cell
 
                         if self.traversable[new_target_y, new_target_x] == 1 or depth_image.max() < 0.1:
-                            target_map_x, target_map_y = new_target_x, new_target_y
-                            terminal_geometry_target_active = False
-                            target_set_step = step
+                            target_map_x, target_map_y = set_navigation_target(
+                                (new_target_x, new_target_y), step=step
+                            )
+                            if target_map_x is None or target_map_y is None:
+                                break
                             # logger.info(f"Target set at map coordinates: ({target_map_x}, {target_map_y}) at step {step}")
 
                             waypoint = np.array([target_map_y, target_map_x])
@@ -3497,12 +4624,27 @@ class LaViRA(BaseTrainer):
                                 self.detected_classes, search_destination
                             )
                             self._trace("visual_target_projected", pixel=list(coords), world_xz=target, target_map=[target_map_x, target_map_y], traversable=bool(self.traversable[new_target_y, new_target_x]), planner_action=int(navigation_action), planner=getattr(self.policy, "last_action_debug", None))
-                            action_list.append(navigation_action)
+                            if self._navigation_planner_stop_requires_reobservation(
+                                navigation_action
+                            ):
+                                self._trace(
+                                    "navigation_target_reached",
+                                    target_map=[target_map_x, target_map_y],
+                                    agent_map=[agent_map_x, agent_map_y],
+                                    terminal_verification_active=(
+                                        self.pending_terminal_verification_request
+                                        is not None
+                                    ),
+                                )
+                                target_map_x, target_map_y = clear_navigation_target(
+                                    "planner_stop_after_target_selection"
+                                )
+                            else:
+                                action_list.append(navigation_action)
                             # logger.info(f"Added initial navigation action: {navigation_action}")
                             break
                         depth_image = depth_image - 0.1
 
-                    panorama_got = False  # Reset
                     # logger.info("Step 2 completed: Target acquired from LLM")
 
                 # Step 3: Have target -> navigate
@@ -3514,22 +4656,23 @@ class LaViRA(BaseTrainer):
                         self.collision_map, step, self.current_episode_id,
                         self.detected_classes, search_destination
                     )
-                    if (
-                        self._terminal_geometry_target_requires_reverification(
-                            terminal_geometry_target_active,
-                            navigation_action,
-                        )
+                    if self._navigation_planner_stop_requires_reobservation(
+                        navigation_action
                     ):
                         self._trace(
-                            "terminal_geometry_target_reached",
+                            "navigation_target_reached",
                             target_map=[target_map_x, target_map_y],
                             agent_map=[agent_map_x, agent_map_y],
+                            terminal_verification_active=(
+                                self.task_state_store.state.navigation_runtime.phase
+                                is NavigationPhase.TERMINAL_NAVIGATING
+                                or self.pending_terminal_verification_request
+                                is not None
+                            ),
                         )
-                        target_map_x, target_map_y = None, None
-                        terminal_geometry_target_active = False
-                        target_set_step = None
-                        panorama_got = False
-                        navigate_or_not = False
+                        target_map_x, target_map_y = clear_navigation_target(
+                            "planner_stop_during_navigation"
+                        )
                     else:
                         action_list.append(navigation_action)
                     self._trace("planner_action", reason="continue_to_visual_target", target_map=[target_map_x, target_map_y], action=int(navigation_action), planner=getattr(self.policy, "last_action_debug", None))
@@ -3547,11 +4690,23 @@ class LaViRA(BaseTrainer):
                 self._trace("action_execute", action=int(self._action), action_name=["STOP", "MOVE_FORWARD", "TURN_LEFT", "TURN_RIGHT"][int(self._action)] if int(self._action) in range(4) else "UNKNOWN", pose_before=current_pose, remaining_queue=list(action_list))
                 if int(self._action) != 0:
                     self.navigation_action_count += 1
+                if int(self._action) == 1:
+                    self.navigation_translation_count += 1
 
                 # logger.info(f'Action actually performed: {self._action}')
 
                 # 执行
-                outputs = self.envs.step(actions)
+                prepared_command = (
+                    queued_stop_command
+                    if int(self._action) == int(HabitatSimActions.STOP)
+                    else None
+                )
+                outputs = self._execute_environment_actions(
+                    actions,
+                    prepared_command=prepared_command,
+                )
+                if prepared_command is not None:
+                    queued_stop_command = None
 
                 # =================================================================
                 # 4. UPDATE for step N+1
@@ -3582,7 +4737,10 @@ class LaViRA(BaseTrainer):
                     if last_pose is not None and current_pose is not None:
                         displacement = calculate_displacement(last_pose, current_pose, self.resolution)
                         if self._action == HabitatSimActions.MOVE_FORWARD:
-                            if displacement < 0.2 * 100 / self.resolution:
+                            if displacement < self.task_state_store.metric_distance_to_cells(
+                                0.2,
+                                map_resolution_cm=self.resolution,
+                            ):
                                 collided += 1
                             else:
                                 collided = 0
@@ -3595,12 +4753,54 @@ class LaViRA(BaseTrainer):
                                 f.writelines(
                                     f"id: {str(self.current_episode_id)}; step: {str(step)}; collided: {str(collided)}\n")
                         self._trace("action_result", action=int(self._action), pose_after=current_pose, displacement_map_cells=float(displacement), consecutive_low_displacement=int(collided), done=False)
+                        if (
+                            self._action == HabitatSimActions.MOVE_FORWARD
+                            and self.task_state_store.state.navigation_runtime.phase
+                            is NavigationPhase.TERMINAL_NAVIGATING
+                            and target_map_x is not None
+                            and target_map_y is not None
+                        ):
+                            translated_cell = (
+                                self.task_state_store.pose_to_grid_cell(
+                                    current_pose,
+                                    map_resolution_cm=self.resolution,
+                                    map_shape=tuple(self.map_shape),
+                                )
+                            )
+                            if translated_cell is not None:
+                                translated_row, translated_column = (
+                                    translated_cell
+                                )
+                                runtime = self.task_state_store.record_navigation_translation(
+                                    (translated_column, translated_row)
+                                )
+                            else:
+                                runtime = self.task_state_store.state.navigation_runtime
+                            if self.task_state_store.navigation_replan_reason(
+                                consecutive_low_displacement=collided,
+                                collision_threshold=self.collision_replan_threshold,
+                            ) == "terminal_two_cell_cycle":
+                                self._trace(
+                                    "terminal_navigation_cycle_detected",
+                                    target_map=[target_map_x, target_map_y],
+                                    translation_cells=list(
+                                        runtime.translation_cells
+                                    ),
+                                )
 
                     current_action = self._action
                     if last_pose is not None and current_action is not None and current_action == 1:
                         collision_map = collision_check_fmm(last_pose, current_pose, self.resolution,
                                                             self.mapping_module.map_shape)
                         self.collision_map = np.logical_or(self.collision_map, collision_map)
+                    obstacle_signature = hashlib.sha256(
+                        np.ascontiguousarray(
+                            self.collision_map, dtype=np.uint8
+                        ).tobytes()
+                    ).hexdigest()
+                    self.task_state_store.record_spatial_revision(
+                        obstacle_signature
+                    )
                     self.traversable[self.collision_map == 1] = 0
                 else:
                     self._trace("action_result", action=int(self._action), done=True)

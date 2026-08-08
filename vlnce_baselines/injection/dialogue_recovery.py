@@ -43,6 +43,7 @@ class DialogueTurn:
     trusted_fact: str
     instruction_patch: InstructionPatch
     replacement_observed: bool = False
+    execution_target_applied: bool = False
 
     @property
     def fact_status(self) -> str:
@@ -79,6 +80,7 @@ class DialogueRecovery:
         unreliable_landmark: str,
         provider: HumanHelpProvider,
         max_questions: int = 3,
+        trust_answer: bool = False,
     ) -> None:
         unreliable_landmark = str(unreliable_landmark).strip()
         if not unreliable_landmark:
@@ -88,6 +90,7 @@ class DialogueRecovery:
         self.unreliable_landmark = unreliable_landmark
         self.provider = provider
         self.max_questions = int(max_questions)
+        self.trust_answer = bool(trust_answer)
         self.turns: list[DialogueTurn] = []
         self.execution_started_step: Optional[int] = None
 
@@ -162,6 +165,7 @@ class DialogueRecovery:
                 replacement_landmark=str(
                     getattr(self.provider, "replacement_landmark", answer)
                 ).strip(),
+                status="confirmed" if self.trust_answer else "provisional",
             ),
         )
         self.turns.append(turn)
@@ -176,6 +180,9 @@ class DialogueRecovery:
 
     def start_execution(self, step: int) -> None:
         """Start the bounded execution window for the active answer."""
+        if self.active_fact_status == "confirmed":
+            self.execution_started_step = None
+            return
         if not self.has_provisional_patch:
             raise ValueError("execution requires a provisional clarification")
         self.execution_started_step = int(step)
@@ -189,7 +196,7 @@ class DialogueRecovery:
         if not self.has_provisional_patch or self.execution_started_step is None:
             return None
         if int(max_execution_steps) < 1:
-            raise ValueError("max_execution_steps must be at least 1")
+            return None
         if int(current_step) - self.execution_started_step < int(max_execution_steps):
             return None
         validation = self.validate_execution(False, can_requery=False)
@@ -217,6 +224,23 @@ class DialogueRecovery:
             else ""
         )
         patch = self.turns[-1].instruction_patch
+        if self.active_fact_status == "confirmed":
+            return (
+                "Human clarification has been received as confirmed evidence. "
+                "The user's correction is authoritative. Replace "
+                f"'{self.unreliable_landmark}' with "
+                f"'{patch.replacement_landmark}' as the navigation goal. "
+                "This correction changes only the terminal landmark; every "
+                "earlier route clause, room, doorway, and turn direction "
+                "remains authoritative. If a visible matching landmark "
+                "conflicts with the next unfinished route turn, treat it as "
+                "a distractor and follow the route turn first. "
+                "Continue the ordinary navigation policy from the current "
+                "state using the patched TODO list; do not search for or "
+                "return to the replaced landmark. A model STOP remains only "
+                "a proposal, and the existing runtime terminal-evidence gate "
+                "alone may authorize environment STOP."
+            )
         return (
             f"Human clarification has been received as {evidence_status}. "
             "Use it to generate the next recovery action, but keep it subject "
@@ -226,11 +250,17 @@ class DialogueRecovery:
             f"{instance_status}\n"
             "Structured recovery objective:\n"
             f"- replacement_landmark: {patch.replacement_landmark}\n"
+            "- ordered_route_rule: preserve the TODO order around the final "
+            "landmark. If the TODO immediately before the final landmark is "
+            "still pending, advance and independently confirm that route "
+            "stage first. The replacement landmark alone is not evidence "
+            "that the preceding room, doorway, or turn was reached\n"
             "- grounding_status: unknown until a specific matching instance "
             "is directly observed; do not infer it from an expected location "
             "or a related sign\n"
-            "- next_information_goal: locate and visually verify that specific "
-            "replacement-landmark instance\n"
+            "- next_information_goal: after the immediately preceding route "
+            "stage is independently confirmed, locate and visually verify "
+            "that specific replacement-landmark instance\n"
             "- navigation_target_rule: choose a visible target that advances "
             "that information goal\n"
             "- stop_proposal_condition: VA may propose STOP only when the "
@@ -370,6 +400,7 @@ def create_scripted_dialogue_recovery(
     unreliable_landmark: Optional[str],
     replacement_landmark: Optional[str],
     max_questions: int = 3,
+    trust_answer: bool = False,
 ) -> Optional[DialogueRecovery]:
     if not enabled or not unreliable_landmark or not replacement_landmark:
         return None
@@ -377,4 +408,5 @@ def create_scripted_dialogue_recovery(
         unreliable_landmark=unreliable_landmark,
         provider=ScriptedHumanHelpProvider(replacement_landmark),
         max_questions=max_questions,
+        trust_answer=trust_answer,
     )

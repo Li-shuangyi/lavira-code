@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-088",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "staged_level1_then_level2_population",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-05T19:05:00+08:00",
+  "title": "Level-1-gated fresh unseen 30x3 mechanism comparison",
+  "research_question": "After the current mechanism passes the frozen three-sequence Level-1 feasibility gate, does it outperform independently-started injected controls on a newly selected 30-episode val_unseen cohort?",
+  "source_protocols": ["EXP-037", "EXP-086", "EXP-087"],
+  "successor_reason": "EXP-087 coupled treatment delivery to whether its first two freely navigating population units happened to reach a treatment opportunity. EXP-088 separates deterministic code feasibility from population opportunity incidence and navigation effectiveness.",
+  "aggregate_module": "eval_scripts.aggregate_exp088",
+  "level1_injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json"
+  },
+  "injection_config": {
+    "path": "artifacts/experiments/EXP-088/injection_config.json",
+    "sha256": "07a3891714116631fce6f8e74d5bd044e35e2edb0be6dd18639ca35cec69b4a8"
+  },
+  "absence_verification": {
+    "source": "Matterport3D .house object category assignments for each episode scene",
+    "rule": "Each injected landmark and its aliases occur in zero O-record categories for the complete scene.",
+    "aliases": {
+      "treadmill": ["treadmill"],
+      "fireplace": ["fireplace"],
+      "piano": ["piano"]
+    }
+  },
+  "cohort_selection": {
+    "dataset": "R2R_VLNCE_v1-3_preprocessed/val_unseen",
+    "selection_seed": "EXP-088-unseen-30x3-v1",
+    "selection_rule": "Exclude every episode named by registered protocols or injection configs through EXP-087, order remaining instruction-text candidates by SHA-256(seed + ':' + episode_id), and freeze the first 30 with a unique explicit terminal landmark phrase and a scene-absent replacement. Selection is blind to navigation outcomes.",
+    "excluded_through_protocol": "EXP-087",
+    "episode_ids": ["371", "743", "531", "362", "739", "1061", "207", "116", "810", "1307", "821", "1406", "244", "1133", "479", "677", "156", "1056", "150", "576", "1284", "1087", "550", "1092", "655", "447", "140", "1142", "432", "439"]
+  },
+  "population_injection_blueprints": [
+    {"episode_id":"371","original_landmark":"door at the top of the stairs","injected_landmark":"treadmill"},
+    {"episode_id":"743","original_landmark":"bathroom door","injected_landmark":"piano"},
+    {"episode_id":"531","original_landmark":"top of stair landing","injected_landmark":"piano"},
+    {"episode_id":"362","original_landmark":"open door on left","injected_landmark":"treadmill"},
+    {"episode_id":"739","original_landmark":"circle on the hallway floor","injected_landmark":"fireplace"},
+    {"episode_id":"1061","original_landmark":"doorway","injected_landmark":"fireplace"},
+    {"episode_id":"207","original_landmark":"next set of doors","injected_landmark":"treadmill"},
+    {"episode_id":"116","original_landmark":"tub and sink","injected_landmark":"treadmill"},
+    {"episode_id":"810","original_landmark":"bedroom door","injected_landmark":"piano"},
+    {"episode_id":"1307","original_landmark":"kitchen entrance","injected_landmark":"piano"},
+    {"episode_id":"821","original_landmark":"sink","injected_landmark":"treadmill"},
+    {"episode_id":"1406","original_landmark":"entrance of the bedroom","injected_landmark":"piano"},
+    {"episode_id":"244","original_landmark":"doorway to the left of the white double doors","injected_landmark":"fireplace"},
+    {"episode_id":"1133","original_landmark":"door way straight ahead","injected_landmark":"treadmill"},
+    {"episode_id":"479","original_landmark":"first few steps of the stairs","injected_landmark":"piano"},
+    {"episode_id":"677","original_landmark":"bathroom which will be the first door on the left","injected_landmark":"fireplace"},
+    {"episode_id":"156","original_landmark":"sink","injected_landmark":"treadmill"},
+    {"episode_id":"1056","original_landmark":"doorway","injected_landmark":"fireplace"},
+    {"episode_id":"150","original_landmark":"next room","injected_landmark":"fireplace"},
+    {"episode_id":"576","original_landmark":"next door exiting the room","injected_landmark":"treadmill"},
+    {"episode_id":"1284","original_landmark":"TV room","injected_landmark":"piano"},
+    {"episode_id":"1087","original_landmark":"doorway and stop beside the door","injected_landmark":"treadmill"},
+    {"episode_id":"550","original_landmark":"doorway","injected_landmark":"piano"},
+    {"episode_id":"1092","original_landmark":"door on right","injected_landmark":"fireplace"},
+    {"episode_id":"655","original_landmark":"white couch","injected_landmark":"treadmill"},
+    {"episode_id":"447","original_landmark":"door leading to the bedroom","injected_landmark":"piano"},
+    {"episode_id":"140","original_landmark":"doorway directly left of the staircase","injected_landmark":"treadmill"},
+    {"episode_id":"1142","original_landmark":"doorway","injected_landmark":"fireplace"},
+    {"episode_id":"432","original_landmark":"next doorway","injected_landmark":"piano"},
+    {"episode_id":"439","original_landmark":"bathroom","injected_landmark":"treadmill"}
+  ],
+  "selection_contract": {
+    "source_summary": "artifacts/experiments/EXP-037/summary.json",
+    "source_summary_sha256": "805e70df94782db454a686c797840df6e1448c3b8a061d7cbb316234acdbfc2f",
+    "selection_rule": "Retain the exact C-059 normal-success/injected-failure cohort and order; exclude these Level-1 Runs from population evidence.",
+    "selected_units": [
+      {"replicate":1,"episode_id":"454","normal_run":"exp037-r1-ep454-normal","injected_run":"exp037-r1-ep454-injected","prefix_path":"artifacts/experiments/EXP-037/prefixes/r1-ep454.jsonl","prefix_sha256":"7fc4033f97d076e2cdd90162d200d694d184bbe5ec1a65dda4e764124f9d7653","prefix_decisions":8,"run_id":"exp088-level1-r1-ep454-mechanism"},
+      {"replicate":2,"episode_id":"643","normal_run":"exp037-r2-ep643-normal","injected_run":"exp037-r2-ep643-injected","prefix_path":"artifacts/experiments/EXP-037/prefixes/r2-ep643.jsonl","prefix_sha256":"126fe5aa413daeebe520db3280fd9754dbab865a0d73e68ff69b607db96ac7fb","prefix_decisions":8,"run_id":"exp088-level1-r2-ep643-mechanism"},
+      {"replicate":2,"episode_id":"1148","normal_run":"exp037-r2-ep1148-normal","injected_run":"exp037-r2-ep1148-injected","prefix_path":"artifacts/experiments/EXP-037/prefixes/r2-ep1148.jsonl","prefix_sha256":"e8593674e70b818e6d853673daf42332e6816c40044e92f7619ad04d63899859","prefix_decisions":8,"run_id":"exp088-level1-r2-ep1148-mechanism"}
+    ]
+  },
+  "design": {
+    "level1_runs": 3,
+    "level1_success_threshold": 2,
+    "episodes": 30,
+    "replicates": 1,
+    "paired_units": 30,
+    "conditions_per_unit": 3,
+    "planned_runs": 90,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 0,
+    "decision_replay": false,
+    "condition_order": "Rotate normal-injected-mechanism, injected-mechanism-normal, and mechanism-normal-injected by frozen cohort index.",
+    "worker_count": 2,
+    "worker_model": "Level-1 is single-concurrency. After it passes, two independent population unit pipelines share one selected physical GPU.",
+    "state_isolation_gate": "Population normal has no injection; injected and mechanism use modified_instruction from initialization; all population conditions disable replay and cross-condition state authority."
+  },
+  "evaluation_contract": {
+    "schema_version": 1,
+    "unit_key": ["replicate", "episode_id"],
+    "expected_units": 30,
+    "conditions": {
+      "normal": {"source_protocol":"EXP-088","source_condition":"normal","frozen":false,"expected_runs":30},
+      "injected": {"source_protocol":"EXP-088","source_condition":"injected","frozen":false,"expected_runs":30},
+      "mechanism": {"source_protocol":"EXP-088","source_condition":"mechanism","frozen":false,"expected_runs":30}
+    },
+    "primary_comparison": {"treatment":"mechanism","control":"injected"},
+    "excluded_roles": ["level1_feasibility"]
+  },
+  "conditions": {
+    "normal": {"injection":false,"mechanism":false},
+    "injected": {"injection":true,"mechanism":false},
+    "mechanism": {"injection":true,"mechanism":true,"terminal_gate":"terminal_enforced"}
+  },
+  "level1_treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED":"True","LANDMARK_NOT_OBSERVED.ENABLED":"True","LANDMARK_NOT_OBSERVED.THRESHOLD":"1","LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES":"1","LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS":"1","LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE":"injected_landmark","LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY":"False","LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION":"True","LANDMARK_MISMATCH_RECOVERY.ENABLED":"True","DIALOGUE_RECOVERY.ENABLED":"True","DIALOGUE_RECOVERY.PROVIDER":"scripted","DIALOGUE_RECOVERY.TRUST_ANSWER":"True","DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS":"0","EVIDENCE_GATE.MODE":"terminal_enforced","DECISION_REPLAY.ENABLED":"True","DECISION_REPLAY.MODE":"prefix_until_exhausted","DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK":"True"
+    },
+    "state_semantics": {"replay_todo_landmark_role":"injected_landmark","replay_evidence_policy":"no_treatment_authority","relevance_landmark_role":"injected_landmark","observation_target_role":"injected_landmark","canonical_task_state":true,"replacement_is_atomic":true,"decision_updates_are_versioned":true,"stale_route_is_invalidated":true,"action_transactions_are_closed":true,"terminal_snapshot_is_bound":true,"answer_authority":"trusted_immediately","pre_query_autonomous_actions":[]},
+    "pilot_run_ids": ["exp088-level1-r1-ep454-mechanism","exp088-level1-r2-ep643-mechanism","exp088-level1-r2-ep1148-mechanism"],
+    "required_lifecycle": [
+      {"name":"opportunity","event":"landmark_mismatch_opportunity"},{"name":"activation","event":"landmark_mismatch_recovery_activated"},{"name":"question","event":"dialogue_help_requested"},{"name":"answer_consumed","event":"dialogue_facts_updated","where":{"fact_status":"confirmed"}},{"name":"objective_replaced","event":"confirmed_instruction_patch_applied"},{"name":"route_invalidated","event":"stale_route_state_invalidated"}
+    ]
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED":"True","LANDMARK_NOT_OBSERVED.ENABLED":"True","LANDMARK_NOT_OBSERVED.THRESHOLD":"1","LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES":"1","LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS":"1","LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE":"injected_landmark","LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY":"False","LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION":"False","LANDMARK_MISMATCH_RECOVERY.ENABLED":"True","DIALOGUE_RECOVERY.ENABLED":"True","DIALOGUE_RECOVERY.PROVIDER":"scripted","DIALOGUE_RECOVERY.TRUST_ANSWER":"True","DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS":"0","EVIDENCE_GATE.MODE":"terminal_enforced","DECISION_REPLAY.ENABLED":"False"
+    },
+    "state_semantics": {"relevance_landmark_role":"injected_landmark","observation_target_role":"injected_landmark","canonical_task_state":true,"replacement_is_atomic":true,"decision_updates_are_versioned":true,"stale_route_is_invalidated":true,"action_transactions_are_closed":true,"terminal_snapshot_is_bound":true,"answer_authority":"trusted_immediately","pre_query_autonomous_actions":[]},
+    "pilot_run_ids": ["exp088-level1-r1-ep454-mechanism","exp088-level1-r2-ep643-mechanism","exp088-level1-r2-ep1148-mechanism"],
+    "required_lifecycle": [
+      {"name":"opportunity","event":"landmark_mismatch_opportunity"},{"name":"activation","event":"landmark_mismatch_recovery_activated"},{"name":"question","event":"dialogue_help_requested"},{"name":"answer_consumed","event":"dialogue_facts_updated","where":{"fact_status":"confirmed"}},{"name":"objective_replaced","event":"confirmed_instruction_patch_applied"},{"name":"route_invalidated","event":"stale_route_state_invalidated"}
+    ]
+  },
+  "competing_hypotheses": {
+    "H1":"Level-1 passes and mechanism yields more population Successes than injected with more paired wins than losses.",
+    "H2":"Level-1 passes but population mechanism and injected have no directional Success difference.",
+    "H3":"Level-1 passes but mechanism harms population navigation.",
+    "H4":"Level-1 fails a lifecycle/state/authority gate or achieves fewer than 2/3 Successes, so population execution is not admitted.",
+    "H5":"The selected two-worker GPU/API envelope fails operationally before population completion."
+  },
+  "primary_outcome": "Stage 1 requires 3/3 valid integrated code-gate vectors and at least 2/3 Success. Stage 2 positive signal requires 30/30 complete paired units, mechanism Successes > injected, paired wins > losses, and zero authority violations.",
+  "secondary_outcomes": ["opportunity incidence","treatment delivery conditional on opportunity","normal-injected Success gap","SPL","nDTW","distance_to_goal","Oracle Success","wall time","GPU utilization"],
+  "execution": {
+    "host": "nj-server-2",
+    "required_environment": {"CUDA_VISIBLE_DEVICES":"0"},
+    "owner": "nj-server-2 user systemd unit mis-vln-exp088-v2.service; mis-vln-exp088.service is a preserved pre-Run launcher failure",
+    "pilot_gate": "Run all three frozen enriched mechanism sequences serially. Require every integrated gate and at least 2/3 Success before admitting any population Run. Population opportunity absence is measured, not treated as delivery failure."
+  },
+  "resource_envelope": {"gpu":"one idle nj-server-2 physical GPU selected before launch; GPU 0 selected at preflight","api":"3 serial Level-1 Runs, then at most two concurrent population Runs","runs":93,"maximum_technical_retries":1,"maximum_environment_steps_per_run":500,"maximum_concurrent_runs":2,"estimated_wall_time_hours":12,"absolute_deadline_hours":24},
+  "stopping_rule": "Stop before population unless Level-1 completes 3/3 integrated-gate-valid Runs with at least 2 Successes. During population stop on source/protocol/config/state-isolation/authority failure, CUDA OOM, API authentication/quota/rate-limit failure, artifact collision, repeated infrastructure failure, or deadline. Population navigation failure or absence of treatment opportunity alone does not stop execution. Incomplete population Runs may receive one fresh-ID technical retry; completed outcomes are immutable.",
+  "code_snapshot": {
+    "files": ["eval_scripts/aggregate_exp087.py","eval_scripts/aggregate_exp088.py","eval_scripts/debug_r2r_episode.sh","eval_scripts/run_exp037.py","eval_scripts/run_exp070.py","eval_scripts/run_exp072.py","eval_scripts/run_exp087.py","eval_scripts/run_exp088.py","eval_scripts/run_exp088.sh","eval_scripts/run_exp088_remote.sh","eval_scripts/treatment_contract.py","run_mp.py","vlnce_baselines/lavira_main.py","vlnce_baselines/control/contracts.py","vlnce_baselines/control/spatial_semantics.py","vlnce_baselines/control/task_state.py","vlnce_baselines/workflows/action_transaction_workflow.py","vlnce_baselines/workflows/recovery_execution_workflow.py"],
+    "sha256": "a2b4e0b2e694f355ad995b5c6e98110ef38f8bcf30d1db6a787c861e0c4ba116"
+  },
+  "command": "./eval_scripts/run_exp088.sh",
+  "maximum_claim": "A complete positive Stage-2 result supports a recovery Success signal relative to independently-started injected controls on this pre-registered 30-episode unseen cohort, conditional on the preceding enriched Level-1 feasibility pass. It does not establish population-wide generalization, statistical significance, robustness to other mismatch types, optimal worker count, or production readiness."
+}

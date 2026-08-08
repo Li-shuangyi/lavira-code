@@ -279,6 +279,8 @@ class TerminalContinuityContext:
     current_pose: Optional[Tuple[float, float, float]]
     language_action_count: Optional[int] = None
     current_action_count: Optional[int] = None
+    language_translation_count: Optional[int] = None
+    current_translation_count: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -395,6 +397,7 @@ class GoalRegionGeometryObservation:
     map_resolution_cm: int
     map_shape: Tuple[int, int]
     traversable_cells: Tuple[MapCell, ...]
+    agent_radius_m: float = 0.0
 
     def __post_init__(self) -> None:
         if not self.observation_id or not self.goal_region_label:
@@ -403,6 +406,8 @@ class GoalRegionGeometryObservation:
             raise ValueError("source visual evidence must be identified")
         if self.map_resolution_cm <= 0:
             raise ValueError("map resolution must be positive")
+        if not math.isfinite(self.agent_radius_m) or self.agent_radius_m < 0:
+            raise ValueError("agent radius must be finite and nonnegative")
         if (
             len(self.map_shape) != 2
             or self.map_shape[0] <= 0

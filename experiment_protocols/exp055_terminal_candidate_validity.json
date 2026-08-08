@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-055",
+  "experiment_type": "mechanism_repair_validation",
+  "status": "complete",
+  "title": "Terminal candidate validity repair",
+  "source_protocols": ["EXP-037", "EXP-054"],
+  "research_question": "Do final-TODO STOP admission, translation-aware continuity, exact-footprint approach selection, and fail-closed depth projection close the remaining candidate-validity failures without weakening terminal authorization?",
+  "competing_hypotheses": {
+    "H1": "A STOP proposed while the final TODO is pending can create and then self-validate a premature terminal footprint; rejecting it before terminal evidence lets normal navigation continue.",
+    "H2": "Panorama rotations are incorrectly treated as intervening movement; translation counters preserve continuity across reobservation while still invalidating actual move-return paths.",
+    "H3": "Bounding-box approach selection can target empty space outside the projected footprint; exact-footprint distance selects the nearest real candidate.",
+    "H4": "Missing depth currently creates synthetic map-center waypoints; failing closed removes those navigation corruptions without adding recovery authority.",
+    "H5": "If ep454 and ep765 still fail after these repairs, the remaining cause is navigation/perception quality rather than candidate lifecycle control flow."
+  },
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {"episode_ids": ["187", "454", "670", "705", "765"], "locked_from": "EXP-037"},
+  "design": {"episodes": 5, "replicates": 1, "planned_primary_runs": 5, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_source": "normal_derived_prefix",
+      "replay_evidence_policy": "no_treatment_authority",
+      "replay_todo_landmark_role": "injected_landmark",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "answer_authority": "trusted_immediately",
+      "confirmed_patch_execution": "active_instruction_and_todo",
+      "stop_admission": "final_todo_must_be_completed_before_terminal_evidence",
+      "terminal_continuity_movement": "translation_count_not_heading_rotation",
+      "terminal_navigation_approach": "nearest_exact_footprint_cell",
+      "invalid_depth_projection": "fail_closed_without_synthetic_waypoint",
+      "terminal_evidence_policy": "unchanged",
+      "api_request_timeout_seconds": 300
+    },
+    "pilot_run_ids": ["exp055-r1-ep187-mechanism", "exp055-r1-ep454-mechanism", "exp055-r1-ep670-mechanism", "exp055-r1-ep705-mechanism", "exp055-r1-ep765-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "patch_executed", "event": "confirmed_instruction_patch_applied"}
+    ]
+  },
+  "primary_outcome": "Per-episode terminal success and exact failure layer after candidate-validity repairs, with special attention to restoring the frozen-normal successes ep454 and ep765.",
+  "secondary_outcomes": ["terminal_stop_rejected_before_evidence", "visual_target_depth_unavailable", "visual_target_depth_exhausted", "synthetic_center_waypoints", "terminal_continuity", "distance_to_goal", "oracle_success", "success", "recovery_outcome"],
+  "acceptance_criteria": {
+    "lifecycle": "5/5 treatment delivered and zero authority violations",
+    "pilot_invariant": "the first relevant negative immediately causes Ask with zero autonomous actions before Ask",
+    "depth_safety": "zero synthetic [12,12] world waypoints",
+    "ep454": "premature STOP while the final TODO is pending is rejected and navigation continues",
+    "selected_cohort_target": "restore ep454 and retain ep765, matching the frozen normal ceiling of 2/5",
+    "safe_failure": "other episodes may fail, but only through the registered answer-consumed, replacement-navigation-failed, or reached-goal-but-STOP-failed layers"
+  },
+  "resource_envelope": {"gpu": "one NVIDIA GPU", "api": "five bounded 500-step mechanism Runs with 300-second per-request timeout", "runs": 5, "maximum_concurrent_runs": 1, "maximum_environment_steps_per_run": 500, "estimated_wall_time_hours": 2},
+  "stopping_rule": "Run the five locked episodes sequentially. Stop immediately on a technical/configuration/required-lifecycle failure; otherwise complete all five. Do not change detector thresholds, answer authority, cohort, terminal evidence, or STOP authorization.",
+  "command": "./eval_scripts/run_exp055.sh",
+  "maximum_claim": "Five selected-episode candidate-validity diagnostic only; no unseen-cohort, statistical, detector, or general-effectiveness claim.",
+  "result_summary": {
+    "completed_runs": 5,
+    "technical_failures_excluded": ["exp055-r1-ep187-mechanism", "exp055-r1-ep187-mechanism-retry1"],
+    "treatment_delivered": 5,
+    "authority_violations": 0,
+    "success": 1,
+    "oracle_success": 3,
+    "live_synthetic_center_waypoints": 0,
+    "terminal_stop_rejected_before_evidence": 3,
+    "recovery_outcomes": {
+      "recovery_success": 1,
+      "reached_goal_but_stop_failed": 2,
+      "replacement_navigation_failed": 2
+    },
+    "episode_results": {
+      "187": {"run_id": "exp055-r1-ep187-mechanism-retry2", "success": 0, "oracle_success": 1, "distance_to_goal": 6.908613204956055},
+      "454": {"success": 0, "oracle_success": 0, "distance_to_goal": 10.223917007446289, "premature_stop_rejections": 2},
+      "670": {"success": 0, "oracle_success": 0, "distance_to_goal": 5.863812446594238},
+      "705": {"success": 0, "oracle_success": 1, "distance_to_goal": 22.658220291137695, "invalid_depth_rejections": 9},
+      "765": {"success": 1, "oracle_success": 1, "distance_to_goal": 2.499964952468872, "premature_stop_rejections": 1}
+    },
+    "remaining_failures": [
+      "ep454 repeatedly grounded the sink in a ground-truth-wrong room before the terminal gate safely rejected STOP",
+      "ep705 repeatedly selected an unprojectable doorway after invalid depth failed closed",
+      "ep765 spent most of its remaining budget in a successful-displacement A-B terminal planner cycle"
+    ]
+  }
+}

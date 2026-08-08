@@ -5,6 +5,8 @@ from __future__ import annotations
 import math
 from typing import Iterable, List, Optional, Set
 
+from vlnce_baselines.control.spatial_semantics import SpatialSemanticsKernel
+
 from .contracts import (
     DepthSample,
     GoalRegionGeometryObservation,
@@ -37,17 +39,14 @@ class GoalRegionProjector:
             + sample.depth_m * math.sin(heading)
             - local_x * math.cos(heading)
         )
-        scale = 100.0 / observation.map_resolution_cm
-        cell = MapCell(
-            row=int(world_y * scale),
-            column=int(world_x * scale),
+        coordinates = SpatialSemanticsKernel.pose_to_grid_cell(
+            (world_x, world_y, 0.0),
+            map_resolution_cm=observation.map_resolution_cm,
+            map_shape=observation.map_shape,
         )
-        if (
-            cell.row >= observation.map_shape[0]
-            or cell.column >= observation.map_shape[1]
-        ):
+        if coordinates is None:
             return None
-        return cell
+        return MapCell(*coordinates)
 
     @staticmethod
     def _cross(origin: MapCell, a: MapCell, b: MapCell) -> int:
@@ -134,14 +133,11 @@ class GoalRegionProjector:
     def agent_cell(
         observation: GoalRegionGeometryObservation,
     ) -> Optional[MapCell]:
-        scale = 100.0 / observation.map_resolution_cm
-        cell = MapCell(
-            row=int(observation.current_agent_pose[1] * scale),
-            column=int(observation.current_agent_pose[0] * scale),
+        coordinates = SpatialSemanticsKernel.pose_to_grid_cell(
+            observation.current_agent_pose,
+            map_resolution_cm=observation.map_resolution_cm,
+            map_shape=observation.map_shape,
         )
-        if (
-            cell.row >= observation.map_shape[0]
-            or cell.column >= observation.map_shape[1]
-        ):
+        if coordinates is None:
             return None
-        return cell
+        return MapCell(*coordinates)

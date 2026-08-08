@@ -5,7 +5,12 @@ The project-level source of truth is
 
 ## Active documents
 
-- [Target architecture](target_architecture.md) — stable v1
+- [Target architecture](target_architecture.md) — stable v1 Evidence/Authority
+  Subarchitecture
+- [Unified Recovery Execution Architecture v2](unified_recovery_execution_architecture_v2.md) —
+  versioned canonical state, action/outcome transaction, retryable recovery,
+  unified spatial semantics and immutable STOP snapshot; successor Level-1
+  experiment pending
 - [Architecture freeze v1](architecture_freeze_v1.md) — ISC-14/14.2
   complete, 233-test regression and canonical verifier entry points
 - [Evidence Envelope Data Contracts](evidence_envelope_contracts.md) —

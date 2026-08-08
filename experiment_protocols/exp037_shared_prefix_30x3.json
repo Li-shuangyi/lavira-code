@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-037",
-  "experiment_type": "mechanism_comparison",
   "status": "complete_primary_treatment_invalid",
   "title": "Shared-prefix 30 paired-unit recovery evaluation",
   "source_protocol": "EXP-009",

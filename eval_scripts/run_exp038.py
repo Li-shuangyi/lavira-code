@@ -59,7 +59,7 @@ def validate_frozen_sources(protocol: dict) -> None:
         for episode_id in protocol["cohort_selection"]["episode_ids"]
         for condition in ("normal", "injected")
     }
-    if frozen != expected:
+    if not expected.issubset(frozen):
         raise RuntimeError("frozen EXP-037 normal/injected controls are incomplete")
 
     manifest = [

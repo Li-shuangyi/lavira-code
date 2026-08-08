@@ -7,6 +7,7 @@ from vlnce_baselines.evidence.contracts import (
     DecisionKind,
     EvidenceRelation,
     ExecutionDisposition,
+    GoalRegionGeometryObservation,
     MapCell,
 )
 from vlnce_baselines.evidence.envelope_builder import EvidenceEnvelopeBuilder
@@ -24,6 +25,9 @@ from vlnce_baselines.evidence.terminal_stop_dispatcher import (
 )
 from vlnce_baselines.workflows.terminal_stop_enforcement_workflow import (
     TerminalStopEnforcementWorkflow,
+)
+from vlnce_baselines.workflows.evidence_decision_workflow import (
+    EvidenceDecisionWorkflow,
 )
 
 
@@ -128,10 +132,13 @@ class TerminalVerificationWorkflowTest(unittest.TestCase):
             experiment_id="R4-POSITIVE-LOOP",
             gate_policy=stop_workflow.gate,
             terminal_continuity_enabled=True,
+        )
+        decision_workflow = EvidenceDecisionWorkflow(
+            builder=builder,
             terminal_stop_workflow=stop_workflow,
         )
         verification = TerminalVerificationWorkflow(builder=builder)
-        builder.observe(
+        decision_workflow.observe(
             decision={"action": "NAVIGATE", "target": "pool"},
             decision_kind=DecisionKind.LANGUAGE_ACTION,
             episode_id="312",
@@ -169,7 +176,7 @@ class TerminalVerificationWorkflowTest(unittest.TestCase):
             "map_shape": (30, 30),
             "traversable_cells": (MapCell(10, 12),),
         }
-        verification.record_stop_evidence(
+        first_bundle = verification.record_stop_evidence(
             **common,
             step=252,
             current_agent_pose=(10.0, 10.0, 0.0),
@@ -178,14 +185,14 @@ class TerminalVerificationWorkflowTest(unittest.TestCase):
                 "navigation_action_count": 4,
             },
         )
-        _, first_envelope = builder.observe(
+        _, first_envelope = decision_workflow.observe(
             decision=stop,
             decision_kind=DecisionKind.VISION_ACTION,
             episode_id="312",
             step=252,
             belief_id="belief:312:252",
         )
-        first = builder.terminal_stop_directive_for(
+        first = decision_workflow.terminal_stop_directive_for(
             first_envelope.proposal.proposal_id
         )
 
@@ -195,7 +202,7 @@ class TerminalVerificationWorkflowTest(unittest.TestCase):
         )
         self.assertIsNotNone(first.verification_request)
 
-        builder.observe(
+        decision_workflow.observe(
             decision={"action": "NAVIGATE", "target": "poolside"},
             decision_kind=DecisionKind.LANGUAGE_ACTION,
             episode_id="312",
@@ -207,23 +214,50 @@ class TerminalVerificationWorkflowTest(unittest.TestCase):
                 "todo_list": [{"status": "completed"}],
             },
         )
-        verification.record_stop_evidence(
-            **common,
+        source_visual = next(
+            item
+            for item in first_bundle.visual_items
+            if item.claim.get("predicate") == "identified_in_image"
+        )
+        builder.record_goal_region_geometry(
+            observation=GoalRegionGeometryObservation(
+                observation_id="terminal-occupancy-recheck:312:254",
+                goal_region_label="poolside standing surface",
+                source_visual_evidence_id=source_visual.evidence_id,
+                source_image_sha256="image-sha256",
+                depth_samples=(),
+                camera_intrinsics=common["camera_intrinsics"],
+                camera_pose=common["camera_pose"],
+                current_agent_pose=(12.0, 10.0, 0.0),
+                map_resolution_cm=common["map_resolution_cm"],
+                map_shape=common["map_shape"],
+                traversable_cells=common["traversable_cells"],
+            ),
+            episode_id="312",
             step=254,
-            current_agent_pose=(12.0, 10.0, 0.0),
+        )
+        builder.record_terminal_continuity_for_stop(
+            decision=stop,
+            episode_id="312",
+            step=254,
             decision_context={
                 "pose": (12.0, 10.0, 0.0),
                 "navigation_action_count": 5,
             },
         )
-        _, second_envelope = builder.observe(
+        builder.record_terminal_evidence_aggregate(
+            episode_id="312",
+            step=254,
+            goal_region_label="poolside standing surface",
+        )
+        _, second_envelope = decision_workflow.observe(
             decision=stop,
             decision_kind=DecisionKind.VISION_ACTION,
             episode_id="312",
             step=254,
             belief_id="belief:312:254",
         )
-        second = builder.terminal_stop_directive_for(
+        second = decision_workflow.terminal_stop_directive_for(
             second_envelope.proposal.proposal_id
         )
 

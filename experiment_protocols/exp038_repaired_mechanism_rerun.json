@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-038",
-  "experiment_type": "mechanism_comparison",
   "status": "stopped_before_pilot_completion",
   "title": "EXP-037 treatment-delivery repair and mechanism-only rerun",
   "source_protocol": "EXP-037",

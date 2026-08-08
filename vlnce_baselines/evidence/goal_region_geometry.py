@@ -6,6 +6,11 @@ from collections import defaultdict
 import math
 from typing import Dict, List, Set, Tuple
 
+import numpy as np
+from scipy.ndimage import distance_transform_edt
+
+from vlnce_baselines.control.spatial_semantics import SpatialSemanticsKernel
+
 from .contracts import (
     EvidenceItem,
     EvidenceLevel,
@@ -36,6 +41,14 @@ class GoalRegionGeometryBinder:
             Tuple[str, str], List[str]
         ] = defaultdict(list)
 
+    @staticmethod
+    def _distance_to_cell_area(agent_cell, footprint_cell) -> float:
+        """Distance from an agent-cell center to the footprint cell square."""
+        return SpatialSemanticsKernel.distance_to_cell_area(
+            (agent_cell[0], agent_cell[1]),
+            (footprint_cell.row, footprint_cell.column),
+        )
+
     def reset_episode(self, episode_id: str) -> None:
         episode_id = str(episode_id)
         for key in tuple(self._footprints):
@@ -54,25 +67,60 @@ class GoalRegionGeometryBinder:
         map_resolution_cm: int,
         map_shape: Tuple[int, int],
         traversable_cells=(),
+        excluded_navigation_cells=(),
+        agent_radius_m=0.0,
     ) -> dict:
         """Inspect current occupancy against retained evidence without mutation."""
-        if map_resolution_cm <= 0:
-            raise ValueError("map resolution must be positive")
-        if len(current_agent_pose) != 3 or not all(
-            math.isfinite(value) for value in current_agent_pose
-        ):
-            raise ValueError("agent pose must contain three finite values")
-        scale = 100.0 / map_resolution_cm
-        agent_cell = MapCell(
-            row=int(current_agent_pose[1] * scale),
-            column=int(current_agent_pose[0] * scale),
+        agent_cell_coordinates = SpatialSemanticsKernel.pose_to_grid_cell(
+            current_agent_pose,
+            map_resolution_cm=map_resolution_cm,
+            map_shape=map_shape,
         )
         footprint = self._footprints[
             (str(episode_id), goal_region_label)
         ]
+        if agent_cell_coordinates is None:
+            return {
+                "relation": "unknown",
+                "classification": "invalid_pose",
+                "reason": "agent_pose_invalid_or_outside_map",
+                "agent_cell": None,
+                "persistent_footprint_cell_count": len(footprint),
+            }
+        agent_cell = MapCell(*agent_cell_coordinates)
+        agent_point = SpatialSemanticsKernel.pose_to_grid_point(
+            current_agent_pose,
+            map_resolution_cm=map_resolution_cm,
+            map_shape=map_shape,
+        )
         traversable = set(traversable_cells)
+        navigation_traversable = traversable - set(excluded_navigation_cells)
         candidates = footprint & traversable
+        navigation_candidates = footprint & navigation_traversable
         footprint_bounds = self._cell_bounds(footprint)
+        nearest_footprint_distance_cells = (
+            None
+            if not footprint
+            else min(
+                math.hypot(
+                    cell.row - agent_cell.row,
+                    cell.column - agent_cell.column,
+                )
+                for cell in footprint
+            )
+        )
+        nearest_footprint_boundary_distance_cells = (
+            None
+            if not footprint
+            else min(
+                self._distance_to_cell_area(agent_point, cell)
+                for cell in footprint
+            )
+        )
+        agent_radius_cells = SpatialSemanticsKernel.agent_radius_cells(
+            agent_radius_m,
+            map_resolution_cm=map_resolution_cm,
+        )
         traversable_bounds = self._cell_bounds(traversable)
         traversable_in_footprint_bounds = (
             0
@@ -96,6 +144,54 @@ class GoalRegionGeometryBinder:
             if candidates
             else None
         )
+        navigation_nearest = (
+            min(
+                navigation_candidates,
+                key=lambda cell: (
+                    (cell.row - agent_cell.row) ** 2
+                    + (cell.column - agent_cell.column) ** 2,
+                    cell.row,
+                    cell.column,
+                ),
+            )
+            if navigation_candidates
+            else None
+        )
+        approach = None
+        approach_distance_cells = None
+        approach_footprint_cell = None
+        if (
+            navigation_nearest is None
+            and footprint
+            and navigation_traversable
+        ):
+            distance_mask = np.ones(map_shape, dtype=bool)
+            for cell in footprint:
+                distance_mask[cell.row, cell.column] = False
+            distances, nearest_indices = distance_transform_edt(
+                distance_mask,
+                return_indices=True,
+            )
+            approach = min(
+                navigation_traversable,
+                key=lambda cell: (
+                    distances[cell.row, cell.column],
+                    (cell.row - agent_cell.row) ** 2
+                    + (cell.column - agent_cell.column) ** 2,
+                    cell.row,
+                    cell.column,
+                ),
+            )
+            approach_distance_cells = float(
+                distances[approach.row, approach.column]
+            )
+            approach_footprint_cell = MapCell(
+                row=int(nearest_indices[0, approach.row, approach.column]),
+                column=int(
+                    nearest_indices[1, approach.row, approach.column]
+                ),
+            )
+        navigation_cell = navigation_nearest or approach
         distance_cells = (
             None
             if nearest is None
@@ -114,32 +210,70 @@ class GoalRegionGeometryBinder:
                 if distance_cells is None
                 else distance_cells * map_resolution_cm / 100.0
             ),
+            # Navigation fallback only; it never changes occupancy relation.
+            "nearest_terminal_navigation_cell": (
+                None
+                if navigation_cell is None
+                else (navigation_cell.row, navigation_cell.column)
+            ),
+            "nearest_terminal_navigation_distance_cells": (
+                0.0
+                if navigation_nearest is not None
+                else approach_distance_cells
+            ),
+            "nearest_footprint_cell_for_navigation": (
+                None
+                if approach_footprint_cell is None
+                else (
+                    approach_footprint_cell.row,
+                    approach_footprint_cell.column,
+                )
+            ),
             "persistent_footprint_bounds": footprint_bounds,
             "traversable_bounds": traversable_bounds,
             "traversable_cell_count": len(traversable),
             "traversable_cells_in_footprint_bounds": (
                 traversable_in_footprint_bounds
             ),
+            "nearest_footprint_distance_cells": (
+                nearest_footprint_distance_cells
+            ),
+            "nearest_footprint_boundary_distance_cells": (
+                nearest_footprint_boundary_distance_cells
+            ),
+            "agent_radius_cells": agent_radius_cells,
         }
-        if (
-            agent_cell.row >= map_shape[0]
-            or agent_cell.column >= map_shape[1]
+        center_inside = agent_cell in footprint
+        body_overlaps = bool(
+            nearest_footprint_boundary_distance_cells is not None
+            and nearest_footprint_boundary_distance_cells
+            <= agent_radius_cells
+        )
+        inside = center_inside or body_overlaps
+        if center_inside:
+            classification = "inside"
+        elif body_overlaps:
+            classification = "body_overlap"
+        elif not footprint:
+            classification = "no_footprint"
+        elif (
+            nearest_footprint_boundary_distance_cells is not None
+            and nearest_footprint_boundary_distance_cells
+            <= agent_radius_cells + 1.0
         ):
-            return {
-                "relation": "unknown",
-                "reason": "agent_cell_outside_map",
-                "agent_cell": None,
-                "persistent_footprint_cell_count": len(
-                    footprint
-                ),
-                **diagnostics,
-            }
-        inside = agent_cell in footprint
+            classification = "near_boundary"
+        elif navigation_cell is not None:
+            classification = "approachable"
+        else:
+            classification = "unreachable"
         return {
             "relation": "supports" if inside else "unknown",
+            "classification": classification,
             "reason": (
                 "agent_cell_inside_persistent_footprint"
-                if inside
+                if center_inside
+                else "agent_body_overlaps_persistent_footprint"
+                if body_overlaps
                 else (
                     "no_persistent_footprint"
                     if not footprint
@@ -200,6 +334,11 @@ class GoalRegionGeometryBinder:
                 )
         footprint = self._footprints[key]
         agent_cell = self.projector.agent_cell(observation)
+        agent_point = SpatialSemanticsKernel.pose_to_grid_point(
+            observation.current_agent_pose,
+            map_resolution_cm=observation.map_resolution_cm,
+            map_shape=observation.map_shape,
+        )
 
         if not footprint:
             reachability_relation = EvidenceRelation.UNKNOWN
@@ -208,23 +347,59 @@ class GoalRegionGeometryBinder:
             occupancy_reason = "insufficient_noncollinear_projection"
         else:
             traversable = set(observation.traversable_cells)
+            agent_radius_cells = SpatialSemanticsKernel.agent_radius_cells(
+                observation.agent_radius_m,
+                map_resolution_cm=observation.map_resolution_cm,
+            )
+            nearest_footprint_distance_cells = (
+                None
+                if agent_cell is None
+                else min(
+                    math.hypot(
+                        cell.row - agent_cell.row,
+                        cell.column - agent_cell.column,
+                    )
+                    for cell in footprint
+                )
+            )
+            nearest_footprint_boundary_distance_cells = (
+                None
+                if agent_cell is None
+                else min(
+                    self._distance_to_cell_area(agent_point, cell)
+                    for cell in footprint
+                )
+            )
+            if (
+                nearest_footprint_boundary_distance_cells is not None
+                and nearest_footprint_boundary_distance_cells
+                <= agent_radius_cells
+            ):
+                occupancy_relation = EvidenceRelation.SUPPORTS
+                occupancy_reason = (
+                    "agent_cell_inside_persistent_footprint"
+                    if nearest_footprint_distance_cells == 0
+                    else "agent_body_overlaps_persistent_footprint"
+                )
+            else:
+                occupancy_relation = EvidenceRelation.UNKNOWN
+                occupancy_reason = (
+                    "agent_cell_outside_persistent_footprint"
+                )
             if footprint & traversable:
                 reachability_relation = EvidenceRelation.SUPPORTS
                 reachability_reason = (
                     "persistent_footprint_intersects_traversable_map"
                 )
+            elif occupancy_relation == EvidenceRelation.SUPPORTS:
+                reachability_relation = EvidenceRelation.SUPPORTS
+                reachability_reason = (
+                    "agent_occupies_persistent_footprint"
+                )
             else:
                 reachability_relation = EvidenceRelation.CONFLICTS
                 reachability_reason = (
                     "persistent_footprint_has_no_traversable_cell"
-                )
-            if agent_cell is not None and agent_cell in footprint:
-                occupancy_relation = EvidenceRelation.SUPPORTS
-                occupancy_reason = "agent_cell_inside_persistent_footprint"
-            else:
-                occupancy_relation = EvidenceRelation.UNKNOWN
-                occupancy_reason = (
-                    "agent_cell_outside_persistent_footprint"
                 )
 
         shared_observation = {
@@ -247,6 +422,17 @@ class GoalRegionGeometryBinder:
                 self._source_image_hashes[key]
             ),
             "map_resolution_cm": observation.map_resolution_cm,
+            "agent_radius_m": observation.agent_radius_m,
+            "nearest_footprint_distance_cells": (
+                nearest_footprint_distance_cells
+                if footprint
+                else None
+            ),
+            "nearest_footprint_boundary_distance_cells": (
+                nearest_footprint_boundary_distance_cells
+                if footprint
+                else None
+            ),
         }
         provenance = {
             "producer": self.producer_id,

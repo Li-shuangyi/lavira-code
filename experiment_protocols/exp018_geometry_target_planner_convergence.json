@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-018",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Verify that the EXP-017 retained goal-region geometry target is consumed by the existing planner and causes measurable convergence without bypassing terminal authority.",
   "source_experiment": "EXP-017",

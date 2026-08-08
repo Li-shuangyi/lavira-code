@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-025",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Diagnose episode 705 recovery behavior from an exact frozen prefix without changing code, prompts, thresholds, or mechanism configuration.",
   "source_run_id": "exp023-ep705-repaired-mechanism",

@@ -1,7 +1,9 @@
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 
+from vlnce_baselines.control import SpatialSemanticsKernel
 from vlnce_baselines.evidence.contracts import (
     ActionProposal,
     BeliefSnapshot,
@@ -73,6 +75,73 @@ class TerminalRuntimeProjectionTest(unittest.TestCase):
                 }
             )
         )
+
+    def test_terminal_recovery_target_accepts_navigation_fallback(self):
+        status = {
+            "relation": "unknown",
+            "nearest_traversable_footprint_cell": None,
+            "nearest_terminal_navigation_cell": (73, 309),
+        }
+
+        self.assertEqual(
+            LaViRA._terminal_recovery_target(status),
+            (309, 73),
+        )
+
+    def test_terminal_recovery_reads_latest_footprint_target(self):
+        status = {
+            "relation": "unknown",
+            "nearest_traversable_footprint_cell": [108, 155],
+        }
+
+        self.assertEqual(LaViRA._terminal_recovery_target(status), (155, 108))
+
+    def test_terminal_verification_requires_selected_target_cell(self):
+        self.assertFalse(
+            LaViRA._precision_navigation_active(False, None)
+        )
+        self.assertTrue(
+            LaViRA._precision_navigation_active(True, None)
+        )
+        self.assertTrue(
+            LaViRA._precision_navigation_active(False, object())
+        )
+        self.assertFalse(
+            SpatialSemanticsKernel.navigation_target_reached(
+                (0, 0), (1, 1),
+                precision_navigation=True,
+                normal_threshold_cells=15.0,
+            )
+        )
+        self.assertEqual(
+            SpatialSemanticsKernel.navigation_target_reached(
+                (0, 0), (15, 0),
+                precision_navigation=False,
+                normal_threshold_cells=15.0,
+            ),
+            True,
+        )
+        self.assertFalse(
+            SpatialSemanticsKernel.navigation_target_reached(
+                (0, 0), (1, 1),
+                precision_navigation=True,
+                normal_threshold_cells=15.0,
+            )
+        )
+        self.assertTrue(
+            SpatialSemanticsKernel.navigation_target_reached(
+                (1, 1), (1, 1),
+                precision_navigation=True,
+                normal_threshold_cells=15.0,
+            )
+        )
+        self.assertFalse(
+            SpatialSemanticsKernel.navigation_target_reached(
+                (0, 0), (1, 2),
+                precision_navigation=True,
+                normal_threshold_cells=15.0,
+            )
+        )
         self.assertIsNone(
             LaViRA._terminal_recovery_target(
                 {
@@ -82,23 +151,78 @@ class TerminalRuntimeProjectionTest(unittest.TestCase):
             )
         )
 
-    def test_terminal_geometry_planner_stop_requires_reverification(self):
+    def test_navigation_planner_stop_requires_reobservation(self):
         self.assertTrue(
-            LaViRA._terminal_geometry_target_requires_reverification(
-                True,
-                0,
+            LaViRA._navigation_planner_stop_requires_reobservation(0)
+        )
+        self.assertFalse(
+            LaViRA._navigation_planner_stop_requires_reobservation(1)
+        )
+
+    def test_invalid_depth_legacy_target_is_replay_prefix_only(self):
+        runtime = object.__new__(LaViRA)
+        runtime.decision_replay = SimpleNamespace(
+            active=True,
+            exhausted=False,
+        )
+        np.testing.assert_array_equal(
+            runtime._legacy_replay_invalid_depth_target(),
+            np.array([12.0, 12.0], dtype=np.float32),
+        )
+
+        runtime.decision_replay.exhausted = True
+        self.assertIsNone(runtime._legacy_replay_invalid_depth_target())
+        runtime.decision_replay = None
+        self.assertIsNone(runtime._legacy_replay_invalid_depth_target())
+
+    def test_stop_requires_final_todo_completion_before_verification(self):
+        self.assertFalse(
+            LaViRA._final_todo_completed(
+                ({"content": "Enter bathroom", "status": "pending"},)
             )
         )
         self.assertFalse(
-            LaViRA._terminal_geometry_target_requires_reverification(
-                False,
-                0,
+            LaViRA._final_todo_completed(
+                ({"content": "Wait at sink", "status": "pending"},)
+            )
+        )
+        self.assertTrue(
+            LaViRA._final_todo_completed(
+                ({"content": "Wait at sink", "status": "completed"},)
+            )
+        )
+
+    def test_terminal_stop_reproposal_requires_supported_occupancy(self):
+        pending = {"action": "STOP", "target": "goal region"}
+
+        self.assertTrue(
+            LaViRA._terminal_reproposal_ready(
+                {"relation": "supports"}, pending
             )
         )
         self.assertFalse(
-            LaViRA._terminal_geometry_target_requires_reverification(
-                True,
-                1,
+            LaViRA._terminal_reproposal_ready(
+                {"relation": "unknown"}, pending
+            )
+        )
+        self.assertFalse(
+            LaViRA._terminal_reproposal_ready(
+                {"relation": "supports"}, None
+            )
+        )
+
+    def test_only_enforced_stop_can_ground_todo_progress(self):
+        self.assertFalse(
+            LaViRA._terminal_stop_has_grounding_authority(None)
+        )
+        self.assertFalse(
+            LaViRA._terminal_stop_has_grounding_authority(
+                SimpleNamespace(accept_candidate_stop=False)
+            )
+        )
+        self.assertTrue(
+            LaViRA._terminal_stop_has_grounding_authority(
+                SimpleNamespace(accept_candidate_stop=True)
             )
         )
 

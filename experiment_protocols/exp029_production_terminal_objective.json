@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-029",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Verify that the production DialogueRecovery context now stabilizes corrected-terminal STOP proposals on the exact direct view used in EXP-027.",
   "source_run_id": "exp027-goal-adjacent-stop-diagnosis",

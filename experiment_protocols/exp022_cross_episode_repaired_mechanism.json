@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-022",
-  "experiment_type": "mechanism_comparison",
   "status": "precommitted",
   "purpose": "Test whether the repaired mechanism lifecycle generalizes beyond episode 187 across the nine remaining frozen EXP-009 scenes.",
   "source_experiment": "EXP-009",

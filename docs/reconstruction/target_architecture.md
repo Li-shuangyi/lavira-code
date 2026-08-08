@@ -1,6 +1,10 @@
 # Evidence-Driven Navigation Target Architecture
 
-Status: **stable v1 — confirmed 2026-07-29**
+Status: **stable v1 Evidence/Authority Subarchitecture — confirmed 2026-07-29**
+
+The end-to-end execution successor is documented in
+[Unified Recovery Execution Architecture v2](unified_recovery_execution_architecture_v2.md).
+V2 does not rewrite or invalidate the stable-v1 evidence history.
 
 ## Objective
 

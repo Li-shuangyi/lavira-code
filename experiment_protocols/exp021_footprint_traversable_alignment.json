@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-021",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Diagnose why EXP-020 produced a 505-cell retained goal-region footprint with zero intersection against the runtime traversable map.",
   "source_experiment": "EXP-020",

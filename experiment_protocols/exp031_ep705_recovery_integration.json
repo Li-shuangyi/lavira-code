@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-031",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Verify the integrated recovery chain after the general panorama direction-binding and proposal/authorization contract repairs, using the exact EXP-025 prefix through recovery activation and then live execution.",
   "source_run_id": "exp025-ep705-frozen-prefix-diagnosis",

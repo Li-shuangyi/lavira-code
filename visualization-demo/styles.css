@@ -11,7 +11,7 @@
   --shadow: 0 18px 55px rgba(41, 53, 42, .08);
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; zoom: 1.2; }
+html { scroll-behavior: smooth; }
 [hidden] { display: none !important; }
 body {
   margin: 0; color: var(--ink); background: var(--canvas);
@@ -193,6 +193,7 @@ kbd { font-size: 10px; background: #e4e7df; padding: 4px 6px; border-radius: 5px
 .project-overview, .episode-page { padding: 8px 38px 34px; }
 .overview-heading { margin-bottom: 20px; }
 .overview-heading h2 { margin:0; font:800 32px/1.1 Manrope; letter-spacing:-.04em; }
+.overview-heading > p:last-child { margin:8px 0 0; color:var(--muted); font-size:13px; }
 .overview-dashboard { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(280px,.5fr); gap:18px; }
 .overview-study { border-top:7px solid var(--green); color:#edf4ed; background:var(--ink); }
 .overview-study-heading { padding:22px 24px 16px; display:flex; justify-content:space-between; gap:20px; border-bottom:1px solid #40504c; }
@@ -241,8 +242,6 @@ kbd { font-size: 10px; background: #e4e7df; padding: 4px 6px; border-radius: 5px
 .experiment-picker { min-width: 310px; display: grid; gap: 5px; padding: 11px 13px; border: 1px solid var(--line); background: var(--panel); }
 .experiment-picker span, .experiment-picker b { color: var(--muted); font: 800 8px Manrope; letter-spacing: .12em; }
 .experiment-picker b { color: var(--green-deep); }
-.experiment-picker .experiment-type { color: var(--ink); letter-spacing: .06em; }
-.experiment-picker .experiment-type b { margin-left: 5px; color: var(--green-deep); }
 .experiment-picker select { border: 0; outline: 0; color: var(--ink); background: transparent; font: 800 14px Manrope; }
 .experiment-verdict { position: relative; margin-bottom: 18px; padding: 21px 24px; display: grid; grid-template-columns: minmax(220px,.8fr) 1.5fr auto; align-items: center; gap: 26px; overflow: hidden; color: #f3f7ef; background: var(--ink); border-left: 8px solid var(--green); }
 .experiment-verdict::after { content:""; position:absolute; right:-50px; top:-85px; width:230px; height:230px; border:1px solid rgba(185,240,75,.22); border-radius:50%; box-shadow:0 0 0 36px rgba(185,240,75,.04),0 0 0 72px rgba(185,240,75,.025); }

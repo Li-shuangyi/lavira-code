@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-028",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Verify the general label-before-image panorama binding repair against the EXP-027 state where the current production ordering misbound a visible fire extinguisher to LEFT in 6/6 trials although it was in BEHIND.",
   "source_run_id": "exp027-goal-adjacent-stop-diagnosis",

@@ -1,6 +1,5 @@
 {
   "protocol_id": "EXP-010",
-  "experiment_type": "failure_localization",
   "title": "FirstErrorReliabilityRepair live development pilot",
   "status": "precommitted",
   "confirmed_by": "ShuangYi",

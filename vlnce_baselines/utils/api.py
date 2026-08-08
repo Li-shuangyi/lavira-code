@@ -3,6 +3,9 @@ from PIL import Image
 from habitat import logger
 
 
+API_REQUEST_TIMEOUT_SECONDS = 300.0
+
+
 def _terminal_api_error(error):
     body = getattr(error, "body", {}) or {}
     values = " ".join(str(body.get(key, "")) for key in ("code", "type", "message")).lower()
@@ -17,14 +20,18 @@ class LaViRA_API:
                  va_model_name=None, va_api_key=None, va_base_url=None):
         self.la_client = OpenAI(
             api_key=la_api_key,
-            base_url=la_base_url
+            base_url=la_base_url,
+            timeout=API_REQUEST_TIMEOUT_SECONDS,
+            max_retries=0,
         )
         self.la_model_name = la_model_name
 
         if va_model_name:
             self.va_client = OpenAI(
                 api_key=va_api_key,
-                base_url=va_base_url
+                base_url=va_base_url,
+                timeout=API_REQUEST_TIMEOUT_SECONDS,
+                max_retries=0,
             )
             self.va_model_name = va_model_name
         else:

@@ -59,6 +59,7 @@
       <header class="overview-heading">
         <p class="kicker">EVALUATION STATUS</p>
         <h2>实验进展总览</h2>
+        <p>从实验结论进入 episode 对照，再下钻到单次运行。</p>
       </header>
       <div class="overview-dashboard" id="overviewDashboard"></div>
     </section>
@@ -204,7 +205,6 @@
         <label class="experiment-picker">
           <span>REGISTERED EXPERIMENT</span>
           <select id="experimentSelect" aria-label="选择实验"></select>
-          <span class="experiment-type">实验类型<b id="currentExperimentType">—</b></span>
           <b id="experimentLoadStatus">DISCOVERING</b>
         </label>
       </header>
@@ -218,7 +218,7 @@
         <div class="cohort-conditions" id="episodeComparisonConditions"></div>
         <div class="table-wrap cohort-table-wrap">
           <table class="paired-table cohort-table">
-            <thead><tr id="episodeComparisonHead"><th>配对单元</th><th>条件</th><th>对比</th></tr></thead>
+            <thead><tr><th>配对单元</th><th id="normalSourceHead">Normal</th><th id="injectedSourceHead">Injected</th><th id="mechanismSourceHead">Mechanism</th><th>M vs I</th><th>机会</th><th>激活</th></tr></thead>
             <tbody id="episodeComparisonBody"></tbody>
           </table>
         </div>
@@ -229,7 +229,7 @@
       <div class="experiment-grid">
         <article class="panel condition-panel">
           <div class="panel-heading">
-            <div><p class="kicker">CONDITION COMPARISON</p><h2>条件结果</h2></div>
+            <div><p class="kicker">CONDITION COMPARISON</p><h2>三条件结果</h2></div>
             <span class="total-actions" id="experimentRunCount">—</span>
           </div>
           <div class="condition-metric-tabs" id="conditionMetricTabs">

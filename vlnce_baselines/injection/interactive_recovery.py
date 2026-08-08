@@ -53,8 +53,10 @@ class LandmarkInteractionPolicy:
     ) -> tuple[AutonomousRecoveryAssessment, QueryGate]:
         assessment = AutonomousRecoveryAssessment(
             hypothesis="instruction_mismatch",
-            completed_actions=("re_observe", "local_explore"),
+            completed_actions=(),
             skipped_actions={
+                "re_observe": "Early-Ask ablation requests clarification immediately.",
+                "local_explore": "Early-Ask ablation requests clarification immediately.",
                 "backtrack": (
                     "Cannot identify a corrected landmark from geometry alone."
                 ),
@@ -70,9 +72,9 @@ class LandmarkInteractionPolicy:
             ),
         )
         gate = QueryGate(
-            necessary=negative_evidence_count >= 3,
+            necessary=negative_evidence_count >= 1,
             answerable=True,
-            grounded=source_count >= 2 and location_count >= 2,
+            grounded=source_count >= 1 and location_count >= 1,
             useful_for_execution=True,
             information_source="user",
             distinguishes_hypotheses=(

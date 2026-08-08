@@ -15,6 +15,11 @@ from eval_scripts.exp009_common import ROOT, condition_overrides
 
 
 PROTOCOL_PATH = ROOT / "experiment_protocols/exp037_shared_prefix_30x3.json"
+MAX_TECHNICAL_RETRIES = 2
+
+
+def technical_run_ids(run_id: str) -> tuple[str, ...]:
+    return (run_id, *(f"{run_id}-retry{index}" for index in range(1, MAX_TECHNICAL_RETRIES + 1)))
 
 
 def load_protocol() -> dict:
@@ -30,7 +35,7 @@ def has_episode_end(run_root: Path) -> bool:
 
 
 def completed_run_id(artifacts: Path, run_id: str) -> Optional[str]:
-    for candidate in (run_id, f"{run_id}-retry1"):
+    for candidate in technical_run_ids(run_id):
         if has_episode_end(artifacts / "runs" / candidate):
             return candidate
     return None
@@ -46,7 +51,7 @@ def validate_resume_state(items: list[dict], artifacts: Path) -> int:
     for item in items[first_incomplete + 1:]:
         if any(
             (artifacts / "runs" / candidate).exists()
-            for candidate in (item["run_id"], f"{item['run_id']}-retry1")
+            for candidate in technical_run_ids(item["run_id"])
         ):
             raise RuntimeError(
                 "non-contiguous EXP-037 resume state after trial "
@@ -172,17 +177,18 @@ def run_once(**kwargs) -> str:
         "planned_execution_runs",
         kwargs["protocol"]["resource_envelope"]["runs"],
     )
-    primary = artifacts / "runs" / run_id
-    if has_episode_end(primary):
-        return run_id
-    actual_id = run_id
-    if primary.exists():
-        actual_id = f"{run_id}-retry1"
-        retry = artifacts / "runs" / actual_id
-        if has_episode_end(retry):
-            return actual_id
-        if retry.exists():
-            fail(f"technical retry already incomplete: {retry}")
+    candidates = technical_run_ids(run_id)
+    completed = completed_run_id(artifacts, run_id)
+    if completed is not None:
+        return completed
+    actual_index = next(
+        (index for index, candidate in enumerate(candidates)
+         if not (artifacts / "runs" / candidate).exists()),
+        None,
+    )
+    if actual_index is None:
+        fail(f"technical retries exhausted: {run_id}")
+    actual_id = candidates[actual_index]
     update_night_checkpoint(
         active_run_id=actual_id,
         evidence=(
@@ -194,9 +200,9 @@ def run_once(**kwargs) -> str:
     code = execute(**kwargs)
     if code == 0 and has_episode_end(artifacts / "runs" / actual_id):
         return actual_id
-    if actual_id.endswith("-retry1"):
+    if actual_index == len(candidates) - 1:
         fail(f"technical retry failed: {actual_id}")
-    kwargs["run_id"] = f"{run_id}-retry1"
+    kwargs["run_id"] = candidates[actual_index + 1]
     update_night_checkpoint(
         active_run_id=kwargs["run_id"],
         evidence=(

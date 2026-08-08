@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-070",
+  "experiment_type": "failure_localization",
+  "experiment_level": "level_1_integration_pilot",
+  "status": "precommitted",
+  "title": "Canonical task-state Level-1 integration pilot",
+  "research_question": "Can the current canonical task-state mechanism complete every Level-1 lifecycle, state-replacement, invalidation, and authority gate on one known-reachable sequence?",
+  "source_protocols": ["EXP-069"],
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {
+    "episode_ids": ["187"],
+    "rationale": "EXP-069 reached the complete canonical-state lifecycle at step 76 on ep187, earlier than ep454 at step 105; ep187 is therefore the smallest known-reachable sequence with the most remaining post-replacement budget."
+  },
+  "frozen_prefix": {
+    "source_protocol": "EXP-069",
+    "source_condition": "normal",
+    "path": "artifacts/experiments/EXP-069/prefixes/ep187.jsonl",
+    "sha256": "817663a85bd6ef0d53b3b3a939b9b098fc8be33d882217616cb7bfc2f8f4fd50",
+    "decision_count": 6
+  },
+  "code_snapshot": {
+    "files": ["vlnce_baselines/lavira_main.py", "vlnce_baselines/control/task_state.py"],
+    "sha256": "203b3b09aefb11cf321ac4b5954a4281a30c70672e4847c7cd986cac4fcdb058"
+  },
+  "design": {
+    "episodes": 1,
+    "replicates": 1,
+    "planned_runs": 1,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 0
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_todo_landmark_role": "injected_landmark",
+      "replay_evidence_policy": "no_treatment_authority",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": []
+    },
+    "pilot_run_ids": ["exp070-level1-r1-ep187-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "objective_replaced", "event": "confirmed_instruction_patch_applied"},
+      {"name": "route_invalidated", "event": "stale_route_state_invalidated"}
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "The current code completes every Level-1 gate on ep187.",
+    "H2": "The treatment lifecycle starts, but canonical objective replacement, route invalidation, or state commit fails.",
+    "H3": "Operational completion, frozen-source integrity, treatment configuration, or authority safety fails before a complete lifecycle."
+  },
+  "variables": {
+    "independent": "Current mechanism condition on the frozen ep187 prefix.",
+    "dependent": "Machine-checked Level-1 gate vector.",
+    "controlled": ["episode 187", "six-decision prefix", "injection", "scripted trusted answer", "500-step horizon", "code fingerprint"],
+    "confounds": ["live navigation/model nondeterminism; therefore this Run supports existence only"]
+  },
+  "primary_outcome": "All Level-1 gates pass in the single registered Run.",
+  "secondary_outcomes": ["lifecycle step", "objective IDs", "route version", "canonical state commits", "authority violations", "terminal navigation metrics as descriptive only"],
+  "resource_envelope": {
+    "gpu": "one available NVIDIA GPU",
+    "api": "one bounded 500-step mechanism Run",
+    "runs": 1,
+    "maximum_technical_retries": 0,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_hours": 1
+  },
+  "stopping_rule": "Execute exactly one ep187 mechanism Run and never continue EXP-069. Stop and preserve complete/partial artifacts on any source hash, prefix hash, configuration, operational, lifecycle, canonical-state, authority, quota, authentication, CUDA OOM, or technical failure. Do not rotate the sequence or retry under EXP-070.",
+  "artifacts": {
+    "run": "artifacts/runs/exp070-level1-r1-ep187-mechanism",
+    "summary": "artifacts/experiments/EXP-070/summary.json"
+  },
+  "command": "./eval_scripts/run_exp070.sh",
+  "maximum_claim": "A passing Run demonstrates one complete Level-1 canonical task-state lifecycle on ep187 only. It cannot establish stability, comparative navigation benefit, population effectiveness, unseen-cohort behavior, or production readiness."
+}

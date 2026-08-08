@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-081",
+  "experiment_type": "architecture_smoke",
+  "experiment_level": "implementation_verification",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-05T09:35:00+08:00",
+  "title": "Tree-snapshot canonical navigation architecture smoke",
+  "goal": "Verify the complete refactored runtime tree and fail-closed worker lifecycle in one bounded episode.",
+  "source_protocols": ["EXP-080"],
+  "successor_reason": "EXP-080 reached rollout but exposed a mixed-version L2/L1 deployment and a launcher that returned zero after worker traceback. Preserve it; deploy and fingerprint the complete Python runtime tree and require nonzero worker-failure propagation.",
+  "selection_contract": {
+    "selection_rule": "Retain ep643, an existing normal-success/injected-failure unit; neither predecessor produced a terminal episode outcome, so no outcome-based rotation occurs.",
+    "episode_id": "643",
+    "normal_run": "exp037-r2-ep643-normal",
+    "injected_run": "exp037-r2-ep643-injected",
+    "run_id": "exp081-architecture-r1-ep643-mechanism"
+  },
+  "code_snapshot": {
+    "roots": ["run_mp.py", "vlnce_baselines"],
+    "include": "all *.py files in lexicographic relative-path order",
+    "sha256": "e99ae5c73bd508ce37c0094bf5f8439fb612f7ac8d80c8f75485305ff335a1f1"
+  },
+  "execution": {"host": "nj-server-2", "required_environment": {"CUDA_VISIBLE_DEVICES": "3"}, "maximum_episode_steps": 500, "maximum_concurrent_runs": 1, "maximum_technical_retries": 0},
+  "required_gates": ["fresh_run_id", "remote_tree_snapshot_match", "complete_episode_end", "no_traceback", "launcher_exit_zero_if_and_only_if_all_workers_succeed", "no_pending_command", "no_pending_terminal_transaction", "canonical_navigation_phase_serializable", "zero_architecture_authority_violations"],
+  "stopping_rule": "Run episode 643 once for at most 500 environment steps after remote tree-hash and import preflight. Stop and preserve artifacts on any source, API, CUDA, state, transaction, or process-lifecycle failure; do not retry under EXP-081.",
+  "maximum_claim": "A pass establishes one bounded end-to-end architecture smoke only; it does not establish mechanism effectiveness, navigation improvement, robustness, generalization, or production readiness."
+}

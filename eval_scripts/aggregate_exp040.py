@@ -31,6 +31,7 @@ def main(
     ]
     gate = population_gate(protocol, RUNS)
     summary = summarize(protocol, records, injected, gate)
+    summary["experiment_type"] = protocol["experiment_type"]
     if protocol.get("evaluation_contract"):
         materialize_evaluation_summary(
             protocol, summary, ROOT / "artifacts/experiments",

@@ -100,6 +100,8 @@ _C.LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES = 2
 _C.LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS = 2
 _C.LANDMARK_NOT_OBSERVED.POSITIVE_CONFIRMATION_THRESHOLD = 3
 _C.LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE = "injected_landmark"
+_C.LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY = False
+_C.LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION = False
 
 # Recovery is separate from detection so the detector can be evaluated without
 # changing navigation behavior.
@@ -111,6 +113,14 @@ _C.DIALOGUE_RECOVERY.ENABLED = False
 _C.DIALOGUE_RECOVERY.PROVIDER = "scripted"
 _C.DIALOGUE_RECOVERY.MAX_QUESTIONS = 3
 _C.DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS = 150
+_C.DIALOGUE_RECOVERY.TRUST_ANSWER = False
+
+# EXP-050 failure-localization controls. Disabled outside explicitly
+# registered diagnostic Runs so production recovery semantics are unchanged.
+_C.RECOVERY_DIAGNOSTIC = CN()
+_C.RECOVERY_DIAGNOSTIC.MODE = "off"
+_C.RECOVERY_DIAGNOSTIC.STUCK_WINDOW = 12
+_C.RECOVERY_DIAGNOSTIC.STUCK_MIN_DISPLACEMENT_METERS = 0.2
 
 # Strict LA/VA decision replay. Prefix mode switches back to live models after
 # recovery activation so treatment can affect subsequent decisions.

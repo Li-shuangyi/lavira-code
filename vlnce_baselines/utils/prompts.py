@@ -36,6 +36,11 @@ Response format (JSON):
 Guidelines:
 - Review every TODO item; use an empty todo_updates list when nothing changes
 - Only mark an item completed when a concrete observation confirms it
+- Preserve the ordered route into the final landmark. A visible replacement
+  landmark cannot by itself prove that the immediately preceding room,
+  doorway, or turn TODO was completed
+- Apply strict TODO ordering only when mismatch recovery context explicitly
+  includes ordered_route_rule; otherwise use ordinary navigation TODO updates
 - Consider instruction completion progress
 - Backtrack only if current path seems unproductive or dead-end
 - Choose direction that best advances toward goal
@@ -83,6 +88,11 @@ Response format (JSON):
 Guidelines:
 - Review every TODO item; use an empty todo_updates list when nothing changes
 - Only mark an item completed when a concrete observation confirms it
+- Preserve the ordered route into the final landmark. A visible replacement
+  landmark cannot by itself prove that the immediately preceding room,
+  doorway, or turn TODO was completed
+- Apply strict TODO ordering only when mismatch recovery context explicitly
+  includes ordered_route_rule; otherwise use ordinary navigation TODO updates
 - Consider instruction completion progress
 - Choose direction that best advances toward goal
 - Look for relevant objects and clear paths

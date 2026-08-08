@@ -11,6 +11,7 @@ import subprocess
 
 from eval_scripts.exp009_common import ROOT
 from eval_scripts.run_exp037 import (
+    extract_prefix,
     resolved_condition_overrides,
     run_once,
     validate_resume_state,
@@ -91,9 +92,14 @@ def prepare_pilot_prefix(protocol: dict) -> Path:
     pilot = protocol["integration_pilot"]
     source = ROOT / pilot["source_trace"]
     target = ROOT / pilot["prefix_path"]
-    actual_hash = extract_eligibility_prefix(
-        source, target, pilot["original_landmark"]
-    )
+    if pilot["boundary"] == "replay_exhaustion":
+        actual_hash, _ = extract_prefix(
+            source, target, pilot["decision_count"]
+        )
+    else:
+        actual_hash = extract_eligibility_prefix(
+            source, target, pilot["original_landmark"]
+        )
     if actual_hash != pilot["expected_sha256"]:
         raise RuntimeError("EXP-040 integration pilot prefix hash mismatch")
     return target.resolve()
@@ -149,7 +155,7 @@ def resolved_item_overrides(protocol: dict, item: dict, prefix: Path) -> list[st
     return overrides
 
 
-def main(protocol_path: Path = PROTOCOL_PATH) -> None:
+def main(protocol_path: Path = PROTOCOL_PATH, pilot_validator=None) -> None:
     protocol = load_protocol(protocol_path)
     validate_frozen_sources(protocol)
     artifacts = ROOT / "artifacts"
@@ -164,6 +170,8 @@ def main(protocol_path: Path = PROTOCOL_PATH) -> None:
                     f"TREATMENT_DELIVERY_GATE_{gate['status'].upper()}:"
                     f"{gate['reason']}"
                 )
+            if pilot_validator is not None:
+                pilot_validator(protocol, artifacts / "runs")
         if item["trial_index"] > 4:
             gate = primary_expansion_gate(protocol, artifacts / "runs")
             if gate["status"] != "passed":

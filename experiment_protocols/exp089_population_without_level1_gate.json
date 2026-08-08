@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-089",
+  "experiment_type": "population_comparison",
+  "experiment_level": "level2_population_without_level1_admission",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-05T20:40:00+08:00",
+  "title": "Direct unseen 30x3 population comparison after observed Level-1 run variance",
+  "source_protocols": ["EXP-087", "EXP-088"],
+  "successor_reason": "ShuangYi explicitly directed population execution after observing that the same ep1148 code succeeded in a prior Run but failed in EXP-088. EXP-088 and its failed Level-1 gate remain immutable; EXP-089 removes only that admission gate and treats run-to-run model/navigation variance as a known confounder.",
+  "injection_config": {
+    "path": "artifacts/experiments/EXP-088/injection_config.json",
+    "sha256": "07a3891714116631fce6f8e74d5bd044e35e2edb0be6dd18639ca35cec69b4a8"
+  },
+  "cohort_selection": {
+    "dataset": "R2R_VLNCE_v1-3_preprocessed/val_unseen",
+    "selection_seed": "EXP-088-unseen-30x3-v1",
+    "selection_rule": "Reuse the exact EXP-088 population cohort selected blind to navigation outcomes; do not substitute episodes after observing EXP-088 Level-1.",
+    "episode_ids": ["371", "743", "531", "362", "739", "1061", "207", "116", "810", "1307", "821", "1406", "244", "1133", "479", "677", "156", "1056", "150", "576", "1284", "1087", "550", "1092", "655", "447", "140", "1142", "432", "439"]
+  },
+  "design": {
+    "episodes": 30,
+    "replicates": 1,
+    "paired_units": 30,
+    "conditions_per_unit": 3,
+    "planned_runs": 90,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 0,
+    "decision_replay": false,
+    "condition_order": "Rotate normal-injected-mechanism, injected-mechanism-normal, and mechanism-normal-injected by frozen cohort index.",
+    "worker_count": 2,
+    "state_isolation_gate": "Every condition starts independently; normal has no injection, while injected and mechanism use the modified instruction from initialization."
+  },
+  "evaluation_contract": {
+    "schema_version": 1,
+    "unit_key": ["replicate", "episode_id"],
+    "expected_units": 30,
+    "conditions": {
+      "normal": {"source_protocol": "EXP-089", "source_condition": "normal", "frozen": false, "expected_runs": 30},
+      "injected": {"source_protocol": "EXP-089", "source_condition": "injected", "frozen": false, "expected_runs": 30},
+      "mechanism": {"source_protocol": "EXP-089", "source_condition": "mechanism", "frozen": false, "expected_runs": 30}
+    },
+    "primary_comparison": {"treatment": "mechanism", "control": "injected"},
+    "excluded_roles": ["EXP-088_level1"]
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "False",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "False"
+    },
+    "state_semantics": {
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "action_transactions_are_closed": true,
+      "terminal_snapshot_is_bound": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": []
+    },
+    "pilot_run_ids": ["exp088-level1-r1-ep454-mechanism", "exp088-level1-r2-ep643-mechanism", "exp088-level1-r2-ep1148-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "objective_replaced", "event": "confirmed_instruction_patch_applied"},
+      {"name": "route_invalidated", "event": "stale_route_state_invalidated"}
+    ]
+  },
+  "conditions": {
+    "normal": {"injection": false, "mechanism": false},
+    "injected": {"injection": true, "mechanism": false},
+    "mechanism": {"injection": true, "mechanism": true, "terminal_gate": "terminal_enforced"}
+  },
+  "hypotheses": {
+    "H1": "Mechanism produces more Successes than injected and more paired wins than losses.",
+    "H2": "Mechanism and injected have no directional Success difference.",
+    "H3": "Mechanism is harmful: fewer Successes than injected or more paired losses than wins.",
+    "H4": "Operational, isolation, treatment-contract, authority, API, GPU, or deadline failure makes the population result incomplete."
+  },
+  "primary_outcome": "A positive signal requires 30/30 complete paired units, mechanism Successes greater than injected, paired wins greater than losses, zero authority violations, and valid treatment/state-isolation evidence.",
+  "secondary_outcomes": ["opportunity incidence", "treatment delivery conditional on opportunity", "normal-injected Success gap", "SPL", "nDTW", "distance_to_goal", "Oracle Success", "wall time", "GPU utilization"],
+  "execution": {
+    "host": "nj-server-2",
+    "required_environment": {"CUDA_VISIBLE_DEVICES": "0"},
+    "owner": "nj-server-2 user systemd unit mis-vln-exp089.service",
+    "admission": "Direct population start explicitly authorized by ShuangYi; EXP-088 Level-1 is retained as excluded negative evidence."
+  },
+  "resource_envelope": {
+    "gpu": "one preflight-confirmed idle nj-server-2 physical GPU 0",
+    "api": "at most two concurrent Runs",
+    "runs": 90,
+    "maximum_technical_retries": 1,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 2,
+    "estimated_wall_time_hours": 12,
+    "absolute_deadline_hours": 24
+  },
+  "stopping_rule": "Run all 30 frozen paired units unless source/protocol/config/state-isolation/authority failure, CUDA OOM, API authentication/quota/rate-limit failure, artifact collision, repeated infrastructure failure, or deadline occurs. Navigation failure or opportunity absence does not stop execution. Only incomplete Runs may receive one fresh-ID technical retry; completed outcomes are immutable.",
+  "aggregate_module": "eval_scripts.aggregate_exp087",
+  "code_snapshot": {
+    "files": ["eval_scripts/aggregate_exp087.py", "eval_scripts/debug_r2r_episode.sh", "eval_scripts/run_exp037.py", "eval_scripts/run_exp070.py", "eval_scripts/run_exp072.py", "eval_scripts/run_exp087.py", "eval_scripts/run_exp089.sh", "eval_scripts/run_exp089_remote.sh", "eval_scripts/treatment_contract.py", "run_mp.py", "vlnce_baselines/lavira_main.py", "vlnce_baselines/control/contracts.py", "vlnce_baselines/control/spatial_semantics.py", "vlnce_baselines/control/task_state.py", "vlnce_baselines/workflows/action_transaction_workflow.py", "vlnce_baselines/workflows/recovery_execution_workflow.py"],
+    "sha256": "8f2dcb739484b1d13dc46a1f3fa51a57efba29b7455fd271d4802cf03b93f3e9"
+  },
+  "maximum_claim": "A complete positive result supports a recovery Success signal relative to independently-started injected controls on this frozen 30-episode unseen cohort despite the excluded EXP-088 Level-1 failure. It does not establish population-wide generalization, statistical significance, repeatability, robustness to other mismatch types, optimal worker count, or production readiness."
+}

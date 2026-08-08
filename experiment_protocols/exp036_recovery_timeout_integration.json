@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-036",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Verify bounded recovery timeout, rollback, failure projection, and absence of unauthorized environment STOP.",
   "source_run_id": "exp025-ep705-frozen-prefix-diagnosis",

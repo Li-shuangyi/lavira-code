@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-017",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Verify the episode-187 mechanism chain after enforcing STOP target/goal-region identity and aligning goal-region projection plus occupancy quantization with runtime integer truncation.",
   "source_experiment": "EXP-016",

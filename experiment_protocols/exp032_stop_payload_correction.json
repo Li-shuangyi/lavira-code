@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-032",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Test the generic bounded STOP-payload correction path before runtime geometry ingestion.",
   "source_run_id": "exp031-ep705-recovery-integration",

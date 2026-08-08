@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-020",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Verify that a rejected terminal payload cannot consume terminal authority budget and that the first later valid deferred STOP can select and execute a retained geometry target.",
   "source_experiment": "EXP-019",

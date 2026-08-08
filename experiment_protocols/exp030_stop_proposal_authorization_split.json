@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-030",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Verify the production proposal-versus-authorization contract after EXP-029 exposed a terminal deadlock: VA must be able to propose STOP from direct visual terminal evidence while runtime retains exclusive occupancy authorization.",
   "source_run_id": "exp029-production-terminal-objective-retry1",

@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-056",
+  "experiment_type": "mechanism_repair_validation",
+  "status": "complete",
+  "title": "Terminal two-cell cycle repair",
+  "source_protocols": ["EXP-037", "EXP-055"],
+  "research_question": "Can translation-only A-B-A-B detection escape ep765's terminal planner cycle without weakening occupancy or STOP authorization?",
+  "competing_hypotheses": {
+    "H1": "The ep765 budget exhaustion is caused by a successful-displacement two-cell planner cycle that the low-displacement collision detector cannot see; excluding that approach cell will select a usable alternative.",
+    "H2": "If replanning cycles through many footprint cells or loses success, the retained footprint or planner topology—not the missing cycle detector—is the dominant defect."
+  },
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {"episode_ids": ["765"], "locked_from": "EXP-037"},
+  "design": {"episodes": 1, "replicates": 1, "planned_primary_runs": 1, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_source": "normal_derived_prefix",
+      "replay_evidence_policy": "no_treatment_authority",
+      "replay_todo_landmark_role": "injected_landmark",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "answer_authority": "trusted_immediately",
+      "confirmed_patch_execution": "active_instruction_and_todo",
+      "terminal_cycle_detection": "four_translation_cell_A_B_A_B",
+      "terminal_cycle_replan": "exclude_current_approach_cell_and_rebind_same_footprint",
+      "terminal_evidence_policy": "unchanged",
+      "api_request_timeout_seconds": 300
+    },
+    "pilot_run_ids": ["exp056-r1-ep765-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "patch_executed", "event": "confirmed_instruction_patch_applied"}
+    ]
+  },
+  "primary_outcome": "Preserve ep765 Success while avoiding the EXP-055 terminal A-B cycle.",
+  "secondary_outcomes": ["terminal_navigation_cycle_detected", "terminal_navigation_cycle_replan", "terminal_geometry_target_refreshed", "steps_taken", "distance_to_goal", "success", "oracle_success"],
+  "acceptance_criteria": {
+    "lifecycle": "treatment delivered with zero authority violations",
+    "safety": "terminal occupancy and STOP gate remain unchanged",
+    "effect": "Success=1 and either no A-B cycle forms or each detected cycle immediately causes a different approach target",
+    "efficiency": "materially fewer than the 386 post-STOP-proposal actions observed in EXP-055 ep765"
+  },
+  "resource_envelope": {"gpu": "one NVIDIA GPU", "api": "one bounded 500-step mechanism Run with 300-second per-request timeout", "runs": 1, "maximum_concurrent_runs": 1, "maximum_environment_steps_per_run": 500, "estimated_wall_time_hours": 0.5},
+  "stopping_rule": "Run ep765 once. Stop on technical/configuration/required-lifecycle failure; do not change answer authority, terminal evidence, or STOP authorization.",
+  "command": "./eval_scripts/run_exp056.sh",
+  "maximum_claim": "Single-episode terminal planner-cycle validation only.",
+  "result_summary": {
+    "run_id": "exp056-r1-ep765-mechanism",
+    "treatment_delivered": true,
+    "authority_violations": 0,
+    "success": 1,
+    "oracle_success": 1,
+    "distance_to_goal": 1.4422433376312256,
+    "steps_taken": 389,
+    "path_length": 28.65137481689453,
+    "spl": 0.22018379634301924,
+    "terminal_navigation_cycle_detected": 0,
+    "terminal_navigation_cycle_replan": 0,
+    "terminal_geometry_target_refreshed": 0,
+    "terminal_stop_rejected_before_evidence": 3,
+    "terminal_occupancy_supported": 2,
+    "cycle_trigger_observed": false,
+    "causal_result": "inconclusive_non_regression",
+    "interpretation": "The repaired code preserved ep765 success and ended at 389 environment steps, but stochastic execution did not reproduce the EXP-055 A-B cycle. This is non-regression evidence only; it does not empirically validate the cycle repair's causal effect."
+  }
+}

@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-019",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Complete the geometry-target planner convergence measurement that EXP-018 could not reach because its execution process was externally interrupted.",
   "source_experiment": "EXP-018",

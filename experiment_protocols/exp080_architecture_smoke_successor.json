@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-080",
+  "experiment_type": "architecture_smoke",
+  "experiment_level": "implementation_verification",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-05T09:28:00+08:00",
+  "title": "Complete-closure canonical navigation architecture smoke",
+  "goal": "Repeat the bounded architecture smoke under a complete deployed import closure after EXP-079 failed before runtime import.",
+  "source_protocols": ["EXP-079"],
+  "successor_reason": "EXP-079 stopped before episode start because its incremental deployment omitted an imported L2 module. Preserve that Run and use a fresh identity after verifying the full import closure.",
+  "selection_contract": {
+    "selection_rule": "Retain the same registered normal-success/injected-failure ep643 unit; do not rotate based on EXP-079 because no episode executed.",
+    "episode_id": "643",
+    "normal_run": "exp037-r2-ep643-normal",
+    "injected_run": "exp037-r2-ep643-injected",
+    "run_id": "exp080-architecture-r1-ep643-mechanism"
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/debug_r2r_episode.sh",
+      "vlnce_baselines/control/contracts.py",
+      "vlnce_baselines/control/spatial_semantics.py",
+      "vlnce_baselines/control/state_model.py",
+      "vlnce_baselines/control/state_reducers.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/goal_region_geometry.py",
+      "vlnce_baselines/evidence/goal_region_projection.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/workflows/action_transaction_workflow.py",
+      "vlnce_baselines/workflows/evidence_decision_workflow.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py",
+      "vlnce_baselines/workflows/terminal_navigation_workflow.py"
+    ],
+    "sha256": "c537a725ee67c4ca8b06beaf03c5ca1259d5ea206fc513b7081ae615eb4e20a2"
+  },
+  "execution": {"host": "nj-server-2", "required_environment": {"CUDA_VISIBLE_DEVICES": "3"}, "maximum_episode_steps": 500, "maximum_concurrent_runs": 1, "maximum_technical_retries": 0},
+  "required_gates": ["fresh_run_id", "complete_episode_end", "no_traceback", "no_pending_command", "no_pending_terminal_transaction", "canonical_navigation_phase_serializable", "zero_architecture_authority_violations"],
+  "stopping_rule": "Run episode 643 once for at most 500 environment steps after remote import preflight. Stop and preserve artifacts on any source, API, CUDA, state, transaction, or process-lifecycle failure; do not retry under EXP-080.",
+  "maximum_claim": "A pass establishes one bounded end-to-end architecture smoke only; it does not establish mechanism effectiveness, navigation improvement, robustness, generalization, or production readiness."
+}

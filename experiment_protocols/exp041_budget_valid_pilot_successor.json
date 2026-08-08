@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-041",
-  "experiment_type": "mechanism_comparison",
   "run_prefix": "exp041",
   "aggregate_module": "eval_scripts.aggregate_exp041",
   "status": "precommitted",

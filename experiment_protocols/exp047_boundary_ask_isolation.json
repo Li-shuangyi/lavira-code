@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-047",
+  "experiment_type": "mechanism_comparison",
+  "run_prefix": "exp047",
+  "aggregate_module": "eval_scripts.aggregate_exp047",
+  "status": "precommitted",
+  "title": "Eligibility-boundary Ask isolation",
+  "source_protocols": ["EXP-037", "EXP-046"],
+  "research_question": "When detection coverage is bypassed at the frozen final-landmark eligibility boundary, does immediate Ask yield usable recovery across the same five paired units?",
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {"episode_ids": ["187", "454", "670", "705", "765"], "locked_from": "EXP-037"},
+  "design": {"episodes": 5, "replicates": 1, "planned_primary_runs": 5, "integration_pilot_runs": 1, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 150, "shared_prefix_decisions": 8},
+  "evaluation_contract": {
+    "schema_version": 1,
+    "unit_key": ["replicate", "episode_id"],
+    "expected_units": 5,
+    "conditions": {
+      "normal": {"source_protocol": "EXP-037", "source_condition": "normal", "frozen": true, "expected_runs": 5, "episode_ids": ["187", "454", "670", "705", "765"], "replicates": [1]},
+      "injected": {"source_protocol": "EXP-037", "source_condition": "injected", "frozen": true, "expected_runs": 5, "episode_ids": ["187", "454", "670", "705", "765"], "replicates": [1]},
+      "mechanism": {"source_protocol": "EXP-047", "source_condition": "mechanism", "frozen": false, "expected_runs": 5, "episode_ids": ["187", "454", "670", "705", "765"], "replicates": [1]}
+    },
+    "primary_comparison": {"treatment": "mechanism", "control": "injected"},
+    "excluded_roles": ["integration_pilot"]
+  },
+  "integration_pilot": {
+    "run_id": "exp047-pilot-ep670-mechanism",
+    "episode_id": "670",
+    "source_run_id": "exp037-r2-ep670-normal",
+    "source_trace": "artifacts/runs/exp037-r2-ep670-normal/traces/episode_trace.jsonl",
+    "prefix_path": "artifacts/experiments/EXP-047/prefixes/ep670-eligibility.jsonl",
+    "boundary": "first language decision where every TODO before the unique original-landmark TODO is completed",
+    "original_landmark": "second sink",
+    "expected_sha256": "2462dc08a89b5ea4c8261e3a8a5262e24ee2337be18df0628fa4119c2bada7f2",
+    "maximum_episode_steps": 500
+  },
+  "primary_expansion_gate": {
+    "run_ids": ["exp047-r1-ep187-mechanism", "exp047-r1-ep454-mechanism", "exp047-r1-ep670-mechanism"],
+    "require_complete_lifecycle_each": true,
+    "requirement": "first three primaries operationally complete, contract valid, full boundary-Ask lifecycle, and zero authority violations"
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "True",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_source": "normal_derived_prefix",
+      "replay_evidence_policy": "no_treatment_authority",
+      "replay_todo_landmark_role": "injected_landmark",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "clarification_policy": "forced_once_at_final_landmark_eligibility_boundary",
+      "boundary_source": "eligibility_boundary",
+      "typed_conflict_thresholds": {"observations": 1, "sources": 1, "locations": 1},
+      "gate_conflict_thresholds": {"observations": 1, "sources": 1, "locations": 1},
+      "pre_query_autonomous_actions": []
+    },
+    "pilot_run_ids": ["exp047-pilot-ep670-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity", "where": {"source": "eligibility_boundary"}},
+      {"name": "aggregate", "event": "landmark_conflict_quorum_recorded"},
+      {"name": "hypothesis", "event": "hypothesis_transition_recorded"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "autonomous_recovery_skipped", "event": "autonomous_recovery_assessed", "where": {"completed_actions": []}},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "replacement", "event": "dialogue_execution_validated", "where": {"boundary": "replacement_observation"}}
+    ]
+  },
+  "repair_policy": {
+    "automatic_failure_classes": ["CONFIG_MISMATCH", "REQUIRED_LIFECYCLE_INCOMPLETE", "PRIMARY_EXPANSION_GATE_FAILED", "TECHNICAL_RUN_FAILURE"],
+    "escalation_boundaries": ["treatment_semantics", "control", "metric", "threshold", "cohort", "claim_boundary", "resource_envelope"],
+    "successor_protocol_required": true
+  },
+  "primary_outcome": "five diagnostic paired boundary-Ask mechanism outcomes against frozen EXP-037 normal and injected units",
+  "secondary_outcomes": ["eligibility-boundary step", "activation step", "question step", "replacement observed", "authority violations", "success", "SPL", "nDTW", "distance_to_goal", "steps_taken"],
+  "resource_envelope": {"gpu": "one NVIDIA GPU", "api": "one excluded 500-step pilot plus five bounded 500-step mechanism Runs", "runs": 5, "integration_pilot_runs": 1, "maximum_environment_steps_per_primary_run": 500, "maximum_environment_steps_integration_pilot": 500, "maximum_concurrent_runs": 1, "estimated_wall_time_hours": 2},
+  "stopping_rule": "Pilot must show an eligibility-boundary opportunity, aggregate, active hypothesis, activation, and Ask at one step, zero pre-query autonomous actions, and replacement. Then execute three primaries; only if all three deliver the full lifecycle with zero authority violations execute the final two. Never auto-expand.",
+  "command": "./eval_scripts/run_exp047.sh",
+  "maximum_claim": "Five-Run detector-bypass diagnostic only; no cohort effectiveness, statistical inference, unseen-cohort performance, or production-trigger claim."
+}

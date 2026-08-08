@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-033",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Test whether the generic bounded STOP-payload correction closes EXP-031's end-to-end rejection while preserving runtime geometry authorization.",
   "source_run_id": "exp031-ep705-recovery-integration",

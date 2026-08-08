@@ -41,6 +41,7 @@ def build_evidence_gate_runtime(
     terminal_continuity_policy_version: str,
     terminal_max_verifications: int,
     terminal_max_deferrals: int,
+    conflict_assessor=None,
 ) -> EvidenceGateRuntime:
     normalized_mode = str(mode).strip().lower()
     if terminal_continuity_enabled and normalized_mode != "shadow":
@@ -61,12 +62,17 @@ def build_evidence_gate_runtime(
                 if terminal_continuity_enabled
                 else policy_version
             ),
+            conflict_assessor=conflict_assessor,
         )
     elif normalized_mode in {
         "selective_enforced",
         "terminal_enforced",
     }:
-        gate_policy = InstructionMismatchSelectiveDecisionGate()
+        gate_policy = InstructionMismatchSelectiveDecisionGate(
+            shadow_policy=InstructionMismatchShadowDecisionGate(
+                conflict_assessor=conflict_assessor,
+            )
+        )
     else:
         raise ValueError(
             "EVIDENCE_GATE.MODE must be observe_only, shadow, "

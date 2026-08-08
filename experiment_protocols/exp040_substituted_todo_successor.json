@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-040",
-  "experiment_type": "mechanism_comparison",
   "status": "precommitted",
   "title": "Validated replay-TODO substitution successor",
   "source_protocols": ["EXP-037", "EXP-039"],

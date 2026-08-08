@@ -1,3 +1,4 @@
+import math
 import unittest
 
 from vlnce_baselines.evidence.contracts import (
@@ -29,6 +30,7 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
         samples=None,
         current_pose=(12.0, 10.0, 0.0),
         traversable_cells=None,
+        agent_radius_m=0.0,
     ):
         if samples is None:
             samples = (
@@ -55,6 +57,7 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
             map_resolution_cm=100,
             map_shape=(30, 30),
             traversable_cells=traversable_cells,
+            agent_radius_m=agent_radius_m,
         )
 
     def test_three_noncollinear_samples_bind_occupancy_and_reachability(self):
@@ -93,6 +96,28 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
             by_predicate["agent_in_goal_region"]
             .observation["source_visual_evidence_ids"],
             ("evidence:312:252:visual:1",),
+        )
+
+    def test_bind_uses_agent_body_overlap_for_occupancy_evidence(self):
+        items = self.binder.bind(
+            episode_id="312",
+            step=252,
+            sequence_start=0,
+            observation=self.observation(
+                current_pose=(12.0, 13.0, 0.0),
+                agent_radius_m=1.0,
+            ),
+        )
+
+        occupancy = next(
+            item
+            for item in items
+            if item.claim["predicate"] == "agent_in_goal_region"
+        )
+        self.assertEqual(occupancy.relation, EvidenceRelation.SUPPORTS)
+        self.assertEqual(
+            occupancy.observation["reason"],
+            "agent_body_overlaps_persistent_footprint",
         )
 
     def test_projection_quantization_matches_runtime_truncation(self):
@@ -262,6 +287,7 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
         )
 
         self.assertEqual(inside["relation"], "supports")
+        self.assertEqual(inside["classification"], "inside")
         self.assertEqual(
             inside["reason"],
             "agent_cell_inside_persistent_footprint",
@@ -273,6 +299,10 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
         )
         self.assertEqual(
             outside["nearest_traversable_footprint_cell"],
+            (10, 12),
+        )
+        self.assertEqual(
+            outside["nearest_terminal_navigation_cell"],
             (10, 12),
         )
         self.assertEqual(
@@ -301,6 +331,76 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
             unavailable["nearest_traversable_footprint_cell"]
         )
 
+    def test_navigation_falls_back_without_claiming_occupancy(self):
+        self.binder.bind(
+            episode_id="312",
+            step=252,
+            sequence_start=0,
+            observation=self.observation(),
+        )
+
+        status = self.binder.occupancy_status(
+            episode_id="312",
+            goal_region_label="poolside standing surface",
+            current_agent_pose=(12.0, 13.0, 0.0),
+            map_resolution_cm=100,
+            map_shape=(30, 30),
+            traversable_cells=(MapCell(row=11, column=11),),
+        )
+
+        self.assertEqual(status["relation"], "unknown")
+        self.assertIsNone(status["nearest_traversable_footprint_cell"])
+        self.assertEqual(status["nearest_terminal_navigation_cell"], (11, 11))
+
+    def test_navigation_excludes_blocked_cell_without_changing_occupancy(self):
+        self.binder.bind(
+            episode_id="312",
+            step=252,
+            sequence_start=0,
+            observation=self.observation(),
+        )
+        traversable = (
+            MapCell(row=10, column=12),
+            MapCell(row=11, column=12),
+        )
+
+        status = self.binder.occupancy_status(
+            episode_id="312",
+            goal_region_label="poolside standing surface",
+            current_agent_pose=(12.0, 13.0, 0.0),
+            map_resolution_cm=100,
+            map_shape=(30, 30),
+            traversable_cells=traversable,
+            excluded_navigation_cells=(MapCell(row=11, column=12),),
+        )
+
+        self.assertEqual(status["relation"], "unknown")
+        self.assertEqual(status["nearest_traversable_footprint_cell"], (11, 12))
+        self.assertEqual(status["nearest_terminal_navigation_cell"], (10, 12))
+
+    def test_navigation_approach_uses_footprint_not_bounding_box(self):
+        key = ("exact-distance", "diagonal goal region")
+        self.binder._footprints[key].update(
+            MapCell(row=index, column=index) for index in range(11)
+        )
+
+        status = self.binder.occupancy_status(
+            episode_id=key[0],
+            goal_region_label=key[1],
+            current_agent_pose=(10.0, 0.0, 0.0),
+            map_resolution_cm=100,
+            map_shape=(30, 30),
+            traversable_cells=(
+                MapCell(row=0, column=10),
+                MapCell(row=11, column=10),
+            ),
+        )
+
+        self.assertEqual(status["relation"], "unknown")
+        self.assertEqual(status["nearest_terminal_navigation_cell"], (11, 10))
+        self.assertEqual(status["nearest_terminal_navigation_distance_cells"], 1.0)
+        self.assertEqual(status["nearest_footprint_cell_for_navigation"], (10, 10))
+
     def test_pose_quantization_matches_runtime_truncation(self):
         status = self.binder.occupancy_status(
             episode_id="312",
@@ -312,18 +412,99 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
 
         self.assertEqual(status["agent_cell"], (103, 266))
 
+    def test_agent_body_overlap_supports_occupancy_without_center_entry(self):
+        key = ("body-overlap", "floor in front of sink")
+        self.binder._footprints[key].add(MapCell(row=10, column=11))
+
+        overlap = self.binder.occupancy_status(
+            episode_id=key[0],
+            goal_region_label=key[1],
+            current_agent_pose=(0.5, 0.5, 0.0),
+            map_resolution_cm=5,
+            map_shape=(30, 30),
+            agent_radius_m=0.1,
+        )
+        outside = self.binder.occupancy_status(
+            episode_id=key[0],
+            goal_region_label=key[1],
+            current_agent_pose=(0.4, 0.5, 0.0),
+            map_resolution_cm=5,
+            map_shape=(30, 30),
+            agent_radius_m=0.1,
+        )
+
+        self.assertEqual(overlap["relation"], "supports")
+        self.assertEqual(
+            overlap["reason"],
+            "agent_body_overlaps_persistent_footprint",
+        )
+        self.assertEqual(outside["relation"], "unknown")
+
+    def test_agent_disk_intersects_diagonal_footprint_cell_area(self):
+        key = ("diagonal-body-overlap", "floor in front of sink")
+        self.binder._footprints[key].add(MapCell(row=10, column=10))
+
+        status = self.binder.occupancy_status(
+            episode_id=key[0],
+            goal_region_label=key[1],
+            current_agent_pose=(0.55, 0.6, 0.0),
+            map_resolution_cm=5,
+            map_shape=(30, 30),
+            agent_radius_m=0.1,
+        )
+
+        self.assertEqual(status["agent_cell"], (12, 11))
+        self.assertAlmostEqual(
+            status["nearest_footprint_distance_cells"],
+            math.sqrt(5),
+        )
+        self.assertAlmostEqual(
+            status["nearest_footprint_boundary_distance_cells"],
+            math.sqrt(2.5),
+        )
+        self.assertEqual(status["relation"], "supports")
+
     def test_reachability_requires_footprint_traversable_intersection(self):
         items = self.binder.bind(
             episode_id="312",
             step=252,
             sequence_start=0,
-            observation=self.observation(traversable_cells=()),
+            observation=self.observation(
+                current_pose=(20.0, 20.0, 0.0),
+                traversable_cells=(),
+            ),
         )
 
         self.assertEqual(items[0].relation, EvidenceRelation.CONFLICTS)
         self.assertEqual(
             items[0].observation["reason"],
             "persistent_footprint_has_no_traversable_cell",
+        )
+
+    def test_occupied_footprint_is_reachable_without_center_cell_overlap(self):
+        items = self.binder.bind(
+            episode_id="312",
+            step=252,
+            sequence_start=0,
+            observation=self.observation(
+                current_pose=(12.0, 13.0, 0.0),
+                traversable_cells=(),
+                agent_radius_m=1.0,
+            ),
+        )
+
+        by_predicate = {item.claim["predicate"]: item for item in items}
+        self.assertEqual(
+            by_predicate["agent_in_goal_region"].relation,
+            EvidenceRelation.SUPPORTS,
+        )
+        self.assertEqual(
+            by_predicate["goal_region_reachable"].relation,
+            EvidenceRelation.SUPPORTS,
+        )
+        self.assertEqual(
+            by_predicate["goal_region_reachable"].observation["reason"],
+            "agent_occupies_persistent_footprint",
         )
 
     def test_invalid_depth_sample_fails_closed(self):

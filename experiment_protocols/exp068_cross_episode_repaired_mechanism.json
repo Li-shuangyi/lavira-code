@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-068",
+  "experiment_type": "mechanism_comparison",
+  "run_prefix": "exp068",
+  "aggregate_module": "eval_scripts.aggregate_exp068",
+  "status": "complete",
+  "title": "Cross-episode immediate-Ask and terminal-geometry validation",
+  "source_protocols": ["EXP-037", "EXP-049", "EXP-067"],
+  "research_question": "After immediate Ask, trusted replacement, and consistent occupancy/reachability geometry are combined, does mechanism performance improve over frozen injected controls across five paired episodes?",
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {"episode_ids": ["187", "454", "670", "705", "765"], "locked_from": "EXP-037"},
+  "design": {"episodes": 5, "replicates": 1, "planned_primary_runs": 5, "integration_pilot_runs": 1, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0, "shared_prefix_decisions": 8},
+  "evaluation_contract": {
+    "schema_version": 1,
+    "unit_key": ["replicate", "episode_id"],
+    "expected_units": 5,
+    "conditions": {
+      "normal": {"source_protocol": "EXP-037", "source_condition": "normal", "frozen": true, "expected_runs": 5, "episode_ids": ["187", "454", "670", "705", "765"], "replicates": [1]},
+      "injected": {"source_protocol": "EXP-037", "source_condition": "injected", "frozen": true, "expected_runs": 5, "episode_ids": ["187", "454", "670", "705", "765"], "replicates": [1]},
+      "mechanism": {"source_protocol": "EXP-068", "source_condition": "mechanism", "frozen": false, "expected_runs": 5, "episode_ids": ["187", "454", "670", "705", "765"], "replicates": [1]}
+    },
+    "primary_comparison": {"treatment": "mechanism", "control": "injected"},
+    "excluded_roles": ["integration_pilot"]
+  },
+  "integration_pilot": {
+    "run_id": "exp068-pilot-ep670-mechanism",
+    "episode_id": "670",
+    "source_run_id": "exp037-r2-ep670-normal",
+    "source_trace": "artifacts/runs/exp037-r2-ep670-normal/traces/episode_trace.jsonl",
+    "prefix_path": "artifacts/experiments/EXP-068/prefixes/ep670-replay-exhaustion.jsonl",
+    "boundary": "replay_exhaustion",
+    "decision_count": 8,
+    "original_landmark": "second sink",
+    "expected_sha256": "ea3b7c730ecc11cc6767e0c632527d51b42b79d3b6846ecaf0d891e6f98fd1d7",
+    "maximum_episode_steps": 500
+  },
+  "primary_expansion_gate": {
+    "run_ids": ["exp068-r1-ep187-mechanism", "exp068-r1-ep454-mechanism", "exp068-r1-ep670-mechanism"],
+    "require_complete_lifecycle_each": true,
+    "requirement": "first three primaries operationally complete, contract valid, complete immediate-Ask/trusted-answer lifecycle, and zero authority violations"
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_source": "normal_derived_prefix",
+      "replay_evidence_policy": "no_treatment_authority",
+      "replay_todo_landmark_role": "injected_landmark",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "clarification_policy": "forced_once_at_first_live_language_decision_after_replay_exhaustion",
+      "answer_authority": "trusted_immediately",
+      "clarification_timeout": "disabled",
+      "terminal_occupancy_semantics": "configured agent disk intersects retained unit-cell area",
+      "terminal_reachability_semantics": "footprint intersects traversable cells or proven occupancy supports",
+      "pre_query_autonomous_actions": []
+    },
+    "pilot_run_ids": ["exp068-pilot-ep670-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity", "where": {"source": "replay_exhaustion_boundary"}},
+      {"name": "aggregate", "event": "landmark_conflict_quorum_recorded"},
+      {"name": "hypothesis", "event": "hypothesis_transition_recorded"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "autonomous_recovery_skipped", "event": "autonomous_recovery_assessed", "where": {"completed_actions": []}},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "patch_executed", "event": "confirmed_instruction_patch_applied"}
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "The combined mechanism converts at least one frozen injected failure to success without regressing injected successes.",
+    "H2": "Lifecycle is delivered but replacement navigation remains the dominant failure.",
+    "H3": "Agents reach the goal but terminal evidence still blocks STOP across other geometries.",
+    "H4": "Immediate-Ask lifecycle fails on at least one primary sequence.",
+    "H5": "Frozen-source or technical failure invalidates the comparison."
+  },
+  "primary_outcome": "paired mechanism-minus-injected success difference across five frozen units",
+  "secondary_outcomes": ["normal success", "injected success", "mechanism success", "answer consumed", "replacement navigation failed", "reached goal but STOP failed", "authority violations", "SPL", "nDTW", "distance_to_goal"],
+  "resource_envelope": {"gpu": "one NVIDIA GPU", "api": "one excluded 500-step pilot plus five bounded 500-step mechanism Runs; frozen controls are reused", "runs": 5, "integration_pilot_runs": 1, "maximum_environment_steps_per_primary_run": 500, "maximum_environment_steps_integration_pilot": 500, "maximum_concurrent_runs": 1, "estimated_wall_time_hours": 2},
+  "stopping_rule": "Pilot must prove first-boundary opportunity, activation and Ask at one step, zero completed pre-query actions, confirmed answer and applied patch. Then execute three primaries; only if all three deliver the full lifecycle with zero authority violations execute the final two. Stop on any gate, contract, frozen-source, quota, authentication, CUDA OOM, or technical failure.",
+  "command": "./eval_scripts/run_exp068.sh",
+  "maximum_claim": "Five paired frozen-sequence diagnostic only: immediate Ask delivered 5/5 with zero pre-query actions and zero authority violations, but mechanism success remained 1/5 and tied frozen injected on all five paired outcomes; no statistical, unseen-cohort, mismatch-type-general, or production claim.",
+  "result": {
+    "status": "operationally_complete_treatment_valid",
+    "completed_primary_runs": 5,
+    "pilot_run_id": "exp068-pilot-ep670-mechanism-retry2",
+    "mechanism_successes": 1,
+    "injected_successes": 1,
+    "normal_successes": 2,
+    "paired_wins": 0,
+    "paired_losses": 0,
+    "paired_ties": 5,
+    "success_delta_mechanism_minus_injected": 0.0,
+    "immediate_ask_lifecycle_runs": 5,
+    "authority_violations": 0,
+    "failure_classes": {"replacement_navigation_failed": 2, "reached_goal_but_stop_failed": 2, "recovery_success": 1}
+  }
+}

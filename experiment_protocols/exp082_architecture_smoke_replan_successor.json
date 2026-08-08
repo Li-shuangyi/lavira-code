@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-082",
+  "experiment_type": "architecture_smoke",
+  "experiment_level": "implementation_verification",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-05T09:45:00+08:00",
+  "title": "Blocked-reselection-safe architecture smoke",
+  "goal": "Verify the full refactored runtime after making terminal replan fail closed when geometry reselects the cell being atomically blocked.",
+  "source_protocols": ["EXP-081"],
+  "successor_reason": "EXP-081 reached terminal navigation and exposed replacement_target == blocked_target. The canonical transaction correctly rejected it; L2 now emits ABORT_TERMINAL and returns to PANORAMA instead of attempting an invalid commit.",
+  "selection_contract": {"selection_rule": "Retain ep643; EXP-081 ended in an architecture exception, not a terminal navigation outcome.", "episode_id": "643", "normal_run": "exp037-r2-ep643-normal", "injected_run": "exp037-r2-ep643-injected", "run_id": "exp082-architecture-r1-ep643-mechanism"},
+  "code_snapshot": {"roots": ["run_mp.py", "vlnce_baselines"], "include": "all *.py files in lexicographic relative-path order", "sha256": "c9439d83c4b5e07050c2c78cdddb24401a5c047fabf24893e742b98671bb8af6"},
+  "execution": {"host": "nj-server-2", "required_environment": {"CUDA_VISIBLE_DEVICES": "3"}, "maximum_episode_steps": 500, "maximum_concurrent_runs": 1, "maximum_technical_retries": 0},
+  "required_gates": ["fresh_run_id", "remote_tree_snapshot_match", "complete_episode_end", "no_traceback", "launcher_exit_zero_if_and_only_if_all_workers_succeed", "blocked_reselection_aborts_to_panorama", "no_pending_command", "no_pending_terminal_transaction", "canonical_navigation_phase_serializable", "zero_architecture_authority_violations"],
+  "stopping_rule": "Run episode 643 once for at most 500 environment steps after remote tree-hash/import preflight. Stop and preserve artifacts on any source, API, CUDA, state, transaction, or process-lifecycle failure; do not retry under EXP-082.",
+  "maximum_claim": "A pass establishes one bounded end-to-end architecture smoke only; it does not establish mechanism effectiveness, navigation improvement, robustness, generalization, or production readiness."
+}

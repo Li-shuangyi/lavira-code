@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-087",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "level_2_population_evaluation",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-05T12:57:08+08:00",
+  "title": "Unseen-cohort two-worker 30x3 mechanism comparison",
+  "research_question": "On 30 val_unseen episodes absent from all prior registered Mis-VLN experiments, does the current mechanism outperform clean, independently-started injected controls while two Runs share one GPU?",
+  "source_protocols": ["EXP-037", "EXP-085", "EXP-086"],
+  "injection_config": {
+    "path": "injection_configs/exp087_unseen_incorrect_landmark_30ep.json",
+    "sha256": "bf5299a5399bb833391e43c1e5099b6e51e7043e0021a33b6d4b9b3c3dd1ad2a"
+  },
+  "cohort_selection": {
+    "dataset": "R2R_VLNCE_v1-3_preprocessed/val_unseen",
+    "selection_seed": "EXP-087-unseen-30x3-v1",
+    "selection_rule": "Exclude every episode ID named by any registered protocol or injection config through EXP-086, order the remaining IDs by SHA-256(seed + ':' + episode_id), then retain the first 30 whose instruction contains one explicit terminal landmark that can be replaced without changing preceding route clauses. Selection uses instruction text only and is blind to navigation outcomes.",
+    "excluded_historical_episode_ids": ["181", "187", "232", "312", "454", "513", "643", "670", "705", "748", "765", "1085", "1148"],
+    "episode_ids": ["40", "781", "275", "190", "348", "469", "568", "804", "698", "7", "516", "1051", "377", "411", "1106", "338", "191", "787", "247", "308", "526", "259", "546", "423", "330", "620", "842", "13", "1139", "166"]
+  },
+  "design": {
+    "episodes": 30,
+    "replicates": 1,
+    "paired_units": 30,
+    "conditions_per_unit": 3,
+    "planned_runs": 90,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 0,
+    "decision_replay": false,
+    "condition_order": "The three independent conditions rotate normal-injected-mechanism, injected-mechanism-normal, and mechanism-normal-injected by frozen cohort index.",
+    "worker_count": 2,
+    "worker_model": "Two independent unit pipelines share physical GPU 3; no condition consumes another condition's actions, TODO state, grounding, progress, or artifacts.",
+    "state_isolation_gate": "At episode_start, normal has no injection and no replay; injected and mechanism use modified_instruction from initialization, have replay disabled, and contain no normal-source state authority."
+  },
+  "evaluation_contract": {
+    "schema_version": 1,
+    "unit_key": ["replicate", "episode_id"],
+    "expected_units": 30,
+    "conditions": {
+      "normal": {"source_protocol": "EXP-087", "source_condition": "normal", "frozen": false, "expected_runs": 30},
+      "injected": {"source_protocol": "EXP-087", "source_condition": "injected", "frozen": false, "expected_runs": 30},
+      "mechanism": {"source_protocol": "EXP-087", "source_condition": "mechanism", "frozen": false, "expected_runs": 30}
+    },
+    "primary_comparison": {"treatment": "mechanism", "control": "injected"},
+    "excluded_roles": []
+  },
+  "conditions": {
+    "normal": {"injection": false, "mechanism": false},
+    "injected": {"injection": true, "mechanism": false},
+    "mechanism": {"injection": true, "mechanism": true, "terminal_gate": "terminal_enforced"}
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "False",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "False"
+    },
+    "state_semantics": {
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "action_transactions_are_closed": true,
+      "terminal_snapshot_is_bound": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": []
+    },
+    "pilot_run_ids": [
+      "exp087-u01-ep40-mechanism",
+      "exp087-u02-ep781-mechanism"
+    ],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "objective_replaced", "event": "confirmed_instruction_patch_applied"},
+      {"name": "route_invalidated", "event": "stale_route_state_invalidated"}
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "With clean independent starts, the mechanism has more original-goal Successes than injected and more paired wins than losses, with zero authority violations.",
+    "H2": "The mechanism and injected conditions have no directional paired Success difference.",
+    "H3": "The mechanism harms navigation, producing fewer Successes than injected or more paired losses than wins.",
+    "H4": "Two workers remain operationally valid but synchronous API waits dominate, so GPU utilization rises without a material wall-time gain.",
+    "H5": "Two workers exceed a shared GPU/API/runtime boundary, causing CUDA OOM, rate limiting, artifact collision, or incomplete Runs."
+  },
+  "primary_outcome": "Positive signal requires mechanism Successes > injected Successes, paired mechanism wins > losses, 30/30 complete paired units, and zero authority-contract violations.",
+  "secondary_outcomes": ["normal-injected Success gap", "SPL", "nDTW", "distance_to_goal", "Oracle Success", "treatment lifecycle counts", "wall time", "Run throughput", "GPU utilization and memory telemetry", "API failures and retries"],
+  "execution": {
+    "host": "nj-server-2",
+    "required_environment": {"CUDA_VISIBLE_DEVICES": "3"},
+    "owner": "nj-server-2 user systemd unit mis-vln-exp087.service",
+    "pilot_gate": "The first two concurrently scheduled unit pipelines must complete all six independent Runs; their mechanism Runs must satisfy treatment delivery, state isolation, and authority gates, with no CUDA OOM, API rate-limit failure, artifact collision, or worker failure, before further units are admitted."
+  },
+  "resource_envelope": {
+    "gpu": "nj-server-2 physical GPU 3, exposed as one logical GPU",
+    "api": "90 bounded Runs with at most two concurrent API-producing workers",
+    "runs": 90,
+    "maximum_technical_retries": 1,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 2,
+    "estimated_wall_time_hours": 10,
+    "absolute_deadline_hours": 24
+  },
+  "stopping_rule": "Preserve completed Runs and stop admitting new units on source/protocol/config mismatch, injection mismatch, CUDA OOM, API authentication/quota/rate-limit failure, artifact collision, treatment-contract failure, authority violation, repeated infrastructure failure, or absolute deadline. Navigation failure alone never stops execution. A Run lacking episode_end may receive one fresh-ID technical retry; completed outcomes are never retried or overwritten.",
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/aggregate_exp087.py",
+      "eval_scripts/debug_r2r_episode.sh",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp087.py",
+      "eval_scripts/run_exp087.sh",
+      "eval_scripts/run_exp087_remote.sh",
+      "eval_scripts/treatment_contract.py",
+      "injection_configs/exp087_unseen_incorrect_landmark_30ep.json",
+      "run_mp.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/control/contracts.py",
+      "vlnce_baselines/control/spatial_semantics.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/workflows/action_transaction_workflow.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py"
+    ],
+    "sha256": "53c4cca340476f3faba9a0a0a6fed9e9e6a2b5a1ee0f84dd5712db5d26f4648e"
+  },
+  "command": "./eval_scripts/run_exp087.sh",
+  "maximum_claim": "A complete positive result supports recovery of original-goal navigation Success relative to clean independently-started injected controls on this pre-registered 30-episode unseen cohort under two-worker single-GPU execution. Habitat Success remains tied to the original goal and must not be interpreted as injected-object localization. The experiment does not establish population-wide generalization, statistical significance, robustness to other mismatch types, optimal worker count, or production readiness."
+}

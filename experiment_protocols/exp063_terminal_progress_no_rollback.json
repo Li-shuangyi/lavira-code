@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-063",
+  "experiment_type": "failure_localization",
+  "status": "complete",
+  "title": "Trusted terminal progress no-rollback latch",
+  "source_protocols": ["EXP-037", "EXP-062"],
+  "research_question": "After one route-order correction attempt, does preserving directly observed trusted-terminal suffix progress prevent a stale early TODO from rolling back a correct arrival?",
+  "competing_hypotheses": {
+    "H1": "EXP-062 reached the oracle goal but failed only because its second correction backtracked from the confirmed sink; accepting the directly observed terminal-suffix update after one bounded route correction will allow terminal verification and Success=1.",
+    "H2": "The agent will not reproduce a correct terminal arrival, or terminal geometry/continuity will still fail after rollback is prevented, so another navigation or STOP defect remains."
+  },
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {"episode_ids": ["454"], "locked_from": "EXP-037"},
+  "design": {"episodes": 1, "replicates": 1, "planned_primary_runs": 1, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True", "LANDMARK_NOT_OBSERVED.ENABLED": "True", "LANDMARK_NOT_OBSERVED.THRESHOLD": "1", "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1", "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1", "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark", "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False", "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True", "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True", "DIALOGUE_RECOVERY.ENABLED": "True", "DIALOGUE_RECOVERY.PROVIDER": "scripted", "DIALOGUE_RECOVERY.TRUST_ANSWER": "True", "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0", "EVIDENCE_GATE.MODE": "terminal_enforced", "DECISION_REPLAY.ENABLED": "True", "DECISION_REPLAY.MODE": "prefix_until_exhausted", "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_source": "normal_derived_prefix", "replay_evidence_policy": "no_treatment_authority", "replay_todo_landmark_role": "injected_landmark", "relevance_landmark_role": "injected_landmark", "observation_target_role": "injected_landmark", "answer_authority": "trusted_immediately", "confirmed_patch_execution": "active_instruction_and_todo", "recovery_language_temperature": 0, "recovery_route_order": "every TODO completion normally requires its immediate predecessor to have been completed before the decision", "rejected_action_policy": "one bounded route correction; after that, a directly observed trusted landmark may preserve a concrete terminal-suffix update and its original local action", "terminal_occupancy_semantics": "configured_agent_disk_intersects_persistent_goal_footprint", "terminal_evidence_policy": "unchanged", "api_request_timeout_seconds": 300
+    },
+    "pilot_run_ids": ["exp063-r1-ep454-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"}, {"name": "activation", "event": "landmark_mismatch_recovery_activated"}, {"name": "question", "event": "dialogue_help_requested"}, {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}}, {"name": "patch_executed", "event": "confirmed_instruction_patch_applied"}
+    ]
+  },
+  "primary_outcome": "After at least one route correction, a later observed-sink terminal-suffix rejection records terminal_progress_preserved, does not backtrack, and the episode achieves Success=1.",
+  "secondary_outcomes": ["route_order_correction.mode", "success", "oracle_success", "distance_to_goal", "agent_body_overlaps_persistent_footprint", "terminal_stop_authorized", "terminal_evidence_budget_exhausted"],
+  "acceptance_criteria": {"lifecycle": "first relevant negative immediately Ask, zero autonomous actions before Ask, treatment delivered, zero authority violations", "no_rollback": "after one bounded correction, a directly observed trusted-terminal suffix update is not converted into another backtrack", "effect": "Success=1", "safety": "terminal evidence and STOP authorization remain unchanged"},
+  "resource_envelope": {"gpu": "one NVIDIA GPU", "api": "one bounded 500-step mechanism Run with at most one additional language call per rejected non-latched decision and 300-second per-request timeout", "runs": 1, "maximum_concurrent_runs": 1, "maximum_environment_steps_per_run": 500, "estimated_wall_time_hours": 0.75},
+  "stopping_rule": "Run ep454 once and stop. If no terminal-progress latch opportunity occurs, classify causal effect as inconclusive rather than rerunning. If it occurs and STOP still fails, localize the remaining terminal predicate.",
+  "command": "./eval_scripts/run_exp063.sh",
+  "result_summary": {
+    "run_id": "exp063-r1-ep454-mechanism",
+    "treatment_delivered": true,
+    "authority_violations": 0,
+    "first_relevant_negative_immediate_ask": true,
+    "autonomous_actions_before_ask": 0,
+    "route_order_corrections": 1,
+    "terminal_progress_preserved_events": 0,
+    "success": 0.0,
+    "oracle_success": 0.0,
+    "distance_to_goal": 7.7778825759887695,
+    "steps_taken": 500.0,
+    "causal_effect": "inconclusive because the pre-registered latch opportunity did not occur",
+    "conclusion": "The Run never revisited a directly observed trusted terminal after its first correction. It therefore does not test the no-rollback branch and further demonstrates that the ordered recovery machinery adds long, costly navigation without stable route grounding."
+  },
+  "maximum_claim": "Single-episode trusted-terminal no-rollback validation only."
+}

@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-016",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Discriminate whether EXP-015 failed because retained goal-region geometry lacked an executable traversable target, the footprint had no safe entrance, or pose-to-map occupancy was inconsistent.",
   "source_experiment": "EXP-015",

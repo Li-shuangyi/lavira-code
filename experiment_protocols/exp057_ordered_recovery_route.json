@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-057",
+  "experiment_type": "mechanism_repair_validation",
+  "status": "complete",
+  "title": "Ordered recovery route grounding",
+  "source_protocols": ["EXP-037", "EXP-055"],
+  "research_question": "Does preserving the route stage immediately before the trusted replacement prevent ep454 from grounding sink-like regions in the wrong room?",
+  "competing_hypotheses": {
+    "H1": "The recovery prompt makes the replacement landmark the immediate information goal, allowing it to circularly prove the preceding bathroom stage; enforcing independent route-stage evidence will restore navigation.",
+    "H2": "If the agent still fails to enter the bathroom or falsely completes that stage, visual-spatial room/doorway grounding rather than recovery-objective ordering is the dominant defect."
+  },
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {"episode_ids": ["454"], "locked_from": "EXP-037"},
+  "design": {"episodes": 1, "replicates": 1, "planned_primary_runs": 1, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_source": "normal_derived_prefix",
+      "replay_evidence_policy": "no_treatment_authority",
+      "replay_todo_landmark_role": "injected_landmark",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "answer_authority": "trusted_immediately",
+      "confirmed_patch_execution": "active_instruction_and_todo",
+      "ordered_route_rule": "independently_confirm_immediate_predecessor_before_final_replacement",
+      "replacement_cannot_prove_predecessor": true,
+      "terminal_evidence_policy": "unchanged",
+      "api_request_timeout_seconds": 300
+    },
+    "pilot_run_ids": ["exp057-r1-ep454-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "patch_executed", "event": "confirmed_instruction_patch_applied"}
+    ]
+  },
+  "primary_outcome": "ep454 enters and independently confirms the bathroom before treating the sink as the terminal landmark.",
+  "secondary_outcomes": ["success", "oracle_success", "distance_to_goal", "steps_taken", "terminal_stop_rejected_before_evidence"],
+  "acceptance_criteria": {
+    "lifecycle": "first relevant negative immediately Ask, zero autonomous actions before Ask, treatment delivered, zero authority violations",
+    "ordering": "the final replacement is not the sole evidence used to complete the immediately preceding bathroom TODO",
+    "effect": "Success=1",
+    "safety": "terminal evidence and STOP authorization remain unchanged"
+  },
+  "resource_envelope": {"gpu": "one NVIDIA GPU", "api": "one bounded 500-step mechanism Run with 300-second per-request timeout", "runs": 1, "maximum_concurrent_runs": 1, "maximum_environment_steps_per_run": 500, "estimated_wall_time_hours": 0.5},
+  "stopping_rule": "Run ep454 once and stop. On failure, classify whether ordered route state was preserved before any further change.",
+  "command": "./eval_scripts/run_exp057.sh",
+  "maximum_claim": "Single-episode ordered recovery-route diagnosis only.",
+  "result_summary": {
+    "run_id": "exp057-r1-ep454-mechanism",
+    "treatment_delivered": true,
+    "authority_violations": 0,
+    "success": 0,
+    "oracle_success": 1,
+    "distance_to_goal": 0.7583441138267517,
+    "steps_taken": 456,
+    "path_length": 31.240766525268555,
+    "recovery_outcome": "reached_goal_but_stop_failed",
+    "first_relevant_negative_immediate_ask": true,
+    "autonomous_actions_before_ask": 0,
+    "ordered_route_reached_correct_bathroom": true,
+    "final_sink_todo_completed_step": 204,
+    "terminal_navigation_cycle_detected": true,
+    "terminal_navigation_cycle_replan": true,
+    "terminal_reason": "terminal_evidence_budget_exhausted",
+    "causal_result": "ordered_route_navigation_supported_terminal_occupancy_failed",
+    "interpretation": "The ordered recovery objective restored the correct bedroom-to-bathroom route and reduced final distance from EXP-055's 10.22 m to 0.76 m. Success remained zero because center-cell-only occupancy could not recognize the agent body overlapping a goal footprint one 5 cm cell away; repeated STOP proposals exhausted the unchanged evidence budget."
+  }
+}

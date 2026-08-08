@@ -64,6 +64,11 @@ def condition_overrides(protocol: dict, condition: str) -> list[str]:
         "DECISION_REPLAY.ENABLED",
         "False",
     ]
+    common += [
+        str(value)
+        for pair in protocol.get("runtime_overrides", {}).items()
+        for value in pair
+    ]
     if condition == "normal":
         return common + [
             "INJECTION.ENABLED", "False",

@@ -337,8 +337,7 @@ def get_world_xz_from_pixel(
         valid_depths = depth_roi[valid_mask]
 
         if len(valid_depths) == 0:
-            logger.info(f"警告：bounding box区域内没有有效深度值")
-            return np.array([12.0, 12.0])
+            return None
 
         # 计算深度的中位数
         median_depth = np.median(valid_depths)
@@ -412,7 +411,7 @@ def get_world_xz_from_pixel(
 
         if depth is None or depth <= 0:
             # logger.info(f"警告：像素 ({u}, {v}) 及其周围区域的深度值都无效。")
-            return np.array([12.0, 12.0])
+            return None
 
         # logger.info(f"单点模式 - 像素点: ({u},{v}), 深度: {depth:.3f}m")
 

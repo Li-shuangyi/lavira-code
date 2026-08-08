@@ -35,14 +35,6 @@ def _read_json(path: Path) -> dict | None:
         return None
 
 
-def load_experiment_protocol(experiment_id: str) -> dict:
-    for path in (PROJECT_ROOT / "experiment_protocols").glob("*.json"):
-        protocol = _read_json(path)
-        if protocol and protocol.get("protocol_id") == experiment_id:
-            return protocol
-    return {}
-
-
 def _run_status_command(command: list[str]) -> str:
     try:
         return subprocess.run(
@@ -316,19 +308,20 @@ def normalize_experiment_summary(summary: dict) -> dict:
             if paired.get("success_difference", 0) > 0 and paired.get("wins", 0) > paired.get("losses", 0)
             else "no_positive_signal"
         )
-    if not isinstance(normalized.get("paired_episode_results"), dict):
-        paired_results = {}
-        for record in records:
-            episode_id = str(record["episode_id"])
-            unit_id = (
-                f"r{record['replicate']}-ep{episode_id}"
-                if "replicate" in record else episode_id
-            )
-            paired_results.setdefault(unit_id, {})[record["condition"]] = {
-                **record.get("metrics", {}),
-                "run_id": record.get("run_id"),
-            }
-        normalized["paired_episode_results"] = paired_results
+    paired_results = {}
+    for record in records:
+        if not all(key in record for key in ("replicate", "episode_id", "condition")):
+            continue
+        unit_id = f"r{record['replicate']}-ep{record['episode_id']}"
+        paired_results.setdefault(unit_id, {})[record["condition"]] = {
+            **record.get("metrics", {}),
+            "run_id": record.get("run_id"),
+        }
+    normalized.setdefault("paired_episode_results", paired_results)
+    lifecycle = normalized.get("mechanism_lifecycle")
+    if isinstance(lifecycle, dict):
+        lifecycle.setdefault("opportunity_runs", lifecycle.get("opportunity", 0))
+        lifecycle.setdefault("activated_runs", lifecycle.get("activation", 0))
     if not isinstance(normalized.get("condition_summary"), dict):
         metrics = [record.get("metrics", {}) for record in records]
         n = len(metrics)
@@ -342,70 +335,37 @@ def normalize_experiment_summary(summary: dict) -> dict:
     return normalized
 
 
-def attach_experiment_contract(summary: dict, protocol: dict) -> dict:
-    enriched = dict(summary)
-    enriched.setdefault("experiment_type", protocol.get("experiment_type", "unclassified"))
-    enriched.setdefault("title", protocol.get("title"))
-    enriched.setdefault("evaluation_contract", protocol.get("evaluation_contract"))
-    enriched.setdefault("comparison_contract", protocol.get("comparison_contract"))
-    contract = protocol.get("comparison_contract") or protocol.get("evaluation_contract") or {}
-    declared_conditions = contract.get("conditions", {})
-    if isinstance(enriched.get("condition_summary"), dict):
-        enriched["condition_summary"] = {
-            condition: {
-                **metrics,
-                **({"label": declared_conditions[condition]["label"]}
-                   if declared_conditions.get(condition, {}).get("label") else {}),
-                **({"role": declared_conditions[condition]["role"]}
-                   if declared_conditions.get(condition, {}).get("role") else {}),
-            }
-            for condition, metrics in enriched["condition_summary"].items()
-        }
-    return enriched
-
-
 def build_episode_comparison(summary: dict) -> dict | None:
     paired = summary.get("paired_episode_results")
-    conditions = summary.get("condition_summary")
-    if not isinstance(paired, dict) or not isinstance(conditions, dict):
+    sources = summary.get("condition_sources")
+    if not isinstance(paired, dict) or not isinstance(sources, dict):
         return None
-    sources = summary.get("condition_sources", {})
-    condition_order = list(conditions)
     lifecycle_by_run = {}
     for record in summary.get("records", []):
-        lifecycle = record.get("treatment", {}).get("lifecycle") or record.get("lifecycle", {})
+        lifecycle = (record.get("treatment") or {}).get("lifecycle") or record.get("lifecycle", {})
         lifecycle_by_run[record.get("run_id")] = lifecycle
     episodes = []
     for unit_id, results in paired.items():
-        if "-ep" in unit_id and unit_id.startswith("r"):
-            prefix, episode_id = unit_id.split("-ep", 1)
-            replicate = int(prefix[1:])
-        else:
-            episode_id = unit_id
-            replicate = None
-        row = {"unit_id": unit_id, "replicate": replicate, "episode_id": episode_id}
-        for condition in condition_order:
-            result = results.get(condition, {})
+        prefix, episode_id = unit_id.split("-ep", 1)
+        row = {"unit_id": unit_id, "replicate": int(prefix[1:]), "episode_id": episode_id}
+        for condition in ("normal", "injected", "mechanism"):
+            result = results[condition]
             lifecycle = lifecycle_by_run.get(result.get("run_id"), {})
             row[condition] = {
                 **result,
-                "experiment_id": sources.get(condition, {}).get("source_protocol"),
+                "experiment_id": sources[condition]["source_protocol"],
                 "opportunity": bool(lifecycle.get("opportunity") or lifecycle.get("mismatch_opportunity")),
                 "activation": bool(lifecycle.get("activation") or lifecycle.get("mismatch_activated")),
             }
         episodes.append(row)
     source_text = ", ".join(
-        f"{condition}={source['source_protocol']}:{source['source_condition']}"
-        for condition, source in sources.items()
+        f"{condition}={sources[condition]['source_protocol']}:{sources[condition]['source_condition']}"
+        for condition in ("normal", "injected", "mechanism")
     )
     return {
-        "title": f"{summary.get('protocol_id', 'Experiment')} · paired evidence",
-        "note": (
-            f"来源由实验契约固定：{source_text}。"
-            if source_text else "按注册序列逐单元配对。"
-        ),
-        "condition_order": condition_order,
-        "conditions": conditions,
+        "title": f"{summary.get('protocol_id', 'Experiment')} · paired condition evidence",
+        "note": f"来源由 evaluation_contract 固定：{source_text}。按相同 repeat + episode 对齐。",
+        "conditions": summary["condition_summary"],
         "episodes": episodes,
     }
 
@@ -418,13 +378,9 @@ def discover_experiments(
     experiments = []
     for summary_path in experiments_root.glob("*/summary.json"):
         try:
-            raw_summary = json.loads(summary_path.read_text(encoding="utf-8"))
-            experiment_id = str(
-                raw_summary.get("protocol_id") or summary_path.parent.name
+            summary = normalize_experiment_summary(
+                json.loads(summary_path.read_text(encoding="utf-8"))
             )
-            summary = normalize_experiment_summary(attach_experiment_contract(
-                raw_summary, load_experiment_protocol(experiment_id)
-            ))
         except (OSError, json.JSONDecodeError):
             continue
         if not (
@@ -437,7 +393,6 @@ def discover_experiments(
                 "experiment_id": str(
                     summary.get("protocol_id") or summary_path.parent.name
                 ),
-                "experiment_type": summary.get("experiment_type", "unclassified"),
                 "status": summary.get("status", "unknown"),
                 "interpretation": summary.get(
                     "interpretation", "unreported"
@@ -453,13 +408,9 @@ def discover_experiments(
 
 
 def build_experiment_source(experiment_dir: Path) -> dict:
-    raw_summary = json.loads(
-        (experiment_dir / "summary.json").read_text(encoding="utf-8")
+    summary = normalize_experiment_summary(
+        json.loads((experiment_dir / "summary.json").read_text(encoding="utf-8"))
     )
-    experiment_id = str(raw_summary.get("protocol_id") or experiment_dir.name)
-    summary = normalize_experiment_summary(attach_experiment_contract(
-        raw_summary, load_experiment_protocol(experiment_id)
-    ))
     trials_path = experiment_dir / "trials.jsonl"
     trials = []
     if trials_path.is_file():
@@ -469,15 +420,13 @@ def build_experiment_source(experiment_dir: Path) -> dict:
     elif isinstance(summary.get("records"), list):
         trials = [
             {
-                "episode_id": (
-                    f"r{record['replicate']}-ep{record['episode_id']}"
-                    if "replicate" in record else str(record["episode_id"])
-                ),
+                "episode_id": f"r{record['replicate']}-ep{record['episode_id']}",
                 "condition": record["condition"],
                 "run_id": record.get("run_id"),
                 **record.get("lifecycle", {}),
             }
             for record in summary["records"]
+            if all(key in record for key in ("replicate", "episode_id", "condition"))
         ]
     source = {"summary": summary, "trials": trials}
     comparison = build_episode_comparison(summary)

@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-013",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Recover the EXP-012 landmark/goal-region separation probe after both permitted attempts ended before evidence collection because unrelated GPU processes caused CUDA OOM.",
   "source_experiment": "EXP-012",

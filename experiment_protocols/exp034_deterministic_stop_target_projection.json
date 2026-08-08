@@ -1,7 +1,6 @@
 {
   "schema_version": 1,
   "protocol_id": "EXP-034",
-  "experiment_type": "failure_localization",
   "status": "precommitted",
   "purpose": "Verify deterministic projection of the redundant STOP target from a parser-valid canonical goal-region label.",
   "source_run_id": "exp033-ep705-bounded-stop-correction",

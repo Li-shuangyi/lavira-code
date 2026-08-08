@@ -1,5 +1,9 @@
 import unittest
 
+from vlnce_baselines.evidence.landmark_conflict_assessor import (
+    LandmarkConflictAssessor,
+)
+
 from vlnce_baselines.evidence.selective_enforcement import (
     InstructionMismatchSelectiveDecisionGate,
 )
@@ -25,6 +29,22 @@ def build(mode, *, continuity=False):
 
 
 class EvidenceGateRuntimeTest(unittest.TestCase):
+    def test_runtime_uses_registered_conflict_thresholds(self):
+        assessor = LandmarkConflictAssessor(1, 1, 1)
+        runtime = build_evidence_gate_runtime(
+            mode="terminal_enforced",
+            terminal_continuity_enabled=False,
+            policy_id="r3-shadow",
+            policy_version="1.1.0",
+            terminal_continuity_policy_id="r4-continuity",
+            terminal_continuity_policy_version="3.0.0-alpha.1",
+            terminal_max_verifications=1,
+            terminal_max_deferrals=2,
+            conflict_assessor=assessor,
+        )
+
+        self.assertIs(runtime.gate_policy.shadow_policy.conflict_assessor, assessor)
+
     def test_four_modes_have_nonoverlapping_terminal_authority(self):
         observe = build("observe_only")
         shadow = build("shadow")

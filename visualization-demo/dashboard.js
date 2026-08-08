@@ -76,15 +76,9 @@ async function loadExperimentSources() {
   if (!response.ok) throw new Error("Cannot discover experiment aggregates");
   state.experiments = (await response.json()).experiments || [];
   const select = $("#experimentSelect");
-  const grouped = Map.groupBy(
-    state.experiments,
-    (experiment) => experiment.experiment_type || "unclassified"
-  );
   select.innerHTML = state.experiments.length
-    ? [...grouped.entries()].map(([experimentType, experiments]) =>
-      `<optgroup label="${escapeAttribute(experimentTypeLabel(experimentType))}">${experiments.map((experiment) =>
-        `<option value="${escapeAttribute(experiment.experiment_id)}">${escapeText(experiment.experiment_id)} · ${escapeText(experiment.status)} · ${experiment.canonical_runs} runs</option>`
-      ).join("")}</optgroup>`
+    ? state.experiments.map((experiment) =>
+      `<option value="${escapeAttribute(experiment.experiment_id)}">${escapeText(experiment.experiment_id)} · ${escapeText(experiment.status)} · ${experiment.canonical_runs} runs</option>`
     ).join("")
     : `<option value="">No aggregate artifacts</option>`;
   select.disabled = !state.experiments.length;
@@ -98,25 +92,27 @@ function renderEpisodeComparison(cohort) {
   const body = $("#episodeComparisonBody");
   if (!panel || !conditionTarget || !body) return;
   const rows = cohort.episodes || [];
-  const conditionOrder = cohort.condition_order || Object.keys(cohort.conditions || {});
   panel.hidden = !rows.length;
   if (!rows.length) return;
   $("#episodeComparisonTitle").textContent = cohort.title || "当前实验的 Episode 对照";
   $("#episodeComparisonCount").textContent = `${rows.length} paired units`;
   $("#episodeComparisonNote").textContent = cohort.note || "逐行显示当前实验相关条件的成功与失败。";
-  const labels = Object.fromEntries(conditionOrder.map((condition) => {
+  const labels = Object.fromEntries(["normal", "injected", "mechanism"].map((condition) => {
     const source = cohort.conditions?.[condition]?.experiment_id;
-    return [condition, `${conditionLabel(condition, cohort.conditions?.[condition])}${source ? ` · ${source}` : ""}`];
+    return [condition, `${condition.toUpperCase()}${source ? ` · ${source}` : ""}`];
   }));
-  $("#episodeComparisonHead").innerHTML = `<th>配对单元</th>${conditionOrder.map((condition) => `<th>${escapeText(labels[condition])}</th>`).join("")}<th>首末条件对比</th>`;
-  conditionTarget.innerHTML = conditionOrder.map((condition) => {
+  $("#normalSourceHead").textContent = labels.normal;
+  $("#injectedSourceHead").textContent = labels.injected;
+  $("#mechanismSourceHead").textContent = labels.mechanism;
+  conditionTarget.innerHTML = ["normal", "injected", "mechanism"].map((condition) => {
     const item = cohort.conditions?.[condition] || {};
     return `<div class="cohort-condition ${condition}"><span>${labels[condition]}</span><strong>${item.successes || 0}/${item.n || 0}</strong><small>Success ${(Number(item.success_rate || 0) * 100).toFixed(1)}% · mean SPL ${Number(item.mean_spl || 0).toFixed(3)}</small></div>`;
   }).join("");
   body.innerHTML = rows.map((row) => `<tr>
-    <td><b>${row.replicate == null ? "" : `R${row.replicate} · `}EP ${escapeText(row.episode_id)}</b><small>${escapeText(row.unit_id)}</small></td>
-    ${conditionOrder.map((condition) => renderCohortResult(row[condition])).join("")}
-    <td><span class="paired-outcome ${cohortOutcome(row, conditionOrder)}">${cohortOutcome(row, conditionOrder).toUpperCase()}</span></td>
+    <td><b>R${row.replicate} · EP ${escapeText(row.episode_id)}</b><small>${escapeText(row.unit_id)}</small></td>
+    ${["normal", "injected", "mechanism"].map((condition) => renderCohortResult(row[condition])).join("")}
+    <td><span class="paired-outcome ${cohortOutcome(row)}">${cohortOutcome(row).toUpperCase()}</span></td>
+    <td>${row.mechanism?.opportunity ? "●" : "—"}</td><td>${row.mechanism?.activation ? "●" : "—"}</td>
   </tr>`).join("");
   $$('[data-run-link]').forEach((button) => button.addEventListener('click', async () => {
     await selectRun(button.dataset.runLink); switchView("runs");
@@ -128,8 +124,8 @@ function renderCohortResult(result = {}) {
   return `<td class="episode-result ${success ? "success" : "failure"}"><b>${success ? "SUCCESS" : "FAILED"}</b><small>SPL ${Number(result.spl || 0).toFixed(3)}</small>${result.run_id ? `<button class="paired-run-link" data-run-link="${escapeAttribute(result.run_id)}">${escapeText(result.run_id)}</button>` : ""}</td>`;
 }
 
-function cohortOutcome(row, conditionOrder) {
-  const delta = Number(row[conditionOrder.at(-1)]?.success || 0) - Number(row[conditionOrder[0]]?.success || 0);
+function cohortOutcome(row) {
+  const delta = Number(row.mechanism?.success || 0) - Number(row.injected?.success || 0);
   return delta > 0 ? "win" : delta < 0 ? "loss" : "tie";
 }
 
@@ -150,13 +146,11 @@ function renderExperiment() {
   const conditions = summary.condition_summary || {};
   const claim = summary.maximum_claim || "No registered claim boundary.";
   const protocolId = summary.protocol_id || "UNREGISTERED";
-  const experimentType = summary.experiment_type || "unclassified";
-  $("#currentExperimentType").textContent = experimentTypeLabel(experimentType);
   const interpretation = String(summary.interpretation || "unreported").replaceAll("_", " ");
   const positive = summary.interpretation === "positive_signal";
   $("#experimentRunCount").textContent = `${summary.canonical_runs || 0} canonical runs`;
   $("#experimentVerdict").innerHTML = `
-    <div><span>${escapeText(protocolId)} · ${escapeText(experimentTypeLabel(experimentType))}</span><strong>${escapeText(interpretation.toUpperCase())}</strong></div>
+    <div><span>${escapeText(protocolId)}</span><strong>${escapeText(interpretation.toUpperCase())}</strong></div>
     <p>${escapeText(claim)}</p>
     <dl>
       <div><dt>STATUS</dt><dd>${escapeText(summary.status || "unknown")}</dd></div>
@@ -167,7 +161,6 @@ function renderExperiment() {
   renderConditionChart(conditions);
   renderEpisodeComparison(state.experimentData?.episode_comparison || {});
   renderEventStatistics(summary);
-  $("#eventStatistics").closest(".panel").hidden = experimentType !== "mechanism_comparison";
   renderProjectOverview(summary);
   $("#claimBoundary").innerHTML = `
     <div class="claim-callout"><span>MAXIMUM CLAIM</span><p>${escapeText(claim)}</p></div>
@@ -185,15 +178,17 @@ function renderProjectOverview(summary) {
   $("#overviewDashboard").innerHTML = `
     <article class="overview-study">
       <div class="overview-study-heading">
-        <div><span>${escapeText(summary.protocol_id || "UNREGISTERED")}</span><h3>实验类型 · ${escapeText(experimentTypeLabel(summary.experiment_type))}</h3></div>
+        <div><span>${escapeText(summary.protocol_id || "UNREGISTERED")}</span><h3>Incorrect-landmark evaluation</h3></div>
         <b>${escapeText(summary.status || "unknown")}</b>
       </div>
       <div class="overview-study-result">
         <strong>${escapeText(interpretation.toUpperCase())}</strong>
-        <p>${Object.keys(summary.paired_episode_results || {}).length} paired units · ${summary.canonical_runs || 0} runs · ${Object.keys(conditions).map((condition) => escapeText(conditionLabel(condition, conditions[condition]))).join(" / ")}</p>
+        <p>${summary.planned_paired_units || conditions.normal?.n || 0} paired units · ${summary.canonical_runs || 0} runs · Normal / Injected / Injected + Recovery</p>
       </div>
       <div class="overview-condition-summary">
-        ${Object.entries(conditions).map(([condition, item]) => renderOverviewCondition(conditionLabel(condition, item), item)).join("")}
+        ${renderOverviewCondition("Normal", conditions.normal)}
+        ${renderOverviewCondition("Injected", conditions.injected)}
+        ${renderOverviewCondition("Injected + Recovery", conditions.mechanism)}
       </div>
       <div class="overview-study-footer">
         <span>Paired result <b>${primary.paired_wins || 0}W / ${primary.paired_losses || 0}L / ${primary.paired_ties || 0}T</b></span>
@@ -214,25 +209,6 @@ function renderOverviewCondition(label, condition = {}) {
   return `<div><span>${escapeText(label)}</span><strong>${condition.successes || 0}/${condition.n || 0}</strong><small>success · mean SPL ${Number(condition.mean_spl || 0).toFixed(3)}</small></div>`;
 }
 
-function experimentTypeLabel(experimentType) {
-  return {
-    mechanism_comparison: "机制对比",
-    code_version_comparison: "代码版本对比",
-    failure_localization: "失败定位",
-    unclassified: "未分类"
-  }[experimentType] || experimentType;
-}
-
-function conditionLabel(condition, item = {}) {
-  return item.label || {
-    normal: "Normal",
-    injected: "Injected",
-    mechanism: "Injected + Recovery",
-    pre_refactor_normal: "Pre-refactor",
-    post_refactor_normal: "Post-refactor"
-  }[condition] || condition.replaceAll("_", " ");
-}
-
 function renderConditionChart(conditions) {
   const metric = state.experimentMetric;
   const config = {
@@ -241,12 +217,20 @@ function renderConditionChart(conditions) {
     mean_ndtw: { label: "mean nDTW", maximum: 1, format: (value) => value.toFixed(3) },
     mean_steps_taken: { label: "mean steps", maximum: Math.max(...Object.values(conditions).map((item) => Number(item.mean_steps_taken || 0)), 1), format: (value) => value.toFixed(1) }
   }[metric];
-  $("#conditionChart").innerHTML = Object.entries(conditions).flatMap(([condition, item]) => {
+  const labels = {
+    normal: "Normal",
+    injected: "Injected",
+    mechanism: "Injected + Recovery"
+  };
+  const order = ["normal", "injected", "mechanism"];
+  $("#conditionChart").innerHTML = order.flatMap((condition) => {
+    const item = conditions[condition];
+    if (!item) return [];
     const value = Number(item[metric] || 0);
     const width = Math.max(2, value / config.maximum * 100);
     const source = item.experiment_id ? ` · ${item.experiment_id}` : "";
     return [`<div class="condition-row ${condition}">
-      <div><span>${escapeText(conditionLabel(condition, item) + source)}</span><small>n=${item.n || 0}</small></div>
+      <div><span>${escapeText(labels[condition] + source)}</span><small>n=${item.n || 0}</small></div>
       <div class="condition-track"><i style="width:${width}%"></i></div>
       <strong>${config.format(value, item)}</strong>
     </div>`];

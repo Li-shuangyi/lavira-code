@@ -70,6 +70,14 @@ def _is_rxr_dataset(cfg) -> bool:
     return False
 
 
+def require_all_workers_succeeded(results) -> None:
+    failed = [index for index, succeeded in enumerate(results) if not succeeded]
+    if failed:
+        raise RuntimeError(
+            f"experiment workers failed: {failed}"
+        )
+
+
 def run_exp(exp_name: str, exp_config: str, 
             run_type: str, nprocesses: int, opts=None, use_rxr_100: bool = False,
             episode_id: str = None, artifacts_dir: str = None,
@@ -206,13 +214,14 @@ def run_exp(exp_name: str, exp_config: str,
         print(f"Successful workers: {successful}/{len(results)}")
         if failed > 0:
             print(f"Failed workers: {failed}")
+        require_all_workers_succeeded(results)
             
     except Exception as e:
         print(f"Error occurred: {e}")
         pool.terminate()
         pool.join()
         print("All processes terminated")
-        return
+        raise
     fns = glob.glob(config.EVAL_CKPT_PATH_DIR + '/stats_ep_ckpt_*.json')
     summary = {}
     for fn in fns:

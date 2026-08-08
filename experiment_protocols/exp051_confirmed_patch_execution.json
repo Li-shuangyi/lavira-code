@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-051",
+  "experiment_type": "mechanism_repair_diagnostic",
+  "status": "precommitted",
+  "title": "Confirmed clarification becomes executable objective",
+  "source_protocols": ["EXP-037", "EXP-049", "EXP-050"],
+  "research_question": "Does atomically applying the trusted replacement to the active instruction and TODO restore ordinary recovery navigation without oracle actions or a weaker STOP gate?",
+  "competing_hypotheses": {
+    "H1": "The split-brain objective is primary; applying the confirmed patch produces non-degenerate progress and goal reach.",
+    "H2": "Projection/traversability remains primary; patched objectives still alternate between the current and blocked cells.",
+    "H3": "Navigation reaches the goal but the unchanged terminal evidence gate independently prevents STOP."
+  },
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "cohort_selection": {"episode_ids": ["187", "454", "670", "705", "765"], "locked_from": "EXP-037"},
+  "design": {"episodes": 5, "replicates": 1, "planned_primary_runs": 5, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_source": "normal_derived_prefix",
+      "replay_evidence_policy": "no_treatment_authority",
+      "replay_todo_landmark_role": "injected_landmark",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "answer_authority": "trusted_immediately",
+      "confirmed_patch_execution": "active_instruction_and_todo",
+      "terminal_evidence_policy": "unchanged"
+    },
+    "pilot_run_ids": ["exp051-r1-ep187-mechanism", "exp051-r1-ep454-mechanism", "exp051-r1-ep670-mechanism", "exp051-r1-ep705-mechanism", "exp051-r1-ep765-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "patch_executed", "event": "confirmed_instruction_patch_applied"}
+    ]
+  },
+  "primary_outcome": "Per-episode goal reach and terminal success after a confirmed patch enters the executable objective.",
+  "secondary_outcomes": ["post-answer forward actions", "net displacement", "target-cell degeneracy", "distance_to_goal", "oracle_success", "success", "STOP failure class"],
+  "resource_envelope": {"gpu": "one NVIDIA GPU", "api": "five bounded 500-step mechanism Runs", "runs": 5, "maximum_concurrent_runs": 1, "maximum_environment_steps_per_run": 500, "estimated_wall_time_hours": 2},
+  "stopping_rule": "Run the five locked episodes sequentially. Stop immediately on a technical/configuration/required-lifecycle failure; otherwise complete all five. Do not add oracle navigation, change detector thresholds, or weaken terminal STOP evidence.",
+  "command": "./eval_scripts/run_exp051.sh",
+  "maximum_claim": "Five selected-episode confirmed-patch execution diagnostic only; no detector, unseen-cohort, statistical, or general-effectiveness claim."
+}

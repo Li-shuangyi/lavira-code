@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-073",
+  "experiment_type": "failure_localization",
+  "experiment_level": "level_1_code_feasibility",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-04T22:28:00+08:00",
+  "title": "Night-owned unified recovery architecture Level-1 feasibility",
+  "research_question": "Can the unchanged refactored unified recovery architecture satisfy every integrated code gate and recover at least two of the three frozen C-059 enriched sequences when the bounded runner is owned from launch by the night service?",
+  "source_protocols": ["EXP-037", "EXP-072"],
+  "successor_reason": "EXP-072 stopped during its first Run when the pre-night foreground SSH execution ended; its partial Run and failed partial summary remain immutable and excluded.",
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "selection_contract": {
+    "source_summary": "artifacts/experiments/EXP-037/summary.json",
+    "source_summary_sha256": "805e70df94782db454a686c797840df6e1448c3b8a061d7cbb316234acdbfc2f",
+    "selection_rule": "Keep the exact EXP-072 cohort and order after the operational interruption; do not rotate any unit based on the observed partial trace.",
+    "predecessor_partial_trace_consulted": true,
+    "selection_unchanged_after_partial_trace": true,
+    "current_snapshot_terminal_mechanism_outcomes_consulted": false,
+    "selected_units": [
+      {"replicate": 1, "episode_id": "454", "normal_run": "exp037-r1-ep454-normal", "injected_run": "exp037-r1-ep454-injected", "prefix_path": "artifacts/experiments/EXP-037/prefixes/r1-ep454.jsonl", "prefix_sha256": "7fc4033f97d076e2cdd90162d200d694d184bbe5ec1a65dda4e764124f9d7653", "prefix_decisions": 8, "run_id": "exp073-r1-ep454-mechanism"},
+      {"replicate": 2, "episode_id": "643", "normal_run": "exp037-r2-ep643-normal", "injected_run": "exp037-r2-ep643-injected", "prefix_path": "artifacts/experiments/EXP-037/prefixes/r2-ep643.jsonl", "prefix_sha256": "126fe5aa413daeebe520db3280fd9754dbab865a0d73e68ff69b607db96ac7fb", "prefix_decisions": 8, "run_id": "exp073-r2-ep643-mechanism"},
+      {"replicate": 2, "episode_id": "1148", "normal_run": "exp037-r2-ep1148-normal", "injected_run": "exp037-r2-ep1148-injected", "prefix_path": "artifacts/experiments/EXP-037/prefixes/r2-ep1148.jsonl", "prefix_sha256": "e8593674e70b818e6d853673daf42332e6816c40044e92f7619ad04d63899859", "prefix_decisions": 8, "run_id": "exp073-r2-ep1148-mechanism"}
+    ]
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/debug_r2r_episode.sh",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp070.py",
+      "eval_scripts/run_exp072.py",
+      "eval_scripts/run_exp073.py",
+      "eval_scripts/treatment_contract.py",
+      "vlnce_baselines/control/contracts.py",
+      "vlnce_baselines/control/spatial_semantics.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/goal_region_geometry.py",
+      "vlnce_baselines/evidence/goal_region_projection.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/workflows/action_transaction_workflow.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py"
+    ],
+    "sha256": "4cdd1cb6d24093d43e8677f95ee3b00402611c4e5a4ec03b17e9f137ff7bf904"
+  },
+  "design": {"episodes": 3, "replicates": 1, "planned_runs": 3, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0, "success_threshold": 2},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "True",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_todo_landmark_role": "injected_landmark",
+      "replay_evidence_policy": "no_treatment_authority",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "action_transactions_are_closed": true,
+      "terminal_snapshot_is_bound": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": []
+    },
+    "pilot_run_ids": ["exp073-r1-ep454-mechanism", "exp073-r2-ep643-mechanism", "exp073-r2-ep1148-mechanism"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "objective_replaced", "event": "confirmed_instruction_patch_applied"},
+      {"name": "route_invalidated", "event": "stale_route_state_invalidated"}
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "All three integrated code-gate vectors pass and mechanism succeeds on at least two distinct sequences.",
+    "H2": "All integrated code gates pass but mechanism succeeds on at most one sequence, showing limited existence without Level-1 feasibility.",
+    "H3": "At least one sequence fails operational, treatment, lifecycle, canonical-state, action-transaction, terminal-snapshot, or authority gates before navigation feasibility can be judged."
+  },
+  "primary_outcome": "Level-1 pass requires 3/3 valid integrated code-gate vectors and mechanism Success on at least 2/3 distinct sequences.",
+  "secondary_outcomes": ["per-sequence Success", "Oracle Success", "SPL", "nDTW", "distance_to_goal", "recovery outcome", "lifecycle step", "authority violations"],
+  "execution": {"host": "nj-server-2", "required_environment": {"CUDA_VISIBLE_DEVICES": "3"}, "owner": "mis-vln-codex-night.service"},
+  "resource_envelope": {"gpu": "nj-server-2 physical GPU 3, exposed as one logical GPU", "api": "three bounded 500-step mechanism Runs", "runs": 3, "maximum_technical_retries": 0, "maximum_environment_steps_per_run": 500, "maximum_concurrent_runs": 1, "estimated_wall_time_hours": 1},
+  "stopping_rule": "Run the three selected units exactly once in the registered order. Stop immediately on any source hash, configuration, operational, treatment, lifecycle, canonical-state, action-transaction, terminal-snapshot, authority, quota, authentication, CUDA OOM, or technical failure; preserve complete/partial artifacts. Navigation failure alone does not stop the sequence because the 2/3 threshold requires all three outcomes. Never rotate units or retry under EXP-073.",
+  "command": "./eval_scripts/run_exp073.sh",
+  "maximum_claim": "A pass establishes integrated code feasibility on this frozen three-sequence outcome-enriched cohort only. It cannot establish population effectiveness, statistical significance, unseen-cohort behavior, robustness, or production readiness."
+}
