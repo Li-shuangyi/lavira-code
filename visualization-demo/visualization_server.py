@@ -322,6 +322,7 @@ def normalize_experiment_summary(summary: dict) -> dict:
     if isinstance(lifecycle, dict):
         lifecycle.setdefault("opportunity_runs", lifecycle.get("opportunity", 0))
         lifecycle.setdefault("activated_runs", lifecycle.get("activation", 0))
+        lifecycle.setdefault("unresolved_conflict_runs", lifecycle.get("unresolved_conflict", 0))
     if not isinstance(normalized.get("condition_summary"), dict):
         metrics = [record.get("metrics", {}) for record in records]
         n = len(metrics)
@@ -356,6 +357,7 @@ def build_episode_comparison(summary: dict) -> dict | None:
                 "experiment_id": sources[condition]["source_protocol"],
                 "opportunity": bool(lifecycle.get("opportunity") or lifecycle.get("mismatch_opportunity")),
                 "activation": bool(lifecycle.get("activation") or lifecycle.get("mismatch_activated")),
+                "unresolved_conflict": bool(lifecycle.get("unresolved_conflict")),
             }
         episodes.append(row)
     source_text = ", ".join(

@@ -78,7 +78,8 @@ def _condition_summary(records: list[dict]) -> dict:
     metrics = [_metrics(record) for record in records]
     result = {"n": len(records), "successes": sum(float(item.get("success", 0)) for item in metrics)}
     for metric in METRICS[1:]:
-        result[f"mean_{metric}"] = mean(float(item.get(metric, 0)) for item in metrics) if metrics else 0
+        values = [float(item[metric]) for item in metrics if item.get(metric) is not None]
+        result[f"mean_{metric}"] = mean(values) if len(values) == len(metrics) and values else None
     return result
 
 

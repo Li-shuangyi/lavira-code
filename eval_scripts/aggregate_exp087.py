@@ -55,6 +55,8 @@ def load_run(protocol: dict, path: Path) -> dict | None:
         treatment = evaluate_run(protocol, path)
         if not (path / "treatment_delivery.json").is_file():
             treatment = write_run_evaluation(protocol, path)
+    activation = any(e.get("event") == "landmark_mismatch_recovery_activated" for e in events)
+    conflict = any(e.get("event") == "landmark_observation" and e.get("conflicting") for e in events)
     return {
         "run_id": path.name,
         "unit_index": int(match.group("unit")),
@@ -65,12 +67,14 @@ def load_run(protocol: dict, path: Path) -> dict | None:
             key: metrics[key]
             for key in (
                 "success", "oracle_success", "spl", "ndtw",
-                "distance_to_goal", "steps_taken",
+                "distance_to_goal", "path_length", "steps_taken",
             )
         },
         "lifecycle": {
             "opportunity": any(e.get("event") == "landmark_mismatch_opportunity" for e in events),
-            "activation": any(e.get("event") == "landmark_mismatch_recovery_activated" for e in events),
+            "activation": activation,
+            "conflict": conflict,
+            "unresolved_conflict": conflict and not activation,
             "question": any(e.get("event") == "dialogue_help_requested" for e in events),
             "answer_confirmed": any(e.get("event") == "dialogue_facts_updated" and e.get("fact_status") == "confirmed" for e in events),
             "objective_replaced": any(e.get("event") == "confirmed_instruction_patch_applied" for e in events),
@@ -156,7 +160,8 @@ def main() -> None:
             key: sum(record["lifecycle"][key] for record in mechanism)
             for key in (
                 "opportunity", "activation", "question", "answer_confirmed",
-                "objective_replaced", "route_invalidated",
+                "objective_replaced", "route_invalidated", "conflict",
+                "unresolved_conflict",
             )
         },
         "integrity": {

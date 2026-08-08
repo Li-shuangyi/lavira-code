@@ -1,47 +1,33 @@
-# Mis-VLN Reconstruction
+# Mis-VLN active reconstruction
 
-The project-level source of truth is
-[`../../../ISA.md`](../../../ISA.md).
+The project-level source of truth is [`../../../ISA.md`](../../../ISA.md).
+This directory contains only the active reconstruction surface.
 
 ## Active documents
 
-- [Target architecture](target_architecture.md) — stable v1 Evidence/Authority
-  Subarchitecture
+- [Target architecture](target_architecture.md) — stable Evidence/Authority
+  foundation and dependency direction.
 - [Unified Recovery Execution Architecture v2](unified_recovery_execution_architecture_v2.md) —
-  versioned canonical state, action/outcome transaction, retryable recovery,
-  unified spatial semantics and immutable STOP snapshot; successor Level-1
-  experiment pending
-- [Architecture freeze v1](architecture_freeze_v1.md) — ISC-14/14.2
-  complete, 233-test regression and canonical verifier entry points
-- [Evidence Envelope Data Contracts](evidence_envelope_contracts.md) —
-  stable v1 selection contract plus bounded schema-2/schema-3 authority
-- [R1–R2 completion](r1_r2_completion.md) — verified active summary
-- [R3 Selective Enforcement proposal](r3_selective_enforcement_proposal.md) —
-  confirmed and accepted through R3.2; LA/VA remain Shadow
-- [R3.3 Live Navigation Experiment proposal](r3_live_navigation_experiment_proposal.md) —
-  R3.3a accepted as one bounded live operational smoke; R3.3b deferred
-- [R3 retrospective](r3_retrospective.md) — root-cause evidence complete;
-  corrective actions remain pending R4 review and do not yet change behavior
-- [R4 Terminal Evidence proposal](r4_terminal_evidence_proposal.md) —
-  contract, selective STOP authority, and four-stage producer architecture
-  confirmed; one controlled live conflicting STOP deferral followed by
-  strict supported same-region STOP execution is accepted, while navigation
-  benefit and general effectiveness remain open
-- [EXP-008 behavioral baseline v2](exp008_behavioral_baseline_v2.json) —
-  current frozen machine-readable baseline
+  current canonical state, action/outcome transaction, recovery, spatial, and
+  STOP architecture.
+- [Evidence Envelope Data Contracts](evidence_envelope_contracts.md) — active
+  evidence, belief, proposal, Gate, and outcome contracts.
+- [EXP-092 validation follow-ups](exp092_validation_followups.md) — current
+  bounded result, known conflict/path-length issues, scoped repairs, and the
+  proposed successor verification sequence.
+- [EXP-008 behavioral baseline v2](exp008_behavioral_baseline_v2.json) — frozen
+  machine-readable compatibility baseline.
+
+## Historical reconstruction
+
+R1–R4 proposals, completion reports, the stable-v1 freeze record, and the
+2026-07-30 system snapshot are preserved under
+[`../archive/2026-07-reconstruction-r1-r4/`](../archive/2026-07-reconstruction-r1-r4/).
+They remain audit evidence but are not current implementation guidance.
 
 ## Status vocabulary
 
-- `stable`: reviewed compatibility or architecture boundary
-- `experimental`: implemented and verified for a bounded claim, not promoted
-  to stable
-- `proposed`: awaiting joint review and not authorized for implementation
-- `archived`: historical audit evidence, not active behavior
-
-## Historical detail
-
-Detailed R1/R2 proposals, verification reports, and the superseded baseline v1
-are preserved under
-[`../archive/2026-07-r0-r2/reconstruction/`](../archive/2026-07-r0-r2/reconstruction/).
-
-Routine work should load this index and only the active target document.
+- `active`: describes the current implementation or next registered repair.
+- `stable`: verified compatibility or architecture boundary still depended on.
+- `experimental`: implemented and verified only for a bounded claim.
+- `historical`: preserved evidence that no longer defines current behavior.

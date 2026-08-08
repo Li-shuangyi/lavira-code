@@ -242,10 +242,12 @@ function renderEventStatistics(summary) {
   const mechanismRuns = Number(summary.condition_summary?.mechanism?.n || 0);
   const opportunities = Number(lifecycle.opportunity_runs || 0);
   const activations = Number(lifecycle.activated_runs || 0);
+  const unresolvedConflicts = Number(lifecycle.unresolved_conflict_runs || 0);
   const statistics = [
     ["Injected + Recovery runs", mechanismRuns, "启用第一类错误处理的运行"],
-    ["Valid detection opportunities", opportunities, "轨迹中出现了可检验错误 landmark"],
-    ["Recovery activations", activations, "观测证据达到阈值并启动恢复"]
+    ["Testable landmark opportunities", opportunities, "injected landmark 首次进入可测试状态，不等于已检测到 mismatch"],
+    ["Recovery activations", activations, "观测证据达到阈值并启动恢复"],
+    ["Unresolved evidence conflicts", unresolvedConflicts, "正负证据同时成立且未进入恢复"]
   ];
   $("#eventStatistics").innerHTML = statistics.map(([label, value, description]) => {
     return `<div class="event-stat">
@@ -253,7 +255,7 @@ function renderEventStatistics(summary) {
     </div>`;
   }).join("");
   const rate = opportunities ? activations / opportunities * 100 : 0;
-  $("#funnelNote").textContent = `在 ${opportunities} 次有效检测机会中，${activations} 次启动恢复（${rate.toFixed(1)}%）。这是事件发生率，不是导航成功率。`;
+  $("#funnelNote").textContent = `在 ${opportunities} 次可测试机会中，${activations} 次启动恢复（${rate.toFixed(1)}%）。未激活可能表示 landmark 被观察到或证据冲突，不能直接解释为漏恢复。`;
 }
 
 function renderPairedExperimentTable(summary, trials) {

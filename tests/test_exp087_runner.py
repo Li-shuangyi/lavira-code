@@ -2,9 +2,10 @@ import gzip
 import json
 from pathlib import Path
 import re
+import tempfile
 import unittest
 
-from eval_scripts import run_exp087
+from eval_scripts import aggregate_exp087, run_exp087
 from eval_scripts.run_exp037 import resolved_condition_overrides
 from eval_scripts.treatment_contract import override_map, validate_resolved_config
 
@@ -110,6 +111,29 @@ class Exp087RunnerTest(unittest.TestCase):
             self.protocol["treatment_contract"],
             resolved_condition_overrides(self.protocol, "mechanism", None),
         )
+
+    def test_aggregate_preserves_path_length_and_conflict_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            run = Path(directory) / "exp087-u01-ep7-normal"
+            (run / "metrics").mkdir(parents=True)
+            (run / "traces").mkdir()
+            (run / "metrics/stats_ep_ckpt_val_unseen_r0_w1.json").write_text(json.dumps({
+                "7": {"success": 0, "oracle_success": 0, "spl": 0, "ndtw": 0,
+                      "distance_to_goal": 4, "path_length": 12.5, "steps_taken": 20},
+            }))
+            (run / "traces/episode_trace.jsonl").write_text(
+                '{"event":"landmark_mismatch_opportunity"}\n'
+                '{"event":"landmark_observation","conflicting":true}\n'
+                '{"event":"episode_end"}\n'
+            )
+            (run / "state_isolation.json").write_text('{"valid":true,"checks":{}}')
+
+            record = aggregate_exp087.load_run(self.protocol, run)
+
+        self.assertEqual(record["metrics"]["path_length"], 12.5)
+        self.assertTrue(record["lifecycle"]["opportunity"])
+        self.assertTrue(record["lifecycle"]["conflict"])
+        self.assertTrue(record["lifecycle"]["unresolved_conflict"])
 
 
 if __name__ == "__main__":

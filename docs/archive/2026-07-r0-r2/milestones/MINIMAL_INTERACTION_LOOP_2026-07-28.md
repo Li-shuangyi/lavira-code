@@ -7,7 +7,7 @@ progress: true
 # Mis-VLN Minimal Interaction Loop
 
 > Historical milestone record. Current project status and criteria live in
-> [`../../../ISA.md`](../../../ISA.md).
+> [`../../../../../ISA.md`](../../../../../ISA.md).
 
 ## Goal
 

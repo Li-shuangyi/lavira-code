@@ -230,7 +230,7 @@ class DashboardRunDiscoveryTest(unittest.TestCase):
                 "paired_mechanism_vs_injected": {
                     "wins": 0, "losses": 1, "ties": 0, "success_difference": -1,
                 },
-                "mechanism_lifecycle": {"opportunity": 1, "activation": 1},
+                "mechanism_lifecycle": {"opportunity": 1, "activation": 1, "unresolved_conflict": 1},
                 "claim_boundary": "frozen cohort only",
                 "records": [
                     {"run_id": f"run-{condition}", "replicate": 1, "episode_id": "181",
@@ -249,6 +249,7 @@ class DashboardRunDiscoveryTest(unittest.TestCase):
             self.assertEqual(source["summary"]["primary"]["paired_losses"], 1)
             self.assertEqual(source["summary"]["mechanism_lifecycle"]["opportunity_runs"], 1)
             self.assertEqual(source["summary"]["mechanism_lifecycle"]["activated_runs"], 1)
+            self.assertEqual(source["summary"]["mechanism_lifecycle"]["unresolved_conflict_runs"], 1)
             self.assertEqual(len(source["summary"]["paired_episode_results"]), 1)
             self.assertEqual(len(source["trials"]), 3)
 

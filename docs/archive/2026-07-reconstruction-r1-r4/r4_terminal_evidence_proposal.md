@@ -4,7 +4,7 @@ Status: **default-off runtime wiring implemented and locally verified;
 deterministic main-loop replay remains open**
 
 The project-level source of truth is
-[`../../../ISA.md`](../../../ISA.md), decision C-018.
+[`../../../../ISA.md`](../../../../ISA.md), decision C-018.
 
 ## Purpose
 

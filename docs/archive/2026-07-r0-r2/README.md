@@ -13,4 +13,4 @@ This collection is immutable audit context for work completed during
 Current summaries:
 
 - [`../../CURRENT_SYSTEM.md`](../../CURRENT_SYSTEM.md)
-- [`../../reconstruction/r1_r2_completion.md`](../../reconstruction/r1_r2_completion.md)
+- [`../2026-07-reconstruction-r1-r4/r1_r2_completion.md`](../2026-07-reconstruction-r1-r4/r1_r2_completion.md)

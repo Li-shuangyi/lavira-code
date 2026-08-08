@@ -83,6 +83,7 @@ class EvaluationContractTest(unittest.TestCase):
         self.assertEqual(summary["condition_sources"]["mechanism"]["actual_runs"], 1)
         self.assertEqual(summary["condition_summary"]["normal"]["n"], 2)
         self.assertEqual(summary["condition_summary"]["mechanism"]["n"], 1)
+        self.assertIsNone(summary["condition_summary"]["mechanism"]["mean_path_length"])
 
     def test_global_three_condition_experiments_share_the_contract(self):
         root = Path(__file__).resolve().parents[1] / "experiment_protocols"

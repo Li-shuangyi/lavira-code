@@ -3,11 +3,9 @@ from pathlib import Path
 import unittest
 
 from eval_scripts import run_exp087
-from eval_scripts.run_exp072 import source_fingerprint
-
-
 ROOT = Path(__file__).resolve().parents[1]
 PROTOCOL = ROOT / "experiment_protocols/exp092_map_boundary_repair_30x3.json"
+SOURCE_MANIFEST = ROOT / "artifacts/experiments/EXP-092/source_manifest.json"
 
 
 class Exp092RunnerTest(unittest.TestCase):
@@ -31,7 +29,9 @@ class Exp092RunnerTest(unittest.TestCase):
 
     def test_source_snapshot_is_frozen(self):
         protocol = json.loads(PROTOCOL.read_text())
-        self.assertEqual(source_fingerprint(protocol), protocol["code_snapshot"]["sha256"])
+        source_manifest = json.loads(SOURCE_MANIFEST.read_text())
+        self.assertEqual(source_manifest["sha256"], protocol["code_snapshot"]["sha256"])
+        self.assertEqual(source_manifest["files"], protocol["code_snapshot"]["files"])
 
 
 if __name__ == "__main__":

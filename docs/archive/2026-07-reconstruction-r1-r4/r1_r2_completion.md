@@ -4,13 +4,13 @@ Status: **verified completion summary — 2026-07-29**
 
 This is the active summary of R1 and R2. Detailed pre-registration and
 verification material is preserved under
-[`../archive/2026-07-r0-r2/reconstruction/`](../archive/2026-07-r0-r2/reconstruction/).
+[`../2026-07-r0-r2/reconstruction/`](../2026-07-r0-r2/reconstruction/).
 
 ## Frozen boundary
 
 The accepted EXP-008 source is `exp008-effective-loop-demo-02`, episode 312.
 The corrected behavioral baseline is
-[`exp008_behavioral_baseline_v2.json`](exp008_behavioral_baseline_v2.json).
+[`exp008_behavioral_baseline_v2.json`](../../reconstruction/exp008_behavioral_baseline_v2.json).
 
 The frozen signature covers 24 high-level decisions:
 
@@ -111,13 +111,13 @@ Schema 1.2 remains experimental.
 
 Detailed records:
 
-- [R1 verification](../archive/2026-07-r0-r2/reconstruction/r1_verification.md)
-- [R2 Shadow proposal](../archive/2026-07-r0-r2/reconstruction/r2_shadow_gate_proposal.md)
-- [R2 Shadow verification](../archive/2026-07-r0-r2/reconstruction/r2_verification.md)
-- [Recovery/interaction proposal](../archive/2026-07-r0-r2/reconstruction/r2_recovery_interaction_boundary_proposal.md)
-- [Recovery/interaction verification](../archive/2026-07-r0-r2/reconstruction/r2_recovery_interaction_boundary_verification.md)
-- [Recovery workflow verification](../archive/2026-07-r0-r2/reconstruction/r2_recovery_interaction_workflow_verification.md)
-- [Contract hardening verification](../archive/2026-07-r0-r2/reconstruction/r2_contract_hardening_verification.md)
+- [R1 verification](../2026-07-r0-r2/reconstruction/r1_verification.md)
+- [R2 Shadow proposal](../2026-07-r0-r2/reconstruction/r2_shadow_gate_proposal.md)
+- [R2 Shadow verification](../2026-07-r0-r2/reconstruction/r2_verification.md)
+- [Recovery/interaction proposal](../2026-07-r0-r2/reconstruction/r2_recovery_interaction_boundary_proposal.md)
+- [Recovery/interaction verification](../2026-07-r0-r2/reconstruction/r2_recovery_interaction_boundary_verification.md)
+- [Recovery workflow verification](../2026-07-r0-r2/reconstruction/r2_recovery_interaction_workflow_verification.md)
+- [Contract hardening verification](../2026-07-r0-r2/reconstruction/r2_contract_hardening_verification.md)
 
 ## Remaining limits
 
