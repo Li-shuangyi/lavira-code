@@ -17,6 +17,7 @@ from .contracts import (
     EvidenceModality,
     EvidenceRelation,
     EvidenceStatus,
+    TerminalProximity,
     GoalRegionGeometryObservation,
     MapCell,
 )
@@ -491,4 +492,89 @@ class GoalRegionGeometryBinder:
                     provenance=provenance,
                 )
             )
+        boundary_distance_m = (
+            None
+            if shared_observation[
+                "nearest_footprint_boundary_distance_cells"
+            ] is None
+            else shared_observation[
+                "nearest_footprint_boundary_distance_cells"
+            ] * observation.map_resolution_cm / 100.0
+        )
+        near_limit_m = observation.agent_radius_m + (
+            observation.map_resolution_cm / 100.0
+        )
+        if occupancy_relation == EvidenceRelation.SUPPORTS or (
+            boundary_distance_m is not None
+            and boundary_distance_m <= near_limit_m
+        ):
+            proximity = TerminalProximity.NEAR
+            proximity_relation = EvidenceRelation.SUPPORTS
+            proximity_reason = "agent_within_terminal_boundary_margin"
+            reliable = True
+        elif (
+            observation.reliable_far_threshold_m is not None
+            and boundary_distance_m is not None
+            and boundary_distance_m
+            >= observation.reliable_far_threshold_m
+        ):
+            proximity = TerminalProximity.FAR
+            proximity_relation = EvidenceRelation.SUPPORTS
+            proximity_reason = "reliable_terminal_distance_exceeds_threshold"
+            reliable = True
+        else:
+            proximity = TerminalProximity.UNKNOWN
+            proximity_relation = EvidenceRelation.UNKNOWN
+            proximity_reason = "terminal_proximity_not_resolved"
+            reliable = False
+        items.append(
+            EvidenceItem(
+                evidence_id=(
+                    f"evidence:{episode_id}:{step}:"
+                    f"goal_region_geometry:{sequence_start + 2}"
+                ),
+                episode_id=str(episode_id),
+                step=int(step),
+                node_id=f"node:{episode_id}:terminal_geometry",
+                source_modality=EvidenceModality.GEOMETRY,
+                evidence_level=EvidenceLevel.DERIVED,
+                producer=self.producer_id,
+                claim={
+                    "subject": "agent",
+                    "predicate": "proximity",
+                    "object": observation.goal_region_label,
+                },
+                relation=proximity_relation,
+                status=EvidenceStatus.PROVISIONAL,
+                observation={
+                    **shared_observation,
+                    "proximity": proximity.value,
+                    "reliable": reliable,
+                    "reason": proximity_reason,
+                    "distance_m": boundary_distance_m,
+                    "near_limit_m": near_limit_m,
+                    "far_threshold_m": (
+                        observation.reliable_far_threshold_m
+                    ),
+                    "corrective_target": (
+                        self.occupancy_status(
+                            episode_id=str(episode_id),
+                            goal_region_label=observation.goal_region_label,
+                            current_agent_pose=(
+                                observation.current_agent_pose
+                            ),
+                            map_resolution_cm=(
+                                observation.map_resolution_cm
+                            ),
+                            map_shape=observation.map_shape,
+                            traversable_cells=(
+                                observation.traversable_cells
+                            ),
+                            agent_radius_m=observation.agent_radius_m,
+                        ).get("nearest_terminal_navigation_cell")
+                    ),
+                },
+                provenance=provenance,
+            )
+        )
         return tuple(items)

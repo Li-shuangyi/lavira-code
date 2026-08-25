@@ -321,6 +321,30 @@ class UnifiedRecoveryArchitectureInvariantTest(unittest.TestCase):
             grounded.todo_evidence_ids,
         )
 
+    def test_terminal_authority_can_complete_only_pending_final_todo(self):
+        proposed = self._propose_first_todo_complete("proposal:todo:terminal")
+        todos = self.store.planning_todo_list()
+        proposed = self.store.commit_todos(
+            todos,
+            expected_state_version=proposed.state_version,
+            authorized=True,
+            proposal_id="proposal:todo:terminal:pending-final",
+            expected_outcome={"status": "terminal_candidate_selected"},
+            evidence_ids=("evidence:visual:1",),
+        )
+
+        grounded = self.store.ground_todo_with_terminal_authority(
+            terminal_proposal_id="proposal:stop:terminal",
+            terminal_evidence_ids=("evidence:terminal:1",),
+            authority_id="authority:terminal:1",
+        )
+
+        self.assertEqual(grounded.todos[-1]["status"], "completed")
+        self.assertEqual(
+            grounded.todos[-1]["result"],
+            "evidence-supported terminal authority",
+        )
+
     def test_l3_does_not_own_recovery_phase_transitions(self):
         source = RUNTIME_PATH.read_text(encoding="utf-8")
         self.assertNotIn(".transition_recovery(", source)

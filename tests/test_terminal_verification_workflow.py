@@ -114,7 +114,12 @@ class TerminalVerificationWorkflowTest(unittest.TestCase):
         )
 
         self.assertEqual(len(bundle.visual_items), 3)
-        self.assertEqual(len(bundle.geometry_items), 2)
+        self.assertEqual(len(bundle.geometry_items), 3)
+        proximity = next(
+            item for item in bundle.geometry_items
+            if item.claim.get("predicate") == "proximity"
+        )
+        self.assertEqual(proximity.observation["proximity"], "near")
         self.assertIsNotNone(bundle.continuity_item)
         self.assertEqual(
             bundle.aggregate_item.relation,
@@ -122,7 +127,7 @@ class TerminalVerificationWorkflowTest(unittest.TestCase):
         )
         self.assertEqual(bundle.depth_sample_count, 25)
 
-    def test_deferred_stop_navigation_then_same_region_stop_executes(self):
+    def test_visual_plus_proximity_stop_executes_without_hard_continuity(self):
         stop_workflow = TerminalStopEnforcementWorkflow(
             gate=TerminalSelectiveDecisionGate(),
             dispatcher=TerminalStopEnforcementDispatcher(),
@@ -198,9 +203,9 @@ class TerminalVerificationWorkflowTest(unittest.TestCase):
 
         self.assertEqual(
             first.execution.disposition,
-            ExecutionDisposition.DEFERRED,
+            ExecutionDisposition.EXECUTED,
         )
-        self.assertIsNotNone(first.verification_request)
+        self.assertIsNone(first.verification_request)
 
         decision_workflow.observe(
             decision={"action": "NAVIGATE", "target": "poolside"},
@@ -214,6 +219,9 @@ class TerminalVerificationWorkflowTest(unittest.TestCase):
                 "todo_list": [{"status": "completed"}],
             },
         )
+        # Runtime route/state invalidation clears the old terminal authority
+        # before a moved pose may propose a fresh STOP.
+        stop_workflow.reset_episode("312")
         source_visual = next(
             item
             for item in first_bundle.visual_items

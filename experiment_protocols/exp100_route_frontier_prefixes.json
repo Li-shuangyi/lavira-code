@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-100",
+  "experiment_type": "failure_localization",
+  "experiment_level": "deterministic_input_freeze",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-22T13:45:00+08:00",
+  "title": "Natural route-frontier prefix freeze",
+  "research_question": "Can three natural pre-treatment successful traces be frozen exactly at the first route-frontier eligibility boundary for a delivery-isolated successor?",
+  "source_protocols": ["EXP-037", "EXP-043", "EXP-099"],
+  "units": [
+    {
+      "episode_id": "454",
+      "source_trace": "artifacts/runs/exp037-r1-ep454-normal/traces/episode_trace.jsonl",
+      "source_trace_sha256": "a7f5bb74d4283459b3d0c5c372a1980ea42da23c4fc92b2de3dbfee714980328",
+      "original_landmark": "sink",
+      "output_name": "ep454-route-frontier.jsonl",
+      "prefix_sha256": "250b74e7047ac6ec150174007b0986ee1f809496e36576eacad8ed1b10887bf1",
+      "prefix_decisions": 17
+    },
+    {
+      "episode_id": "643",
+      "source_trace": "artifacts/runs/exp043-repair1-post-ep643-normal/traces/episode_trace.jsonl",
+      "source_trace_sha256": "fd7c46b894b1bced4bb3bb28ffc6ad9d6f39fb82c713f5409d01842eb73464f4",
+      "original_landmark": "billiards table",
+      "output_name": "ep643-route-frontier.jsonl",
+      "prefix_sha256": "e3c04b7e19ab2dec8d92c5b286f5909decd533059bfbfe1b921327b9b5b06091",
+      "prefix_decisions": 9
+    },
+    {
+      "episode_id": "1148",
+      "source_trace": "artifacts/runs/exp037-r3-ep1148-normal/traces/episode_trace.jsonl",
+      "source_trace_sha256": "76cffb3e2f4556cf18d03edee1c38416f704fe6dcfe4e600c6d87fbaeba11f45",
+      "original_landmark": "barstools",
+      "output_name": "ep1148-route-frontier.jsonl",
+      "prefix_sha256": "fc338a9cee790c2dc4ac42cc0cd1e5f1694f4affcd436e2f68af9c7c571f649f",
+      "prefix_decisions": 9
+    }
+  ],
+  "competing_hypotheses": {
+    "H1": "All three frozen sources reach the natural route-frontier boundary with exact registered hashes and counts.",
+    "H2": "At least one source no longer reaches eligibility under the registered semantics.",
+    "H3": "A source or derived prefix hash differs, blocking the successor before GPU execution."
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/prepare_when_to_ask_prefixes.py",
+      "eval_scripts/run_exp040.py",
+      "eval_scripts/run_exp072.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py"
+    ],
+    "sha256": "c3a4431ff23558c7d1a9ecc2f62f748dae8b3441330f7c67f9268e2ebd85477e"
+  },
+  "resource_envelope": {"gpu": "none", "api": "none", "runs": 0, "maximum_technical_retries": 0, "estimated_wall_time_hours": 0.02},
+  "stopping_rule": "Stop on any source hash, route-frontier, prefix hash, count, or artifact collision mismatch; never repair or substitute within EXP-100.",
+  "command": ".venv/bin/python -m eval_scripts.prepare_when_to_ask_prefixes",
+  "maximum_claim": "A pass establishes deterministic natural route-frontier replay inputs for these three source traces only; it does not establish Ask delivery or effectiveness."
+}

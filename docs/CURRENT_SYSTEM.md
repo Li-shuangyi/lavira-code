@@ -1,6 +1,6 @@
 # Mis-VLN current system
 
-Status: **active implementation index — 2026-08-08**
+Status: **active implementation index — 2026-08-22**
 
 Project direction and claims are authoritative in [`../../ISA.md`](../../ISA.md).
 Field-level architecture lives under [`reconstruction/`](reconstruction/README.md).
@@ -11,10 +11,18 @@ Mis-VLN currently evaluates controlled `incorrect_landmark` injection on top
 of LaViRA. Normal, injected, and injected-plus-mechanism conditions start
 independently. Habitat Success remains original-goal success.
 
-The current result is EXP-092: 90/90 canonical Runs, 30/30 paired units,
-Normal 12/30 Success, Injected 3/30, and Mechanism 12/30. This supports only a
-directional signal on the frozen cohort, not repeatability, statistical
+The current population result is EXP-092: 90/90 canonical Runs, 30/30 paired
+units, Normal 12/30 Success, Injected 3/30, and Mechanism 12/30. This supports
+only a directional signal on the frozen cohort, not repeatability, statistical
 significance, other mismatch types, or population-wide effectiveness.
+
+EXP-095 then completed three fixed-sequence mechanism Runs for the repaired
+immediate-Ask conflict branch. ep531 delivered the registered ordinary-mismatch
+recovery lifecycle, while ep1092 and ep447 were operationally complete but did
+not deliver the required conflict lifecycle. Its scientific verdict is
+therefore `gate_failed`. EXP-096 verified that this complete negative verdict
+exits successfully and closes Harness operationally complete; it does not
+strengthen the scientific claim.
 
 ## Runtime architecture
 
@@ -23,7 +31,7 @@ instruction + controlled injection
   → LA/VA observations and proposals
   → canonical evidence and belief state
   → mismatch assessment
-  → bounded verification or recovery/Ask
+  → bounded pre-conflict observation; established conflict immediately Ask
   → confirmed instruction patch
   → versioned objective and route replacement
   → authorized command/outcome transaction
@@ -59,17 +67,20 @@ observations/actions but does not independently advance recovery state.
 ## Current known issues
 
 1. ep1092 and ep447 in EXP-092 reached simultaneous positive/negative quorum;
-   conflict remained unresolved and recovery did not activate. The branch from
-   bounded verification to Ask or STOP rejection is not yet closed.
+   conflict remained unresolved and recovery did not activate in that frozen
+   snapshot. Current code emits one `newly_conflicting` transition, enters the
+   existing Ask transaction immediately, and rejects conflict-bound STOP before
+   answer consumption. EXP-095 did not realize the required conflict lifecycle
+   on either fixed sequence, so live treatment delivery remains unverified.
 2. EXP-092 raw Runs contain valid `path_length`, while its historical summary
    reports zero because the old aggregator omitted the field. Current code
    preserves the metric and represents missing values as unavailable; the
    immutable EXP-092 artifact is not rewritten.
-3. A successor conflict-policy experiment requires explicit pre-registration.
+3. ISC-31.2 and ISC-33 remain open: a new-identity known-positive Level-1 pilot
+   must deliver the complete treatment lifecycle in the integrated runtime.
 
 See [EXP-092 validation follow-ups](reconstruction/exp092_validation_followups.md)
-for the proposed 12–16 deterministic tests, three-Run live gate, and optional
-five-Run bounded follow-up.
+for the repair history, EXP-093–096 outcomes, and remaining Level-1 gate.
 
 ## Operation and evidence
 

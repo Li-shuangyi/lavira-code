@@ -41,6 +41,7 @@ class LandmarkObservation:
     negative_quorum_met: bool
     positive_quorum_met: bool
     conflicting: bool
+    newly_conflicting: bool
     verification_needed: bool
     missing_negative_observations: int
     missing_negative_sources: int
@@ -89,6 +90,7 @@ class LandmarkNotObservedDetector:
         self.negative_evidence: Set[EvidenceKey] = set()
         self.positive_evidence: Set[EvidenceKey] = set()
         self.detected = False
+        self.conflicting = False
         self.episode_detected = False
         self.last_observation: Optional[LandmarkObservation] = None
 
@@ -124,6 +126,7 @@ class LandmarkNotObservedDetector:
         parsed_visibility = LandmarkVisibility.parse(visibility)
         evidence_key = (str(source), str(location_id))
         previously_detected = self.detected
+        previously_conflicting = self.conflicting
 
         if parsed_visibility is LandmarkVisibility.NOT_OBSERVED:
             self.negative_evidence.add(evidence_key)
@@ -136,6 +139,7 @@ class LandmarkNotObservedDetector:
         negative_quorum_met = self._negative_quorum()
         positive_quorum_met = self._positive_quorum()
         conflicting = negative_quorum_met and positive_quorum_met
+        self.conflicting = conflicting
         self.detected = negative_quorum_met and not positive_quorum_met
         newly_cleared = previously_detected and not self.detected
         if self.detected:
@@ -175,6 +179,9 @@ class LandmarkNotObservedDetector:
             negative_quorum_met=negative_quorum_met,
             positive_quorum_met=positive_quorum_met,
             conflicting=conflicting,
+            newly_conflicting=(
+                conflicting and not previously_conflicting
+            ),
             verification_needed=(
                 conflicting
                 or (
@@ -216,8 +223,10 @@ def create_landmark_not_observed_detector(
 def landmark_observation_is_relevant(
     todo_items: Optional[Iterable[Mapping[str, Any]]],
     landmark: str,
+    *,
+    require_immediate_predecessor: bool = False,
 ) -> bool:
-    """Require completion of every sub-goal before the landmark sub-goal."""
+    """Require pending target work and observable progress along its route."""
     if not todo_items:
         return False
 
@@ -232,9 +241,15 @@ def landmark_observation_is_relevant(
         return False
 
     target_index = target_indexes[0]
-    return all(
-        item.get("status") == "completed"
-        for item in items[:target_index]
+    prior_items = items[:target_index]
+    route_progressed = any(
+        item.get("status") == "completed" for item in prior_items
+    )
+    if require_immediate_predecessor and prior_items:
+        route_progressed = prior_items[-1].get("status") == "completed"
+    return items[target_index].get("status") != "completed" and (
+        target_index == 0
+        or route_progressed
     )
 
 

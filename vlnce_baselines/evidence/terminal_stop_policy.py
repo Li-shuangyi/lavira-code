@@ -26,7 +26,35 @@ class TerminalSelectiveDecisionGate:
     """Apply authority only to vision STOP with typed terminal evidence."""
 
     policy_id = "terminal_stop_selective_gate"
-    policy_version = "3.0.0-alpha.1"
+    policy_version = "4.0.0-stop-v2"
+
+    support_predicates = frozenset(
+        {
+            "target_visible",
+            "terminal_relation_matches",
+            "proximity_near",
+            "terminal_action_complete",
+            "approach_converged",
+            "fresh_temporal_continuity",
+        }
+    )
+    legacy_support_mapping = {
+        "identified_in_image": "target_visible",
+        "agent_in_goal_region": "proximity_near",
+        "supports_terminal_transition": "fresh_temporal_continuity",
+    }
+    fresh_anchor_predicates = frozenset(
+        {"target_visible", "terminal_relation_matches", "proximity_near"}
+    )
+    contradiction_predicates = frozenset(
+        {
+            "wrong_target",
+            "clearly_far",
+            "required_route_action_missing",
+            "stale_or_unbound_proposal",
+            "unresolved_objective_conflict",
+        }
+    )
 
     def __init__(
         self,
@@ -119,16 +147,33 @@ class TerminalSelectiveDecisionGate:
             or proposal.action.upper() != "STOP"
         ):
             raise ValueError("terminal authority requires a vision STOP")
-        aggregate = self._latest_aggregate(
-            proposal=proposal,
-            evidence_items=evidence_items,
+        referenced_aggregate = self._latest_aggregate(
+            proposal=proposal, evidence_items=evidence_items
         )
-        if aggregate is not None and not self._is_reproducible(
+        if referenced_aggregate is not None and not self._is_reproducible(
             proposal=proposal,
-            aggregate=aggregate,
+            aggregate=referenced_aggregate,
             evidence_items=evidence_items,
         ):
-            aggregate = None
+            referenced_aggregate = None
+            return DecisionGateResult(
+                proposal_id=proposal.proposal_id,
+                mode=GateMode.ENFORCED,
+                decision=GateDecision.GATHER_EVIDENCE,
+                support_status=SupportStatus.INSUFFICIENT,
+                reason_codes=("terminal_evidence_unreproducible",),
+                missing_evidence=("reproducible_terminal_evidence",),
+                conflicting_evidence_ids=(),
+                policy_id=self.policy_id,
+                policy_version=self.policy_version,
+                recommendation_applied=True,
+            )
+        v2 = self._evaluate_v2_facts(
+            proposal=proposal, evidence_items=evidence_items
+        )
+        if v2 is not None:
+            return v2
+        aggregate = referenced_aggregate
         if aggregate is None:
             decision = GateDecision.GATHER_EVIDENCE
             support = SupportStatus.INSUFFICIENT
@@ -168,6 +213,123 @@ class TerminalSelectiveDecisionGate:
             recommendation_applied=True,
         )
 
+    def _evaluate_v2_facts(self, *, proposal, evidence_items):
+        """Evaluate explicit STOP-v2 facts; legacy aggregates remain readable."""
+        selected = tuple(
+            item
+            for item in evidence_items
+            if item.episode_id == proposal.episode_id
+            and item.step <= proposal.step
+            and item.evidence_id in proposal.evidence_ids
+        )
+        latest_by_predicate = {}
+        for index, item in enumerate(selected):
+            predicate = str(item.claim.get("predicate", ""))
+            previous = latest_by_predicate.get(predicate)
+            if previous is None or (item.step, index) > previous[0]:
+                latest_by_predicate[predicate] = ((item.step, index), item)
+        selected = tuple(value[1] for value in latest_by_predicate.values())
+        predicates = {str(item.claim.get("predicate", "")) for item in selected}
+        v2_vocabulary = (
+            self.support_predicates
+            | self.contradiction_predicates
+            | set(self.legacy_support_mapping)
+            | {"proximity", "final_todo_pending"}
+        )
+        if not predicates.intersection(v2_vocabulary):
+            return None
+
+        supports = set()
+        supporting_ids = []
+        fresh_anchors = set()
+        contradictions = set()
+        conflicting_ids = []
+        for item in selected:
+            predicate = str(item.claim.get("predicate", ""))
+            mapped_support = self.legacy_support_mapping.get(predicate)
+            if mapped_support is not None:
+                if item.relation == EvidenceRelation.SUPPORTS:
+                    supports.add(mapped_support)
+                    supporting_ids.append(item.evidence_id)
+                    if (
+                        mapped_support in self.fresh_anchor_predicates
+                        and (
+                            item.step == proposal.step
+                            or item.provenance.get("fresh") is True
+                        )
+                    ):
+                        fresh_anchors.add(mapped_support)
+                elif (
+                    predicate == "supports_terminal_transition"
+                    and item.relation == EvidenceRelation.CONFLICTS
+                    and item.observation.get("reason")
+                    == "required_route_action_missing"
+                ):
+                    contradictions.add("required_route_action_missing")
+                    conflicting_ids.append(item.evidence_id)
+                continue
+            if predicate == "proximity":
+                proximity = str(item.observation.get("proximity", "unknown"))
+                if proximity == "near" and item.relation == EvidenceRelation.SUPPORTS:
+                    supports.add("proximity_near")
+                    supporting_ids.append(item.evidence_id)
+                    if (
+                        item.step == proposal.step
+                        or item.provenance.get("fresh") is True
+                    ):
+                        fresh_anchors.add("proximity_near")
+                elif (
+                    proximity == "far"
+                    and item.relation == EvidenceRelation.SUPPORTS
+                    and item.observation.get("reliable") is True
+                ):
+                    contradictions.add("clearly_far")
+                    conflicting_ids.append(item.evidence_id)
+                continue
+            if predicate in self.contradiction_predicates:
+                contradictions.add(predicate)
+                conflicting_ids.append(item.evidence_id)
+            elif (
+                predicate in self.support_predicates
+                and item.relation == EvidenceRelation.SUPPORTS
+            ):
+                supports.add(predicate)
+                supporting_ids.append(item.evidence_id)
+                if (
+                    predicate in self.fresh_anchor_predicates
+                    and (
+                        item.step == proposal.step
+                        or item.provenance.get("fresh") is True
+                    )
+                ):
+                    fresh_anchors.add(predicate)
+
+        if contradictions:
+            decision = GateDecision.GATHER_EVIDENCE
+            support_status = SupportStatus.CONFLICTING
+            reasons = tuple(sorted(contradictions))
+        elif len(supports) >= 2 and fresh_anchors:
+            decision = GateDecision.ALLOW
+            support_status = SupportStatus.SUFFICIENT
+            reasons = ("evidence_supported", *sorted(supports))
+        else:
+            decision = GateDecision.GATHER_EVIDENCE
+            support_status = SupportStatus.INSUFFICIENT
+            reasons = ("terminal_support_insufficient", *sorted(supports))
+        return DecisionGateResult(
+            proposal_id=proposal.proposal_id,
+            mode=GateMode.ENFORCED,
+            decision=decision,
+            support_status=support_status,
+            reason_codes=reasons,
+            missing_evidence=() if contradictions else ("second_independent_support",),
+            conflicting_evidence_ids=tuple(conflicting_ids),
+            policy_id=self.policy_id,
+            policy_version=self.policy_version,
+            recommendation_applied=True,
+            supporting_evidence_ids=tuple(dict.fromkeys(supporting_ids)),
+        )
+
     def evaluate(
         self,
         *,
@@ -190,4 +352,3 @@ class TerminalSelectiveDecisionGate:
             evidence_items=evidence_items,
             hypotheses=hypotheses,
         )
-

@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-094",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "lightweight_sequence_specific_lifecycle_gate",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-14T00:00:00+08:00",
+  "title": "Immediate-Ask conflict gate local operational successor",
+  "source_protocols": [
+    "EXP-092",
+    "EXP-093"
+  ],
+  "successor_reason": "EXP-093 created no fresh Run because its fixed remote GPU remained occupied until the deadline. This operational successor preserves the frozen cohort, historical controls, treatment, thresholds, retry policy, stopping rule, code snapshot, and claim boundary; only execution moves to the local RTX 3060 Laptop GPU under the local Harness systemd supervisor.",
+  "injection_config": {
+    "path": "artifacts/experiments/EXP-088/injection_config.json",
+    "sha256": "07a3891714116631fce6f8e74d5bd044e35e2edb0be6dd18639ca35cec69b4a8"
+  },
+  "cohort_selection": {
+    "dataset": "R2R_VLNCE_v1-3_preprocessed/val_unseen",
+    "selection_rule": "Reuse the three pre-observed EXP-092 sequences selected by their conflict roles; do not substitute episodes after successor outcomes.",
+    "episode_ids": [
+      "531",
+      "1092",
+      "447"
+    ]
+  },
+  "historical_controls": {
+    "447": {
+      "normal": "exp092-u26-ep447-normal",
+      "injected": "exp092-u26-ep447-injected"
+    },
+    "531": {
+      "normal": "exp092-u03-ep531-normal",
+      "injected": "exp092-u03-ep531-injected"
+    },
+    "1092": {
+      "normal": "exp092-u24-ep1092-normal",
+      "injected": "exp092-u24-ep1092-injected"
+    }
+  },
+  "design": {
+    "episodes": 3,
+    "replicates": 1,
+    "planned_runs": 3,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 0,
+    "decision_replay": false,
+    "worker_count": 1
+  },
+  "runtime_overrides": {
+    "MAP.MAP_SIZE_CM": 4800
+  },
+  "evaluation_contract": {
+    "schema_version": 1,
+    "unit_key": [
+      "replicate",
+      "episode_id"
+    ],
+    "expected_units": 3,
+    "conditions": {
+      "normal": {
+        "source_protocol": "EXP-092",
+        "source_condition": "normal",
+        "frozen": true,
+        "expected_runs": 3,
+        "episode_ids": [
+          "531",
+          "1092",
+          "447"
+        ]
+      },
+      "injected": {
+        "source_protocol": "EXP-092",
+        "source_condition": "injected",
+        "frozen": true,
+        "expected_runs": 3,
+        "episode_ids": [
+          "531",
+          "1092",
+          "447"
+        ]
+      },
+      "mechanism": {
+        "source_protocol": "EXP-094",
+        "source_condition": "mechanism",
+        "frozen": false,
+        "expected_runs": 3,
+        "episode_ids": [
+          "531",
+          "1092",
+          "447"
+        ]
+      }
+    },
+    "primary_comparison": {
+      "treatment": "mechanism",
+      "control": "injected"
+    },
+    "excluded_roles": []
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "1",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "1",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "False",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "False"
+    },
+    "state_semantics": {
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "action_transactions_are_closed": true,
+      "terminal_snapshot_is_bound": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": []
+    },
+    "pilot_run_ids": [
+      "exp094-u02-ep1092-mechanism",
+      "exp094-u03-ep447-mechanism"
+    ],
+    "required_lifecycle": [
+      {
+        "name": "opportunity",
+        "event": "landmark_mismatch_opportunity"
+      },
+      {
+        "name": "conflict_established",
+        "event": "landmark_evidence_conflict_detected"
+      },
+      {
+        "name": "activation",
+        "event": "landmark_mismatch_recovery_activated"
+      },
+      {
+        "name": "question",
+        "event": "dialogue_help_requested"
+      },
+      {
+        "name": "answer_consumed",
+        "event": "dialogue_facts_updated",
+        "where": {
+          "fact_status": "confirmed"
+        }
+      },
+      {
+        "name": "objective_replaced",
+        "event": "confirmed_instruction_patch_applied"
+      },
+      {
+        "name": "route_invalidated",
+        "event": "stale_route_state_invalidated"
+      }
+    ]
+  },
+  "conditions": {
+    "normal": {
+      "injection": false,
+      "mechanism": false,
+      "terminal_gate": "observe_only"
+    },
+    "injected": {
+      "injection": true,
+      "mechanism": false,
+      "terminal_gate": "observe_only"
+    },
+    "mechanism": {
+      "injection": true,
+      "mechanism": true,
+      "terminal_gate": "terminal_enforced"
+    }
+  },
+  "hypotheses": {
+    "H1": "ep531 produces no false Ask while ep1092 and ep447 each transition once from established conflict to Ask, consume the trusted answer, and preserve zero authority violations.",
+    "H2": "The conflict repair activates Ask but fails canonical replacement, route invalidation, STOP handling, or transaction closure.",
+    "H3": "The repair creates a false Ask on ep531 or duplicate Ask on a conflict sequence.",
+    "H4": "An operational, treatment, source-reference, state, authority, API, GPU, artifact, or deadline failure makes the result incomplete."
+  },
+  "primary_outcome": "Three operationally complete mechanism Runs with ep531 no false Ask; ep1092 and ep447 one established conflict and one immediate Ask each; confirmed answer, canonical replacement, route invalidation, closed transactions, registered STOP handling, and zero authority violations.",
+  "execution": {
+    "host": "local",
+    "required_environment": {
+      "CUDA_VISIBLE_DEVICES": "0"
+    },
+    "owner": "local user systemd unit mis-vln-codex-night.service",
+    "admission": "Layer-1 deterministic tests, registered source/control checks, an idle local GPU, and the Harness night gate must pass before launch."
+  },
+  "resource_envelope": {
+    "gpu": "local physical GPU 0 (RTX 3060 Laptop, 6144 MiB); no preemption or concurrent compute process",
+    "api": "single concurrent Run",
+    "runs": 3,
+    "maximum_technical_retries": 1,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_hours": 10,
+    "absolute_deadline_hours": 12
+  },
+  "stopping_rule": "On the local GPU, run ep531, ep1092, and ep447 mechanism sequentially. Stop on any source/protocol/config/treatment/state/authority/API/GPU/artifact/deadline failure. Permit at most one experiment-wide fresh-ID retry only for an operationally incomplete Run; navigation failure is a result. Stop after the three canonical outcomes and never expand to five additional Runs or 30x3.",
+  "aggregate_module": "eval_scripts.aggregate_exp093",
+  "command": "CUDA_VISIBLE_DEVICES=0 ./eval_scripts/run_exp094.sh",
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/aggregate_exp087.py",
+      "eval_scripts/aggregate_exp093.py",
+      "eval_scripts/debug_r2r_episode.sh",
+      "eval_scripts/evaluation_contract.py",
+      "eval_scripts/exp009_common.py",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp072.py",
+      "eval_scripts/run_exp087.py",
+      "eval_scripts/run_exp093.py",
+      "eval_scripts/run_exp093_remote.sh",
+      "eval_scripts/run_exp093.sh",
+      "eval_scripts/treatment_contract.py",
+      "run_mp.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/injection/interactive_recovery.py",
+      "vlnce_baselines/injection/landmark_mismatch_recovery.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py",
+      "vlnce_baselines/workflows/landmark_mismatch_verification_workflow.py"
+    ],
+    "sha256": "6b9df742d03a302218517790251a51aadf5d84eca549041455c4cca41e4f6df4"
+  },
+  "maximum_claim": "A complete result supports lifecycle correctness and descriptive comparison against six immutable EXP-092 controls for these three fixed sequences only. It does not support population effectiveness, repeatability, statistical significance, generalization, robustness, or production readiness."
+}
+

@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-110",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "level_1_when_to_ask_delivery",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-22T17:02:00+08:00",
+  "title": "Occupancy-satisfied terminal continuity When-to-Ask Level-1",
+  "research_question": "When fresh same-step geometry proves the agent already occupies the goal region, does treating zero additional movement as continuity-consistent retain 3/3 evidence-quorum lifecycle delivery and achieve at least 2/3 Success?",
+  "source_protocols": ["EXP-037", "EXP-097", "EXP-104", "EXP-109"],
+  "successor_reason": "EXP-109 delivered 12/12 gates on 3/3 and Success on ep643, but ep454 and ep1148 failed after navigation entered/overlapped the persistent footprint. Their automatic occupancy reproposals had fresh agent_in_goal_region support, yet the latest language NAVIGATE correctly caused no extra action and terminal continuity classified that absence as conflict. EXP-110 changes only this circular recheck case; without fresh occupancy support the original no-action pending-TODO conflict remains.",
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "selection_contract": {
+    "source_summary": "artifacts/experiments/EXP-037/summary.json",
+    "source_summary_sha256": "805e70df94782db454a686c797840df6e1448c3b8a061d7cbb316234acdbfc2f",
+    "selection_rule": "Retain exact EXP-109 units, controls, prefixes, order, trigger, downstream policy, thresholds, and budgets; change only occupancy-satisfied terminal continuity before consulting EXP-110 outcomes.",
+    "previous_snapshot_outcomes_known": true,
+    "current_snapshot_mechanism_outcomes_consulted": false,
+    "selected_units": [
+      {"replicate": 1, "episode_id": "454", "normal_run": "exp037-r1-ep454-normal", "injected_run": "exp037-r1-ep454-injected", "prefix_path": "artifacts/experiments/EXP-100/prefixes/ep454-route-frontier.jsonl", "prefix_sha256": "250b74e7047ac6ec150174007b0986ee1f809496e36576eacad8ed1b10887bf1", "prefix_decisions": 17, "run_id": "exp110-r1-ep454-evidence-quorum"},
+      {"replicate": 2, "episode_id": "643", "normal_run": "exp037-r2-ep643-normal", "injected_run": "exp037-r2-ep643-injected", "prefix_path": "artifacts/experiments/EXP-104/prefixes/ep643-pre-target-completion.jsonl", "prefix_sha256": "aa77272e20503fc77fd122fa607757cff89a574fd8a94b84506b95223724998c", "prefix_decisions": 7, "run_id": "exp110-r2-ep643-evidence-quorum"},
+      {"replicate": 3, "episode_id": "1148", "normal_run": "exp037-r3-ep1148-normal", "injected_run": "exp037-r3-ep1148-injected", "prefix_path": "artifacts/experiments/EXP-104/prefixes/ep1148-target-pending-frontier.jsonl", "prefix_sha256": "3f05b434c0f4db3154730ba840175df02f7cdc2daf5f449467d55edd90c24747", "prefix_decisions": 11, "run_id": "exp110-r3-ep1148-evidence-quorum"}
+    ]
+  },
+  "code_snapshot": {
+    "files": ["eval_scripts/debug_r2r_episode.sh", "eval_scripts/run_exp037.py", "eval_scripts/run_exp070.py", "eval_scripts/run_exp072.py", "eval_scripts/treatment_contract.py", "eval_scripts/when_to_ask_contract.py", "vlnce_baselines/control/contracts.py", "vlnce_baselines/control/spatial_semantics.py", "vlnce_baselines/control/task_state.py", "vlnce_baselines/evidence/goal_region_geometry.py", "vlnce_baselines/evidence/goal_region_projection.py", "vlnce_baselines/injection/landmark_not_observed_detector.py", "vlnce_baselines/lavira_main.py", "vlnce_baselines/workflows/action_transaction_workflow.py", "vlnce_baselines/workflows/landmark_mismatch_verification_workflow.py", "vlnce_baselines/workflows/recovery_execution_workflow.py", "vlnce_baselines/evidence/terminal_continuity.py", "vlnce_baselines/evidence/contracts.py"],
+    "sha256": "3562581e22655381f3bd7b36a744d528bb7ad5c69fcda5b14ce20d1775807175"
+  },
+  "design": {"episodes": 3, "replicates": 1, "planned_runs": 3, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0, "success_threshold": 2},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {"INJECTION.ENABLED": "True", "LANDMARK_NOT_OBSERVED.ENABLED": "True", "LANDMARK_NOT_OBSERVED.THRESHOLD": "3", "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "2", "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "2", "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark", "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False", "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "False", "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True", "DIALOGUE_RECOVERY.ENABLED": "True", "DIALOGUE_RECOVERY.PROVIDER": "scripted", "DIALOGUE_RECOVERY.TRUST_ANSWER": "True", "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0", "EVIDENCE_GATE.MODE": "terminal_enforced", "DECISION_REPLAY.ENABLED": "True", "DECISION_REPLAY.MODE": "prefix_until_exhausted", "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"},
+    "state_semantics": {"replay_todo_landmark_role": "injected_landmark", "replay_evidence_policy": "no_treatment_authority", "relevance_landmark_role": "injected_landmark", "relevance_boundary": "unique_pending_landmark_todo_with_any_prior_route_item_completed", "prefix_boundary": "ep454_natural_frontier_or_current_snapshot_target_pending_compatible_boundary", "observation_target_role": "injected_landmark", "canonical_task_state": true, "replacement_is_atomic": true, "decision_updates_are_versioned": true, "stale_route_is_invalidated": true, "action_transactions_are_closed": true, "terminal_snapshot_is_bound": true, "answer_authority": "trusted_immediately", "pre_query_autonomous_actions": [], "lifecycle_timing": "ordered_accumulated_evidence", "pending_final_todo_terminal_evidence": "candidate_enters_gate_without_stop_authority", "todo_grounding_authority": "accepted_evidence_backed_terminal_stop_only", "occupancy_satisfied_continuity": "fresh_same_step_agent_in_goal_region_support_only"},
+    "pilot_run_ids": ["exp110-r1-ep454-evidence-quorum", "exp110-r2-ep643-evidence-quorum", "exp110-r3-ep1148-evidence-quorum"],
+    "required_lifecycle": [{"name": "opportunity", "event": "landmark_mismatch_opportunity"}, {"name": "activation", "event": "landmark_mismatch_recovery_activated"}, {"name": "question", "event": "dialogue_help_requested"}, {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}}, {"name": "objective_replaced", "event": "confirmed_instruction_patch_applied"}, {"name": "route_invalidated", "event": "stale_route_state_invalidated"}]
+  },
+  "competing_hypotheses": {"H1": "All three Runs retain complete lifecycle delivery and at least two achieve Success.", "H2": "The circular conflict closes, but another terminal predicate or benchmark endpoint mismatch keeps Success below threshold.", "H3": "The repair permits an unsupported or unbound STOP, duplicate Ask, or authority violation and fails closed.", "H4": "Only ep643 remains successful because ep454/1148 goal-region footprints are semantically wrong despite internally valid occupancy.", "H5": "An operational, source, API, GPU, artifact, or deadline failure prevents interpretation."},
+  "primary_outcome": "Pass requires 3/3 operational and complete lifecycle vectors, zero authority violations, and Success at least 2/3.",
+  "secondary_outcomes": ["eligibility and activation latency", "evidence count/source/location diversity", "per-sequence Success", "SPL", "nDTW", "distance_to_goal", "question count", "terminal continuity relation and reason"],
+  "execution": {"host": "local", "required_environment": {"CUDA_VISIBLE_DEVICES": "0"}, "owner": "mis-vln-codex-night.service"},
+  "resource_envelope": {"gpu": "local physical GPU 0", "api": "three bounded 500-step mechanism Runs", "runs": 3, "maximum_technical_retries": 0, "maximum_environment_steps_per_run": 500, "maximum_concurrent_runs": 1, "estimated_wall_time_hours": 2},
+  "stopping_rule": "Run all three frozen units once in order. Stop on source/configuration/operational/treatment/lifecycle/state/transaction/STOP/authority/API/GPU/artifact/deadline failure. Navigation failure alone does not stop before all three. Never retry, rotate, or substitute under EXP-110.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp110_occupancy_satisfied_terminal_continuity_level1.json CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp072",
+  "maximum_claim": "A pass establishes evidence-quorum treatment delivery and navigation feasibility on three frozen natural route-frontier sequences only; it does not establish population effectiveness or generalization."
+}

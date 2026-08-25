@@ -59,6 +59,7 @@ class TerminalVerificationWorkflow:
         traversable_cells: Tuple[MapCell, ...],
         decision_context: Dict[str, Any],
         agent_radius_m: float = 0.0,
+        reliable_far_threshold_m: Optional[float] = None,
     ) -> TerminalEvidenceBundle:
         visual_items = self.builder.record_visual_goal_region(
             observation=parsed_perception.visual_observation,
@@ -93,6 +94,7 @@ class TerminalVerificationWorkflow:
                 map_shape=map_shape,
                 traversable_cells=traversable_cells,
                 agent_radius_m=float(agent_radius_m),
+                reliable_far_threshold_m=reliable_far_threshold_m,
             ),
             episode_id=str(episode_id),
             step=int(step),

@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-103",
+  "experiment_type": "failure_localization",
+  "experiment_level": "current_snapshot_source_generation",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-22T14:20:00+08:00",
+  "title": "Current-snapshot natural route-frontier source generation",
+  "research_question": "Do fresh normal ep643 and ep1148 Runs under the exact current runtime naturally reach a route-frontier state that can be replayed without cross-snapshot step divergence?",
+  "source_protocols": ["EXP-100", "EXP-102"],
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "units": [
+    {"episode_id": "643", "original_landmark": "billiards table", "run_id": "exp103-ep643-current-normal"},
+    {"episode_id": "1148", "original_landmark": "barstools", "run_id": "exp103-ep1148-current-normal"}
+  ],
+  "design": {"maximum_episode_steps": 500, "planned_runs": 2},
+  "conditions": {"normal": {"injection": false, "mechanism": false}},
+  "competing_hypotheses": {
+    "H1": "Both fresh current-snapshot normal Runs naturally reach route-frontier eligibility.",
+    "H2": "Only one Run reaches eligibility, requiring a new precommitted source candidate for the other episode.",
+    "H3": "Neither Run reaches eligibility under current task-state semantics.",
+    "H4": "An operational/API/GPU failure prevents source interpretation."
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/debug_r2r_episode.sh",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp103.py",
+      "run_mp.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py",
+      "vlnce_baselines/lavira_main.py"
+    ],
+    "sha256": "dc1e8091b0520da389a5322968428c35773afecafa50faccc41f96646710f48a"
+  },
+  "execution": {"host": "local", "required_environment": {"CUDA_VISIBLE_DEVICES": "0"}, "owner": "mis-vln-codex-night.service"},
+  "resource_envelope": {"gpu": "local physical GPU 0", "api": "two bounded 500-step normal Runs", "runs": 2, "maximum_technical_retries": 0, "maximum_environment_steps_per_run": 500, "maximum_concurrent_runs": 1, "estimated_wall_time_hours": 2},
+  "stopping_rule": "Run both frozen episodes once unless a true operational/source/API/GPU failure occurs. Record route-frontier absence as a scientific gate failure, not an operational process failure. Never retry, rotate, or substitute under EXP-103.",
+  "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp103",
+  "maximum_claim": "A positive result establishes current-snapshot natural replay sources for ep643 and ep1148 only; it does not establish Ask delivery or effectiveness."
+}

@@ -135,6 +135,18 @@ class DecisionReplayTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "divergence"):
                 replay.take("vision", 12)
 
+    def test_kind_order_replay_can_audit_step_drift_without_failing(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            trace_path = Path(temp_dir) / "trace.jsonl"
+            write_trace(trace_path)
+            replay = DecisionReplay(str(trace_path), strict_steps=False)
+            replay.prepare_episode("312")
+
+            decision = replay.take("language", 99)
+
+        self.assertEqual(decision.step, 12)
+        self.assertFalse(replay.trace_metadata()["strict_steps"])
+
     def test_old_trace_without_todo_snapshot_is_rejected(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             trace_path = Path(temp_dir) / "trace.jsonl"

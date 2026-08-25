@@ -11,6 +11,7 @@ source of project decisions.
 | L0 execution contracts | authoritative for supervision | `../../HARNESS_PROTOCOL.md`, `../../harness/` | bounded execution, permissions, lifecycle, closure |
 | L1 system facts | active | `CURRENT_SYSTEM.md`, `reconstruction/evidence_envelope_contracts.md` | current runtime behavior and field semantics |
 | L2 workflows | active | `LAVIRA_RUNBOOK.md`, `reconstruction/unified_recovery_execution_architecture_v2.md` | operation and composed recovery workflow |
+| L2 implementation follow-ups | active supporting | `reconstruction/*followups.md` | scoped defects, planned repairs, verification gates, and remaining decisions |
 | L3 navigation | derived | `README.md`, `reconstruction/README.md`, `DECISION_INDEX.md` | point readers to the right authority |
 | Historical evidence | immutable context | `archive/`, `../../project_规划/` | superseded proposals, plans, reports, and snapshots |
 

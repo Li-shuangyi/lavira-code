@@ -10,6 +10,7 @@ class LandmarkMismatchRecoveryActivation:
     source: str
     location_id: str
     negative_evidence_count: int
+    conflicting: bool = False
 
     def trace_metadata(self) -> Dict[str, Any]:
         return asdict(self)
@@ -34,6 +35,8 @@ class LandmarkMismatchRecovery:
         source: str,
         location_id: Any,
         negative_evidence_count: int,
+        *,
+        conflicting: bool = False,
     ) -> bool:
         if self.active:
             return False
@@ -42,12 +45,21 @@ class LandmarkMismatchRecovery:
             source=str(source),
             location_id=str(location_id),
             negative_evidence_count=int(negative_evidence_count),
+            conflicting=bool(conflicting),
         )
         return True
 
     def prompt_context(self) -> str:
         if not self.active:
             return "No landmark mismatch has been confirmed."
+        if self.activation.conflicting:
+            return (
+                f"Unresolved evidence conflict: independent observations "
+                f"both support and contradict the expected landmark "
+                f"'{self.landmark}'. Do not choose between those claims or "
+                "stop from either one. Request clarification and use only "
+                "the resulting canonical replacement objective."
+            )
         return (
             f"Confirmed mismatch: the expected landmark '{self.landmark}' was "
             "not observed across independent models and viewpoints. Treat this "

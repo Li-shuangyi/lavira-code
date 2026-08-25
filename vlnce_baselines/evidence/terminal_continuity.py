@@ -44,6 +44,18 @@ class TerminalContinuityProducer:
             return TerminalTodoStatus.COMPLETED
         return TerminalTodoStatus.UNKNOWN
 
+    @staticmethod
+    def _incomplete_prior_todo_indexes(todo_list: Any) -> Tuple[int, ...]:
+        if not isinstance(todo_list, (list, tuple)) or not todo_list:
+            return ()
+        return tuple(
+            index
+            for index, item in enumerate(todo_list[:-1])
+            if not isinstance(item, dict)
+            or str(item.get("status", "")).strip().lower()
+            != TerminalTodoStatus.COMPLETED.value
+        )
+
     def context_from_decisions(
         self,
         *,
@@ -71,6 +83,15 @@ class TerminalContinuityProducer:
             ),
             current_translation_count=self._action_count(
                 current_context.get("navigation_translation_count")
+            ),
+            terminal_occupancy_supported=(
+                current_context.get("terminal_occupancy_relation")
+                == EvidenceRelation.SUPPORTS.value
+            ),
+            incomplete_prior_todo_indexes=(
+                self._incomplete_prior_todo_indexes(
+                    preceding_context.get("todo_list")
+                )
             ),
         )
 
@@ -148,7 +169,34 @@ class TerminalContinuityProducer:
                 )
             )
         )
-        if (
+        heading_only_reobservation = bool(
+            context.language_translation_count is not None
+            and context.current_translation_count is not None
+            and context.current_translation_count
+            == context.language_translation_count
+            and context.language_action_count is not None
+            and context.current_action_count is not None
+            and context.current_action_count
+            > context.language_action_count
+            and pose_changed is True
+        )
+        if context.incomplete_prior_todo_indexes:
+            relation = EvidenceRelation.CONFLICTS
+            reason = "required_route_action_missing"
+        elif (
+            context.final_todo_status == TerminalTodoStatus.PENDING
+            and heading_only_reobservation
+        ):
+            relation = EvidenceRelation.SUPPORTS
+            reason = "pending_terminal_todo_reobserved_without_translation"
+        elif (
+            context.final_todo_status == TerminalTodoStatus.PENDING
+            and intervening_movement is False
+            and context.terminal_occupancy_supported
+        ):
+            relation = EvidenceRelation.SUPPORTS
+            reason = "pending_terminal_todo_already_occupies_goal_region"
+        elif (
             context.final_todo_status == TerminalTodoStatus.PENDING
             and intervening_movement is False
         ):
@@ -206,6 +254,13 @@ class TerminalContinuityProducer:
                 ),
                 "intervening_movement": intervening_movement,
                 "pose_changed": pose_changed,
+                "heading_only_reobservation": heading_only_reobservation,
+                "terminal_occupancy_supported": (
+                    context.terminal_occupancy_supported
+                ),
+                "incomplete_prior_todo_indexes": (
+                    context.incomplete_prior_todo_indexes
+                ),
                 "reason": reason,
             },
             provenance={

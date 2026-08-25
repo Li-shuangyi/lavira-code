@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 from vlnce_baselines.evidence.contracts import DecisionKind
 from vlnce_baselines.evidence.envelope_builder import (
@@ -11,6 +12,15 @@ from vlnce_baselines.evidence.shadow_decision_gate import (
 from vlnce_baselines.injection.dialogue_recovery import (
     DialogueRecovery,
     ScriptedHumanHelpProvider,
+)
+from vlnce_baselines.injection.interactive_recovery import (
+    LandmarkInteractionPolicy,
+)
+from vlnce_baselines.injection.landmark_mismatch_recovery import (
+    LandmarkMismatchRecovery,
+)
+from vlnce_baselines.injection.landmark_not_observed_detector import (
+    LandmarkNotObservedDetector,
 )
 from vlnce_baselines.lavira_main import LaViRA
 
@@ -221,6 +231,122 @@ class DialogueStopRequeryIntegrationTest(unittest.TestCase):
                 }
             )
         )
+
+    def test_unanswered_landmark_conflict_rejects_stop(self):
+        trainer = LaViRA.__new__(LaViRA)
+        trainer.dialogue_recovery = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+        )
+        trainer.landmark_not_observed_detector = SimpleNamespace(
+            last_observation=SimpleNamespace(
+                conflicting=True,
+                landmark="red sofa",
+            )
+        )
+        trainer.trace_events = []
+        trainer._trace = lambda event, **payload: (
+            trainer.trace_events.append((event, payload))
+        )
+
+        allow_stop = trainer._validate_dialogue_stop_proposal(
+            {"action": "STOP"}
+        )
+
+        self.assertFalse(allow_stop)
+        self.assertEqual(
+            trainer.trace_events,
+            [(
+                "landmark_conflict_stop_rejected",
+                {"landmark": "red sofa", "reason": "answer_not_consumed"},
+            )],
+        )
+
+    def test_new_conflict_uses_existing_query_and_answer_transaction(self):
+        trainer = LaViRA.__new__(LaViRA)
+        detector = LandmarkNotObservedDetector("red sofa")
+        for source, location in (
+            ("language_panorama", "waypoint-1"),
+            ("vision_frame", "waypoint-1"),
+            ("language_panorama", "waypoint-2"),
+        ):
+            detector.observe("not_observed", source, location)
+        for location in ("waypoint-3", "waypoint-4"):
+            detector.observe(
+                "observed",
+                "vision_frame",
+                location,
+                positive_grounded=True,
+            )
+        trainer.landmark_not_observed_detector = detector
+        trainer.landmark_mismatch_opportunity_recorded = True
+        trainer.landmark_mismatch_recovery = LandmarkMismatchRecovery(
+            "red sofa"
+        )
+        trainer.dialogue_recovery = DialogueRecovery(
+            "red sofa",
+            ScriptedHumanHelpProvider("lounge chairs"),
+            trust_answer=True,
+        )
+        trainer.interaction_policy = LandmarkInteractionPolicy()
+        trainer.current_episode_id = "1092"
+        trainer.current_step = 120
+        trainer.decision_replay = None
+        trainer.landmark_mismatch_verification_workflow = None
+        trainer.landmark_mismatch_verification_signature = None
+        trainer.evidence_envelope_builder = MagicMock()
+        trainer.evidence_envelope_builder.record_landmark_observation.return_value = None
+        trainer.evidence_envelope_builder.drain_aggregated_evidence.return_value = ()
+        trainer.evidence_envelope_builder.drain_aggregate_hypothesis_transitions.return_value = ()
+        trainer.evidence_envelope_builder.landmark_conflict_aggregate_id.return_value = "e-conflict"
+        trainer.task_state_store = MagicMock()
+        trainer.task_state_store.register_recovery_evidence.return_value = True
+        trainer.task_state_store.execute_recovery_activation.side_effect = (
+            lambda _proposal_id, activate: activate()
+        )
+        trainer.task_state_store.consume_recovery_answer.side_effect = (
+            lambda _evidence_ids, receive: receive()
+        )
+        proposal_ids = iter(("p-recovery", "p-query"))
+        trainer._observe_high_level_decision = MagicMock(
+            side_effect=lambda decision, *_args, **_kwargs: (
+                decision,
+                SimpleNamespace(
+                    proposal=SimpleNamespace(
+                        proposal_id=next(proposal_ids)
+                    )
+                ),
+            )
+        )
+        trainer._candidate_executes = lambda _envelope: True
+        trainer._apply_confirmed_instruction_patch = MagicMock()
+        trainer._trace_finalized_outcomes = MagicMock()
+        trainer._trace_dialogue_turn = MagicMock()
+        trainer.trace_events = []
+        trainer._trace = lambda event, **payload: (
+            trainer.trace_events.append((event, payload))
+        )
+
+        observation = trainer._record_landmark_observation(
+            "observed",
+            "vision_frame",
+            "waypoint-5",
+            True,
+            positive_grounded=True,
+        )
+
+        self.assertTrue(observation.newly_conflicting)
+        self.assertTrue(trainer.landmark_mismatch_recovery.active)
+        self.assertTrue(
+            trainer.landmark_mismatch_recovery.activation.conflicting
+        )
+        self.assertEqual(len(trainer.dialogue_recovery.turns), 1)
+        trainer._apply_confirmed_instruction_patch.assert_called_once()
+        events = [event for event, _ in trainer.trace_events]
+        self.assertIn("landmark_evidence_conflict_detected", events)
+        self.assertIn("landmark_mismatch_recovery_activated", events)
+        self.assertIn("dialogue_help_requested", events)
+        self.assertNotIn("landmark_observed_confirmed", events)
 
     def test_requery_uses_interaction_proposal_before_second_answer(self):
         trainer = LaViRA.__new__(LaViRA)

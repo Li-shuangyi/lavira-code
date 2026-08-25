@@ -216,10 +216,10 @@ class TerminalStopEnforcementTest(unittest.TestCase):
         )
         self.assertIsNotNone(directive.verification_request)
         self.assertEqual(directive.verification_count, 1)
-        self.assertEqual(directive.deferral_count, 1)
+        self.assertEqual(directive.deferral_count, 0)
         self.assertTrue(directive.regenerate_candidate)
 
-    def test_second_unsupported_stop_defers_without_second_verification(self):
+    def test_stale_visual_and_proximity_request_fresh_verification(self):
         self.workflow.evaluate_stop(
             proposal=self.proposal(0),
             evidence_items=(),
@@ -236,9 +236,9 @@ class TerminalStopEnforcementTest(unittest.TestCase):
         )
         self.assertIsNone(directive.verification_request)
         self.assertEqual(directive.verification_count, 1)
-        self.assertEqual(directive.deferral_count, 2)
+        self.assertEqual(directive.deferral_count, 1)
 
-    def test_third_unsupported_stop_becomes_ordinary_failure(self):
+    def test_fresh_visual_and_proximity_override_pending_todo_conflict(self):
         for sequence in (0, 1):
             self.workflow.evaluate_stop(
                 proposal=self.proposal(sequence),
@@ -256,26 +256,19 @@ class TerminalStopEnforcementTest(unittest.TestCase):
 
         self.assertEqual(
             directive.execution.disposition,
-            ExecutionDisposition.REJECTED,
+            ExecutionDisposition.EXECUTED,
         )
         self.assertEqual(
             directive.gate_result.decision,
-            GateDecision.TERMINATE,
+            GateDecision.ALLOW,
         )
-        self.assertEqual(
-            directive.terminal_reason,
-            "terminal_evidence_budget_exhausted",
-        )
+        self.assertIsNone(directive.terminal_reason)
         self.assertFalse(directive.regenerate_candidate)
         metrics = self.workflow.apply_terminal_result(
             {"success": 1.0, "spl": 1.0, "sdtw": 1.0},
             directive=directive,
         )
-        self.assertEqual(metrics["success"], 0.0)
-        self.assertEqual(
-            metrics["terminal_reason"],
-            "terminal_evidence_budget_exhausted",
-        )
+        self.assertEqual(metrics["success"], 1.0)
 
     def test_replaying_same_proposal_is_idempotent(self):
         proposal = self.proposal()
@@ -289,7 +282,7 @@ class TerminalStopEnforcementTest(unittest.TestCase):
         )
 
         self.assertIs(first, replay)
-        self.assertEqual(replay.deferral_count, 1)
+        self.assertEqual(replay.deferral_count, 0)
         self.assertEqual(replay.verification_count, 1)
 
     def test_navigate_remains_shadow(self):
@@ -386,7 +379,7 @@ class TerminalStopEnforcementTest(unittest.TestCase):
             evidence_items=(),
         )
 
-        self.assertEqual(directive.deferral_count, 1)
+        self.assertEqual(directive.deferral_count, 0)
         self.assertEqual(directive.verification_count, 1)
 
 

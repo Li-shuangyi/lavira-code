@@ -15,7 +15,10 @@ from eval_scripts.run_exp070 import level1_gates
 from eval_scripts.treatment_contract import validate_resolved_config, write_run_evaluation
 
 
-PROTOCOL_PATH = ROOT / "experiment_protocols/exp072_unified_recovery_level1.json"
+PROTOCOL_PATH = Path(os.environ.get(
+    "MIS_VLN_PROTOCOL_PATH",
+    ROOT / "experiment_protocols/exp072_unified_recovery_level1.json",
+))
 
 
 def load_protocol() -> dict:
@@ -51,7 +54,13 @@ def plan(protocol: dict) -> list[dict]:
     ]
 
 
-def architecture_gates(events: list[dict], treatment: dict) -> dict[str, bool]:
+def architecture_gates(
+    events: list[dict],
+    treatment: dict,
+    *,
+    accumulated_evidence: bool = False,
+    stop_v2: bool = False,
+) -> dict[str, bool]:
     gates = level1_gates(events, treatment)
     patch_index = next(
         (
@@ -63,6 +72,37 @@ def architecture_gates(events: list[dict], treatment: dict) -> dict[str, bool]:
     )
     patch = events[patch_index] if patch_index is not None else {}
     post_patch_events = events[patch_index + 1 :] if patch_index is not None else []
+    if accumulated_evidence:
+        lifecycle_names = (
+            "landmark_mismatch_opportunity",
+            "landmark_mismatch_recovery_activated",
+            "dialogue_help_requested",
+            "confirmed_instruction_patch_applied",
+            "dialogue_facts_updated",
+            "stale_route_state_invalidated",
+        )
+        lifecycle_indexes = [
+            next(
+                (
+                    index
+                    for index, event in enumerate(events)
+                    if event.get("event") == name
+                ),
+                None,
+            )
+            for name in lifecycle_names
+        ]
+        gates.pop("immediate_lifecycle", None)
+        gates["ordered_accumulated_lifecycle"] = (
+            all(index is not None for index in lifecycle_indexes)
+            and lifecycle_indexes == sorted(lifecycle_indexes)
+        )
+        gates["canonical_state_committed"] = any(
+            event.get("event") == "canonical_task_state_committed"
+            and event.get("objective_id") == patch.get("objective_id")
+            and event.get("route_version") == patch.get("route_version")
+            for event in post_patch_events
+        )
     outcomes = [
         event
         for event in post_patch_events
@@ -113,6 +153,54 @@ def architecture_gates(events: list[dict], treatment: dict) -> dict[str, bool]:
             ),
         }
     )
+    if stop_v2:
+        stop_dispositions = [
+            event
+            for event in events
+            if event.get("event") == "enforced_gate_disposition"
+            and event.get("candidate_action") == "STOP"
+        ]
+        terminal_commands = [
+            event
+            for event in events
+            if event.get("event") == "canonical_action_outcome_recorded"
+            and (event.get("command") or {}).get("expected_outcome")
+            == "episode_terminal"
+        ]
+        terminal_dispositions = [
+            event.get("final_disposition")
+            for event in events
+            if event.get("final_disposition")
+        ]
+        final_disposition = bool(terminal_dispositions) and (
+            terminal_dispositions[-1]
+            in {
+                "evidence_supported",
+                "best_effort_residual_uncertainty",
+                "terminal_verification_contradicted",
+                "terminal_verification_safe_failure",
+            }
+        )
+        gates.update(
+            {
+                "stop_v2_bounded_attempts": 1 <= len(stop_dispositions) <= 3,
+                "stop_v2_terminal_disposition": final_disposition,
+                "stop_v2_exactly_one_terminal_command": (
+                    len(terminal_commands) == 1
+                ),
+                "stop_v2_correction_audited": (
+                    len(stop_dispositions) == 1
+                    or any(
+                        event.get("event")
+                        in {
+                            "terminal_directed_correction_requested",
+                            "terminal_geometry_target_selected",
+                        }
+                        for event in events
+                    )
+                ),
+            }
+        )
     return gates
 
 
@@ -297,7 +385,21 @@ def main() -> None:
             for line in trace.read_text(encoding="utf-8").splitlines()
             if line.strip()
         ]
-        gates = architecture_gates(events, treatment)
+        gates = architecture_gates(
+            events,
+            treatment,
+            accumulated_evidence=(
+                protocol["treatment_contract"]["state_semantics"].get(
+                    "lifecycle_timing"
+                )
+                == "ordered_accumulated_evidence"
+            ),
+            stop_v2=bool(
+                protocol["treatment_contract"]["state_semantics"].get(
+                    "stop_v2_policy"
+                )
+            ),
+        )
         records.append(
             {
                 "run_id": item["run_id"],
@@ -306,6 +408,11 @@ def main() -> None:
                 "source_normal_run": item["normal_run"],
                 "source_injected_run": item["injected_run"],
                 "gates": gates,
+                "terminal_dispositions": [
+                    event.get("final_disposition")
+                    for event in events
+                    if event.get("final_disposition")
+                ],
                 "metrics": load_metrics(run_root, item["episode_id"]),
             }
         )

@@ -46,6 +46,10 @@ class LegacyDecisionAdapter:
                     "width",
                     "height",
                     "bbox_format",
+                    "terminal_objective_id",
+                    "terminal_state_version",
+                    "terminal_route_version",
+                    "terminal_pose",
                 )
                 if key in decision
             }

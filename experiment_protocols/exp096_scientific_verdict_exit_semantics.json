@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-096",
+  "experiment_type": "failure_localization",
+  "status": "preregistered",
+  "title": "Scientific verdict versus operational exit semantics regression",
+  "research_question": "Does a complete EXP-095 aggregate preserve verdict=gate_failed while exiting successfully under Harness?",
+  "source_protocols": ["EXP-095"],
+  "competing_hypotheses": {
+    "H1": "The frozen three-Run aggregate remains complete/gate_failed and exits zero, so Harness closes complete.",
+    "H2": "The aggregate still raises EXP093_LIFECYCLE_GATE_FAILED or otherwise exits nonzero.",
+    "H3": "The frozen aggregate changes scientific verdict or loses evaluation integrity."
+  },
+  "design": {
+    "operation": "aggregate_only",
+    "input_runs": [
+      "exp095-u01-ep531-mechanism",
+      "exp095-u02-ep1092-mechanism",
+      "exp095-u03-ep447-mechanism"
+    ],
+    "gpu_runs": 0,
+    "api_calls": 0
+  },
+  "acceptance_criteria": {
+    "scientific_result": "EXP-095 summary remains status=complete and verdict=gate_failed with three canonical Runs and valid evaluation integrity.",
+    "operational_result": "The registered command exits zero and Harness manifest, checkpoint, and report close complete.",
+    "immutability": "No EXP-095 Run directory is created, replaced, or deleted."
+  },
+  "resource_envelope": {
+    "gpu": "none",
+    "api": "none",
+    "runs": 0,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_hours": 0.05
+  },
+  "stopping_rule": "Aggregate the frozen EXP-095 artifacts once and stop on either zero or nonzero exit; do not launch navigation.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp095_conflict_trigger_semantics_repair.json ARTIFACTS_DIR=artifacts .venv/bin/python -m eval_scripts.aggregate_exp093",
+  "maximum_claim": "One deterministic regression establishes separation of scientific verdict from operational process status for the frozen EXP-095 aggregate only."
+}

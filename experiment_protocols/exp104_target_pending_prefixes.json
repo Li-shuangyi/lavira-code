@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-104",
+  "experiment_type": "failure_localization",
+  "experiment_level": "deterministic_input_freeze",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-22T14:45:00+08:00",
+  "title": "Target-pending route-frontier prefix freeze",
+  "research_question": "Can the current-snapshot ep643 and ep1148 traces provide replay prefixes that do not import an already-completed target TODO into the When-to-Ask treatment?",
+  "source_protocols": [
+    "EXP-100",
+    "EXP-102",
+    "EXP-103"
+  ],
+  "units": [
+    {
+      "episode_id": "643",
+      "source_trace": "artifacts/runs/exp103-ep643-current-normal/traces/episode_trace.jsonl",
+      "source_trace_sha256": "d5406f186a169d93ebbc5af8c525f10cfb8baf18562deeaf9462d3ffe27dd49c",
+      "original_landmark": "billiards table",
+      "boundary": "pre_transition",
+      "output_name": "ep643-pre-target-completion.jsonl",
+      "prefix_sha256": "aa77272e20503fc77fd122fa607757cff89a574fd8a94b84506b95223724998c",
+      "prefix_decisions": 7
+    },
+    {
+      "episode_id": "1148",
+      "source_trace": "artifacts/runs/exp103-ep1148-current-normal/traces/episode_trace.jsonl",
+      "source_trace_sha256": "56c7ef39cbefe2f9113900ff5a38edfcf13129d92b3942906579a312c95c1f82",
+      "original_landmark": "barstools",
+      "boundary": "eligibility",
+      "output_name": "ep1148-target-pending-frontier.jsonl",
+      "prefix_sha256": "3f05b434c0f4db3154730ba840175df02f7cdc2daf5f449467d55edd90c24747",
+      "prefix_decisions": 11
+    }
+  ],
+  "competing_hypotheses": {
+    "H1": "Both prefixes reproduce exact current-snapshot decision sequences while leaving the substituted target pending at or before its first valid route frontier.",
+    "H2": "At least one registered source, count, or derived hash differs and blocks Level-1 execution.",
+    "H3": "The ep643 pre-transition boundary is insufficient to permit a later live target-pending frontier; this may be tested only by a successor Level-1 Run."
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/prepare_when_to_ask_prefixes.py",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp040.py",
+      "eval_scripts/run_exp072.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py"
+    ],
+    "sha256": "5782fde82b09d1431781129ec451f49b2e4666b0660c1c6e42775839a1a7286b"
+  },
+  "resource_envelope": {
+    "gpu": "none",
+    "api": "none",
+    "runs": 0,
+    "maximum_technical_retries": 0,
+    "estimated_wall_time_hours": 0.02
+  },
+  "stopping_rule": "Stop on any source hash, prefix hash, decision count, source fingerprint, or artifact collision mismatch; never repair or substitute within EXP-104.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp104_target_pending_prefixes.json .venv/bin/python -m eval_scripts.prepare_when_to_ask_prefixes",
+  "maximum_claim": "A pass establishes deterministic target-pending-compatible replay inputs for ep643 and ep1148 only; it does not establish live eligibility, Ask delivery, navigation success, or effectiveness."
+}

@@ -557,9 +557,15 @@ class CanonicalTaskStateStore:
         evidence_ids = tuple(
             str(item).strip() for item in terminal_evidence_ids
         )
-        if state.pending_todo_proposal[-1].get("status") != "completed":
+        todos = [thaw_value(item) for item in state.pending_todo_proposal]
+        if any(item.get("status") != "completed" for item in todos[:-1]):
             raise RuntimeError(
-                "terminal authority cannot ground an incomplete final TODO"
+                "terminal authority cannot skip an incomplete prior TODO"
+            )
+        if todos[-1].get("status") != "completed":
+            todos[-1]["status"] = "completed"
+            todos[-1]["result"] = (
+                "evidence-supported terminal authority"
             )
         if (
             not proposal_id
@@ -578,7 +584,7 @@ class CanonicalTaskStateStore:
         )))
         self._state = TodoStateReducer.reduce(
             state,
-            todos=state.pending_todo_proposal,
+            todos=tuple(freeze_value(item) for item in todos),
             pending_todo_proposal=(),
             pending_todo_expected_status=None,
             todo_progress_status="grounded",

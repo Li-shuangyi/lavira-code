@@ -119,11 +119,24 @@ class TerminalTodoStatus(str, Enum):
     UNKNOWN = "unknown"
 
 
+class TerminalProximity(str, Enum):
+    NEAR = "near"
+    FAR = "far"
+    UNKNOWN = "unknown"
+
+
 class ExecutionDisposition(str, Enum):
     EXECUTED = "executed"
     DEFERRED = "deferred"
     REJECTED = "rejected"
     NOT_EVALUATED = "not_evaluated"
+
+
+class TerminalFinalDisposition(str, Enum):
+    EVIDENCE_SUPPORTED = "evidence_supported"
+    BEST_EFFORT_RESIDUAL_UNCERTAINTY = "best_effort_residual_uncertainty"
+    VERIFICATION_CONTRADICTED = "terminal_verification_contradicted"
+    VERIFICATION_SAFE_FAILURE = "terminal_verification_safe_failure"
 
 
 @dataclass(frozen=True)
@@ -281,6 +294,8 @@ class TerminalContinuityContext:
     current_action_count: Optional[int] = None
     language_translation_count: Optional[int] = None
     current_translation_count: Optional[int] = None
+    terminal_occupancy_supported: bool = False
+    incomplete_prior_todo_indexes: Tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -398,6 +413,7 @@ class GoalRegionGeometryObservation:
     map_shape: Tuple[int, int]
     traversable_cells: Tuple[MapCell, ...]
     agent_radius_m: float = 0.0
+    reliable_far_threshold_m: Optional[float] = None
 
     def __post_init__(self) -> None:
         if not self.observation_id or not self.goal_region_label:
@@ -408,6 +424,14 @@ class GoalRegionGeometryObservation:
             raise ValueError("map resolution must be positive")
         if not math.isfinite(self.agent_radius_m) or self.agent_radius_m < 0:
             raise ValueError("agent radius must be finite and nonnegative")
+        if (
+            self.reliable_far_threshold_m is not None
+            and (
+                not math.isfinite(self.reliable_far_threshold_m)
+                or self.reliable_far_threshold_m <= 0
+            )
+        ):
+            raise ValueError("far threshold must be finite and positive")
         if (
             len(self.map_shape) != 2
             or self.map_shape[0] <= 0
@@ -440,6 +464,7 @@ class DecisionGateResult:
     policy_id: str = "observe_only_passthrough"
     policy_version: str = "1.0.0"
     recommendation_applied: bool = False
+    supporting_evidence_ids: Tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.mode in {GateMode.OBSERVE_ONLY, GateMode.SHADOW}:

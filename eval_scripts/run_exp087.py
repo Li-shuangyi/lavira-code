@@ -40,6 +40,15 @@ _state_lock = Lock()
 _active_runs: set[str] = set()
 
 
+def treatment_nondelivery_fails(protocol: dict, treatment: dict) -> bool:
+    return (
+        treatment["delivery_required"]
+        and not treatment["treatment_delivered"]
+        and protocol.get("treatment_nondelivery_policy", "fail_fast")
+        == "fail_fast"
+    )
+
+
 def load_protocol() -> dict:
     return json.loads(PROTOCOL_PATH.read_text(encoding="utf-8"))
 
@@ -173,6 +182,8 @@ def run_condition(
     unit: dict,
     condition: str,
     artifacts: Path,
+    *,
+    allow_retry: bool = True,
 ) -> str:
     canonical_id = run_id(unit, condition)
     completed = _completed_candidate(artifacts, canonical_id)
@@ -183,13 +194,17 @@ def run_condition(
             treatment = write_run_evaluation(protocol, run_root)
             if not treatment["contract_valid"]:
                 raise RuntimeError(f"TREATMENT_INVALID:{completed}")
-            if treatment["delivery_required"] and not treatment["treatment_delivered"]:
+            if treatment_nondelivery_fails(protocol, treatment):
                 raise RuntimeError(f"PILOT_DELIVERY_FAILED:{completed}")
         return completed
     overrides = resolved_condition_overrides(protocol, condition, None)
     if condition == protocol["treatment_contract"]["condition"]:
         validate_resolved_config(protocol["treatment_contract"], overrides)
-    candidates = (canonical_id, f"{canonical_id}-retry1")
+    candidates = (
+        (canonical_id, f"{canonical_id}-retry1")
+        if allow_retry
+        else (canonical_id,)
+    )
     for candidate in candidates:
         run_root = artifacts / "runs" / candidate
         if run_root.exists():
@@ -210,7 +225,7 @@ def run_condition(
                 treatment = write_run_evaluation(protocol, run_root)
                 if not treatment["contract_valid"]:
                     raise RuntimeError(f"TREATMENT_INVALID:{candidate}")
-                if treatment["delivery_required"] and not treatment["treatment_delivered"]:
+                if treatment_nondelivery_fails(protocol, treatment):
                     raise RuntimeError(f"PILOT_DELIVERY_FAILED:{candidate}")
             return candidate
         if _terminal_failure(run_root):

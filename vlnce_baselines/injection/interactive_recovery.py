@@ -50,6 +50,8 @@ class LandmarkInteractionPolicy:
         negative_evidence_count: int,
         source_count: int,
         location_count: int,
+        *,
+        conflicting: bool = False,
     ) -> tuple[AutonomousRecoveryAssessment, QueryGate]:
         assessment = AutonomousRecoveryAssessment(
             hypothesis="instruction_mismatch",
@@ -66,9 +68,16 @@ class LandmarkInteractionPolicy:
                 ),
             },
             unresolved_evidence_gap=(
-                f"The expected landmark '{landmark}' remains absent after "
-                f"{negative_evidence_count} observations from {source_count} "
-                f"sources and {location_count} locations."
+                (
+                    f"Independent evidence both supports and contradicts "
+                    f"the expected landmark '{landmark}'."
+                )
+                if conflicting
+                else (
+                    f"The expected landmark '{landmark}' remains absent after "
+                    f"{negative_evidence_count} observations from "
+                    f"{source_count} sources and {location_count} locations."
+                )
             ),
         )
         gate = QueryGate(

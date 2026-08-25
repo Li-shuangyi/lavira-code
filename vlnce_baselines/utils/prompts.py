@@ -308,9 +308,11 @@ def terminal_verification_action_is_valid(
     action,
     requires_navigation=False,
     final_todo_completed=True,
+    has_terminal_evidence=False,
 ) -> bool:
     """Reject STOP that violates pending terminal-verification state."""
-    return not (
-        (requires_navigation or not final_todo_completed)
-        and str(action).strip().upper() == "STOP"
-    )
+    if str(action).strip().upper() != "STOP":
+        return True
+    if requires_navigation:
+        return False
+    return final_todo_completed or has_terminal_evidence

@@ -43,6 +43,11 @@ class LandmarkMismatchVerificationWorkflowTest(unittest.TestCase):
             directive.reason_code,
             "landmark_evidence_conflicting",
         )
+        self.assertTrue(directive.immediate_ask)
+        self.assertEqual(
+            directive.conflict_id,
+            "landmark-conflict:red sofa",
+        )
         self.assertIn("conflict", directive.prompt_context.lower())
 
     def test_no_negative_evidence_has_no_pending_directive(self):

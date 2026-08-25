@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-098",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "level_1_when_to_ask_delivery",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-22T12:55:00+08:00",
+  "title": "Evidence-quorum When-to-Ask known-positive Level-1",
+  "research_question": "Does the frozen 3-observation/2-source/2-location evidence policy deliver the complete Ask and recovery lifecycle and recover at least two of three C-059 enriched sequences?",
+  "source_protocols": ["EXP-037", "EXP-097"],
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"},
+  "selection_contract": {
+    "source_summary": "artifacts/experiments/EXP-037/summary.json",
+    "source_summary_sha256": "805e70df94782db454a686c797840df6e1448c3b8a061d7cbb316234acdbfc2f",
+    "selection_rule": "Reuse the exact C-059 frozen enriched cohort and order before observing any EXP-098 mechanism result; do not rotate or substitute units.",
+    "previous_snapshot_outcomes_known": true,
+    "current_snapshot_mechanism_outcomes_consulted": false,
+    "selected_units": [
+      {"replicate": 1, "episode_id": "454", "normal_run": "exp037-r1-ep454-normal", "injected_run": "exp037-r1-ep454-injected", "prefix_path": "artifacts/experiments/EXP-037/prefixes/r1-ep454.jsonl", "prefix_sha256": "7fc4033f97d076e2cdd90162d200d694d184bbe5ec1a65dda4e764124f9d7653", "prefix_decisions": 8, "run_id": "exp098-r1-ep454-evidence-quorum"},
+      {"replicate": 2, "episode_id": "643", "normal_run": "exp037-r2-ep643-normal", "injected_run": "exp037-r2-ep643-injected", "prefix_path": "artifacts/experiments/EXP-037/prefixes/r2-ep643.jsonl", "prefix_sha256": "126fe5aa413daeebe520db3280fd9754dbab865a0d73e68ff69b607db96ac7fb", "prefix_decisions": 8, "run_id": "exp098-r2-ep643-evidence-quorum"},
+      {"replicate": 2, "episode_id": "1148", "normal_run": "exp037-r2-ep1148-normal", "injected_run": "exp037-r2-ep1148-injected", "prefix_path": "artifacts/experiments/EXP-037/prefixes/r2-ep1148.jsonl", "prefix_sha256": "e8593674e70b818e6d853673daf42332e6816c40044e92f7619ad04d63899859", "prefix_decisions": 8, "run_id": "exp098-r2-ep1148-evidence-quorum"}
+    ]
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/debug_r2r_episode.sh",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp070.py",
+      "eval_scripts/run_exp072.py",
+      "eval_scripts/treatment_contract.py",
+      "eval_scripts/when_to_ask_contract.py",
+      "vlnce_baselines/control/contracts.py",
+      "vlnce_baselines/control/spatial_semantics.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/goal_region_geometry.py",
+      "vlnce_baselines/evidence/goal_region_projection.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/workflows/action_transaction_workflow.py",
+      "vlnce_baselines/workflows/landmark_mismatch_verification_workflow.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py"
+    ],
+    "sha256": "356be370e524298115411efe8950a9d14d78a2b9bf7fa88b75902e7390e6637b"
+  },
+  "design": {"episodes": 3, "replicates": 1, "planned_runs": 3, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0, "success_threshold": 2},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "3",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "2",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "2",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "False",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_todo_landmark_role": "injected_landmark",
+      "replay_evidence_policy": "no_treatment_authority",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "action_transactions_are_closed": true,
+      "terminal_snapshot_is_bound": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": []
+    },
+    "pilot_run_ids": ["exp098-r1-ep454-evidence-quorum", "exp098-r2-ep643-evidence-quorum", "exp098-r2-ep1148-evidence-quorum"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "objective_replaced", "event": "confirmed_instruction_patch_applied"},
+      {"name": "route_invalidated", "event": "stale_route_state_invalidated"}
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "The evidence quorum delivers all lifecycle gates on 3/3 sequences and succeeds on at least 2/3.",
+    "H2": "The evidence quorum is selective but misses at least one required lifecycle, so population expansion remains blocked.",
+    "H3": "Lifecycle delivery passes but Success is at most 1/3, showing insufficient recovery feasibility.",
+    "H4": "A state, transaction, STOP, authority, configuration, or operational gate fails before navigation can be interpreted.",
+    "H5": "The frozen normal-derived prefixes do not provide enough live evidence diversity for 3/2/2 activation."
+  },
+  "primary_outcome": "Level-1 pass requires 3/3 operationally complete and valid integrated lifecycle vectors, zero authority violations, and Success on at least 2/3 distinct sequences.",
+  "secondary_outcomes": ["activation and Ask latency", "evidence counts and diversity", "per-sequence Success", "SPL", "nDTW", "distance_to_goal", "question count"],
+  "execution": {"host": "local", "required_environment": {"CUDA_VISIBLE_DEVICES": "0"}, "owner": "mis-vln-codex-night.service"},
+  "resource_envelope": {"gpu": "local physical GPU 0", "api": "three bounded 500-step mechanism Runs", "runs": 3, "maximum_technical_retries": 0, "maximum_environment_steps_per_run": 500, "maximum_concurrent_runs": 1, "estimated_wall_time_hours": 2},
+  "stopping_rule": "Run all three selected units once in frozen order. Stop on any source/configuration/operational/treatment/lifecycle/state/transaction/STOP/authority/API/GPU/artifact/deadline failure. Navigation failure alone does not stop before all three because the frozen threshold is 2/3. Never retry, rotate, or substitute under EXP-098.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp098_when_to_ask_evidence_level1.json CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp072",
+  "maximum_claim": "A pass establishes evidence-quorum treatment delivery and navigation feasibility on the three frozen enriched incorrect-landmark sequences only. It does not establish population effectiveness, statistical significance, generalization, robustness, or production readiness."
+}

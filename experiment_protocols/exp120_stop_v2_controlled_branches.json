@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-120",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "level_1_controlled_terminal_branch_integration",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-25T14:35:00+08:00",
+  "title": "STOP v2 controlled non-positive branch integration",
+  "research_question": "Do the production policy, bounded workflow, runtime projection, canonical authority binding, and action transaction jointly close early contradiction, benchmark residual, real-world residual, and stale-authority branches exactly once and within three attempts?",
+  "source_protocols": ["EXP-117", "EXP-119"],
+  "design": {
+    "scenarios": ["early_contradicted", "benchmark_residual", "real_world_residual", "stale_authority"],
+    "maximum_evidence_bearing_attempts": 3,
+    "technical_retries": 0,
+    "environment": "controlled fake action adapter; production state and transaction owners"
+  },
+  "competing_hypotheses": {
+    "H1": "Every branch reaches its typed disposition, dispatch count, metric, authority, and transaction gates.",
+    "H2": "Contradiction or residual uncertainty is mislabeled, unbounded, or dispatched more than once.",
+    "H3": "Objective replacement leaves stale STOP authority executable.",
+    "H4": "Code snapshot or artifact failure prevents interpretation."
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/run_exp115.py",
+      "eval_scripts/run_exp120.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/contracts.py",
+      "vlnce_baselines/evidence/terminal_stop_policy.py",
+      "vlnce_baselines/evidence/terminal_stop_dispatcher.py",
+      "vlnce_baselines/workflows/action_transaction_workflow.py",
+      "vlnce_baselines/workflows/terminal_stop_enforcement_workflow.py",
+      "vlnce_baselines/workflows/terminal_stop_runtime_projection.py",
+      "vlnce_baselines/lavira_main.py",
+      "tests/test_exp120_runner.py",
+      "tests/test_terminal_stop_v2.py",
+      "tests/test_terminal_runtime_projection.py"
+    ],
+    "sha256": "d598a26cd12947187597c2aff2a986864ed2fac59ba8eddc16789f17f81dffeb"
+  },
+  "execution": {"host": "local", "owner": "mis-vln-codex-night.service"},
+  "resource_envelope": {"gpu": "none", "api": "none", "runs": 1, "maximum_technical_retries": 0, "estimated_wall_time_minutes": 1},
+  "stopping_rule": "Execute all four frozen controlled branches once; fail on any attempt, disposition, dispatch, metric, authority, transaction, source, or artifact gate; never retry or tune under EXP-120.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp120_stop_v2_controlled_branches.json .venv/bin/python -m eval_scripts.run_exp120",
+  "maximum_claim": "A pass establishes controlled production-component integration for the early-contradiction, benchmark-residual, real-world-residual, and stale-authority STOP branches. Together with EXP-119 it covers the minimum Level-1 branch set, but it does not make the three non-positive branches live-Habitat observations or establish navigation benefit."
+}

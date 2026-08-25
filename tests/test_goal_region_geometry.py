@@ -31,6 +31,7 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
         current_pose=(12.0, 10.0, 0.0),
         traversable_cells=None,
         agent_radius_m=0.0,
+        reliable_far_threshold_m=None,
     ):
         if samples is None:
             samples = (
@@ -58,6 +59,14 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
             map_shape=(30, 30),
             traversable_cells=traversable_cells,
             agent_radius_m=agent_radius_m,
+            reliable_far_threshold_m=reliable_far_threshold_m,
+        )
+
+    @staticmethod
+    def proximity(items):
+        return next(
+            item for item in items
+            if item.claim["predicate"] == "proximity"
         )
 
     def test_three_noncollinear_samples_bind_occupancy_and_reachability(self):
@@ -120,6 +129,49 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
             "agent_body_overlaps_persistent_footprint",
         )
 
+    def test_boundary_near_supports_without_object_footprint_occupancy(self):
+        items = self.binder.bind(
+            episode_id="312",
+            step=252,
+            sequence_start=0,
+            observation=self.observation(current_pose=(12.0, 13.0, 0.0)),
+        )
+
+        occupancy = next(
+            item for item in items
+            if item.claim["predicate"] == "agent_in_goal_region"
+        )
+        proximity = self.proximity(items)
+        self.assertEqual(occupancy.relation, EvidenceRelation.UNKNOWN)
+        self.assertEqual(proximity.relation, EvidenceRelation.SUPPORTS)
+        self.assertEqual(proximity.observation["proximity"], "near")
+        self.assertIsNotNone(proximity.observation["corrective_target"])
+
+    def test_far_requires_an_explicit_reliable_threshold(self):
+        unknown = self.binder.bind(
+            episode_id="312",
+            step=252,
+            sequence_start=0,
+            observation=self.observation(current_pose=(20.0, 20.0, 0.0)),
+        )
+        far = self.binder.bind(
+            episode_id="313",
+            step=252,
+            sequence_start=0,
+            observation=self.observation(
+                current_pose=(20.0, 20.0, 0.0),
+                reliable_far_threshold_m=2.0,
+            ),
+        )
+
+        self.assertEqual(
+            self.proximity(unknown).observation["proximity"], "unknown"
+        )
+        self.assertEqual(
+            self.proximity(far).observation["proximity"], "far"
+        )
+        self.assertTrue(self.proximity(far).observation["reliable"])
+
     def test_projection_quantization_matches_runtime_truncation(self):
         observation = self.observation(
             samples=(DepthSample(1, 0, 0.55),),
@@ -160,7 +212,7 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
             "insufficient_noncollinear_projection",
         )
 
-    def test_builder_appends_two_geometry_items(self):
+    def test_builder_appends_three_geometry_items(self):
         builder = EvidenceEnvelopeBuilder(
             run_id="r4-geometry",
             experiment_id="R4-GEOMETRY",
@@ -172,7 +224,7 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
             step=252,
         )
 
-        self.assertEqual(len(items), 2)
+        self.assertEqual(len(items), 3)
         self.assertEqual(
             builder.evidence_store.ids_for_episode("312"),
             tuple(item.evidence_id for item in items),

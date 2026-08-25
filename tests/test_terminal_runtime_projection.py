@@ -375,7 +375,7 @@ class TerminalRuntimeProjectionTest(unittest.TestCase):
             [
                 ExecutionDisposition.DEFERRED,
                 ExecutionDisposition.DEFERRED,
-                ExecutionDisposition.REJECTED,
+                ExecutionDisposition.DEFERRED,
             ],
         )
         self.assertEqual(
@@ -387,16 +387,13 @@ class TerminalRuntimeProjectionTest(unittest.TestCase):
         )
         self.assertEqual(
             [control.regenerate_candidate for control in controls],
-            [True, True, False],
+            [True, True, True],
         )
         self.assertEqual(
             [control.queue_environment_stop for control in controls],
-            [False, False, True],
+            [False, False, False],
         )
-        self.assertEqual(
-            controls[-1].terminal_reason,
-            "terminal_evidence_budget_exhausted",
-        )
+        self.assertIsNone(controls[-1].terminal_reason)
         self.assertEqual(self.provider_calls, 0)
         self.assertFalse(
             any(hasattr(control, "navigate_target") for control in controls)
@@ -411,11 +408,8 @@ class TerminalRuntimeProjectionTest(unittest.TestCase):
             metrics,
             directive=directives[-1],
         )
-        self.assertEqual(metrics["success"], 0.0)
-        self.assertEqual(
-            metrics["terminal_reason"],
-            "terminal_evidence_budget_exhausted",
-        )
+        self.assertEqual(metrics["success"], 1.0)
+        self.assertNotIn("terminal_reason", metrics)
 
     def test_registered_supported_stop_executes_exact_candidate(self):
         proposal, evidence = self.supported_fixture()
@@ -475,6 +469,44 @@ class TerminalRuntimeProjectionTest(unittest.TestCase):
         self.assertEqual(
             TerminalStopRuntimeProjection.project(first),
             TerminalStopRuntimeProjection.project(second),
+        )
+
+    def test_state_or_pose_change_invalidates_authorized_stop(self):
+        proposal, evidence = self.supported_fixture()
+        proposal = ActionProposal(
+            **{
+                **proposal.__dict__,
+                "parameters": {
+                    **proposal.parameters,
+                    "terminal_objective_id": "objective:1",
+                    "terminal_state_version": 7,
+                    "terminal_route_version": 2,
+                    "terminal_pose": (1.0, 2.0, 3.0),
+                },
+            }
+        )
+        state = SimpleNamespace(
+            objective_id="objective:1",
+            state_version=7,
+            route_version=2,
+        )
+
+        self.assertTrue(
+            LaViRA._terminal_authority_is_current(
+                proposal, state, (1.0, 2.0, 3.0)
+            )
+        )
+        state.state_version = 8
+        self.assertFalse(
+            LaViRA._terminal_authority_is_current(
+                proposal, state, (1.0, 2.0, 3.0)
+            )
+        )
+        state.state_version = 7
+        self.assertFalse(
+            LaViRA._terminal_authority_is_current(
+                proposal, state, (1.1, 2.0, 3.0)
+            )
         )
 
 

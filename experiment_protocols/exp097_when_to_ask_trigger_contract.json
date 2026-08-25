@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-097",
+  "experiment_type": "mechanism_comparison",
+  "status": "preregistered",
+  "precommitted_at": "2026-08-22T00:00:00+08:00",
+  "title": "When-to-Ask trigger isolation contract",
+  "research_question": "Can no-Ask, first-negative, and evidence-quorum conditions vary only the evidence trigger while preserving the complete downstream recovery system?",
+  "source_protocols": ["EXP-044", "EXP-092", "EXP-096"],
+  "hypotheses": {
+    "H1": "All three conditions compile with identical downstream answer, recovery, navigation, and STOP configuration and exactly the registered trigger differences.",
+    "H2": "The historical runners couple trigger selection to downstream recovery configuration, so causal isolation fails.",
+    "H3": "The evidence-quorum threshold is not represented consistently across detector configuration and the registered contract.",
+    "H4": "No-Ask cannot preserve the downstream runtime while suppressing the detector.",
+    "H5": "A passing static contract is insufficient for live delivery and therefore authorizes only the successor Level-1 pilot, not an effectiveness claim."
+  },
+  "injection_config": {
+    "path": "artifacts/experiments/EXP-088/injection_config.json"
+  },
+  "design": {
+    "operation": "deterministic_contract_regression",
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "gpu_runs": 0,
+    "api_calls": 0
+  },
+  "trigger_contracts": {
+    "no_ask": {
+      "required_config": {
+        "LANDMARK_NOT_OBSERVED.ENABLED": false,
+        "LANDMARK_NOT_OBSERVED.THRESHOLD": 3,
+        "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": 2,
+        "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": 2
+      }
+    },
+    "first_negative": {
+      "required_config": {
+        "LANDMARK_NOT_OBSERVED.ENABLED": true,
+        "LANDMARK_NOT_OBSERVED.THRESHOLD": 1,
+        "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": 1,
+        "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": 1
+      }
+    },
+    "evidence_quorum": {
+      "required_config": {
+        "LANDMARK_NOT_OBSERVED.ENABLED": true,
+        "LANDMARK_NOT_OBSERVED.THRESHOLD": 3,
+        "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": 2,
+        "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": 2
+      }
+    }
+  },
+  "primary_outcome": "The deterministic contract tests pass and reject both downstream configuration drift and unregistered trigger thresholds.",
+  "stopping_rule": "Run the focused contract regression once and stop on pass or failure; do not launch navigation, GPU, or API work.",
+  "resource_envelope": {
+    "gpu": "none",
+    "api": "none",
+    "runs": 0,
+    "maximum_concurrent_runs": 0,
+    "estimated_wall_time_hours": 0.1
+  },
+  "command": ".venv/bin/python -m unittest tests.test_when_to_ask_contract -v",
+  "maximum_claim": "A pass proves deterministic trigger-configuration isolation only. It does not prove live treatment delivery, query quality, navigation benefit, statistical significance, generalization, or production readiness."
+}

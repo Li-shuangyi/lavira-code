@@ -43,6 +43,20 @@ class LandmarkMismatchRecoveryTest(unittest.TestCase):
         self.assertEqual(recovery.activation.source, "vision_frame")
         self.assertEqual(recovery.activation.location_id, "2")
 
+    def test_conflict_activation_does_not_claim_landmark_absence(self):
+        recovery = LandmarkMismatchRecovery("red sofa")
+
+        recovery.activate(
+            "vision_frame",
+            "2",
+            3,
+            conflicting=True,
+        )
+
+        self.assertTrue(recovery.activation.conflicting)
+        self.assertIn("evidence conflict", recovery.prompt_context())
+        self.assertNotIn("Confirmed mismatch", recovery.prompt_context())
+
     def test_factory_requires_enabled_recovery_and_landmark(self):
         self.assertIsNone(
             create_landmark_mismatch_recovery(False, "red sofa")

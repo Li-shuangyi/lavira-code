@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-114",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "level_1_stop_v2_bounded_feasibility",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-25T13:25:00+08:00",
+  "title": "STOP v2 terminal-authority and audit repair Level-1",
+  "research_question": "After repairing final-TODO terminal authority and objective-bound attempt invalidation, does STOP v2 reach bounded, explicitly labeled terminal dispositions without stale, duplicate, or unauthorized STOP?",
+  "source_protocols": ["EXP-111", "EXP-112", "EXP-113"],
+  "selection_contract": {
+    "source_summary": "artifacts/experiments/EXP-037/summary.json",
+    "source_summary_sha256": "805e70df94782db454a686c797840df6e1448c3b8a061d7cbb316234acdbfc2f",
+    "selection_rule": "Reuse exact EXP-113 cohort, prefixes, order, thresholds, budgets, benchmark flag, and claim boundary. Change only: evidence-supported terminal authority may ground the pending final TODO but cannot skip an earlier pending TODO; route replacement resets STOP attempt authority; terminal traces and summaries expose final disposition, attempt count, and evidence-newness basis.",
+    "selected_units": [
+      {"replicate": 1, "episode_id": "454", "normal_run": "exp037-r1-ep454-normal", "injected_run": "exp037-r1-ep454-injected", "prefix_path": "artifacts/experiments/EXP-100/prefixes/ep454-route-frontier.jsonl", "prefix_sha256": "250b74e7047ac6ec150174007b0986ee1f809496e36576eacad8ed1b10887bf1", "prefix_decisions": 17, "run_id": "exp114-r1-ep454-stop-v2"},
+      {"replicate": 2, "episode_id": "643", "normal_run": "exp037-r2-ep643-normal", "injected_run": "exp037-r2-ep643-injected", "prefix_path": "artifacts/experiments/EXP-104/prefixes/ep643-pre-target-completion.jsonl", "prefix_sha256": "aa77272e20503fc77fd122fa607757cff89a574fd8a94b84506b95223724998c", "prefix_decisions": 7, "run_id": "exp114-r2-ep643-stop-v2"},
+      {"replicate": 3, "episode_id": "1148", "normal_run": "exp037-r3-ep1148-normal", "injected_run": "exp037-r3-ep1148-injected", "prefix_path": "artifacts/experiments/EXP-104/prefixes/ep1148-target-pending-frontier.jsonl", "prefix_sha256": "3f05b434c0f4db3154730ba840175df02f7cdc2daf5f449467d55edd90c24747", "prefix_decisions": 11, "run_id": "exp114-r3-ep1148-stop-v2"}
+    ]
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/debug_r2r_episode.sh",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp070.py",
+      "eval_scripts/run_exp072.py",
+      "eval_scripts/treatment_contract.py",
+      "vlnce_baselines/config/default.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/terminal_stop_policy.py",
+      "vlnce_baselines/evidence/terminal_stop_dispatcher.py",
+      "vlnce_baselines/workflows/terminal_stop_enforcement_workflow.py",
+      "vlnce_baselines/workflows/terminal_stop_runtime_projection.py",
+      "vlnce_baselines/workflows/evidence_gate_runtime.py",
+      "vlnce_baselines/lavira_main.py",
+      "tests/test_terminal_stop_v2.py",
+      "tests/test_exp072_runner.py",
+      "tests/test_four_layer_dependencies.py",
+      "tests/test_unified_recovery_architecture_invariants.py"
+    ],
+    "sha256": "7e4679261000253497839af4438f20ba59db834ab987bea90488f6496505218a"
+  },
+  "design": {"episodes": 3, "replicates": 1, "planned_runs": 3, "maximum_episode_steps": 500, "question_budget": 3, "recovery_max_execution_steps": 0, "success_threshold": 1},
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "3",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "2",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "2",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "False",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "EVIDENCE_GATE.TERMINAL_BENCHMARK_BEST_EFFORT": "True",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_todo_landmark_role": "injected_landmark",
+      "replay_evidence_policy": "no_treatment_authority",
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "action_transactions_are_closed": true,
+      "terminal_snapshot_is_bound": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": [],
+      "lifecycle_timing": "ordered_accumulated_evidence",
+      "stop_v2_policy": "two_supports_including_fresh_visual_or_proximity_no_strong_contradiction",
+      "terminal_attempt_budget": 3,
+      "benchmark_best_effort": true
+    },
+    "pilot_run_ids": ["exp114-r1-ep454-stop-v2", "exp114-r2-ep643-stop-v2", "exp114-r3-ep1148-stop-v2"],
+    "required_lifecycle": [
+      {"name": "opportunity", "event": "landmark_mismatch_opportunity"},
+      {"name": "activation", "event": "landmark_mismatch_recovery_activated"},
+      {"name": "question", "event": "dialogue_help_requested"},
+      {"name": "answer_consumed", "event": "dialogue_facts_updated", "where": {"fact_status": "confirmed"}},
+      {"name": "objective_replaced", "event": "confirmed_instruction_patch_applied"},
+      {"name": "route_invalidated", "event": "stale_route_state_invalidated"}
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "All three Runs complete recovery and a bounded labeled STOP-v2 disposition; at least one achieves Success.",
+    "H2": "Authority repair works, but navigation remains limiting and Success stays zero.",
+    "H3": "Attempt reset, disposition audit, freshness, duplicate-command, or three-attempt gates fail.",
+    "H4": "Fresh-panorama correction still fails to produce an evidence-bearing reproposal.",
+    "H5": "Operational or artifact failure prevents interpretation."
+  },
+  "primary_outcome": "Pass requires 3/3 operational complete recovery lifecycles, zero authority violations, bounded explicitly labeled terminal behavior, and at least 1/3 Success.",
+  "secondary_outcomes": ["terminal disposition", "attempt count", "evidence newness", "Success", "SPL", "nDTW", "distance_to_goal", "question count"],
+  "execution": {"host": "local", "required_environment": {"CUDA_VISIBLE_DEVICES": "0"}, "owner": "mis-vln-codex-night.service"},
+  "resource_envelope": {"gpu": "local physical GPU 0", "api": "three bounded 500-step mechanism Runs", "runs": 3, "maximum_technical_retries": 0, "maximum_environment_steps_per_run": 500, "maximum_concurrent_runs": 1, "estimated_wall_time_hours": 2},
+  "stopping_rule": "Run all three once; stop on source/configuration/operational/state/transaction/STOP/authority/API/GPU/artifact/deadline failure; never retry or tune.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp114_stop_v2_bounded_level1.json CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp072",
+  "maximum_claim": "A pass establishes STOP-v2 lifecycle reachability and bounded feasibility on three frozen development sequences only; not population effectiveness, generalization, or production safety.",
+  "injection_config": {"path": "injection_configs/exp009_incorrect_landmark_10ep.json"}
+}

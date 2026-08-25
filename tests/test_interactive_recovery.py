@@ -6,6 +6,15 @@ from vlnce_baselines.injection.interactive_recovery import (
 
 
 class LandmarkInteractionPolicyTest(unittest.TestCase):
+    def test_conflict_assessment_does_not_claim_landmark_absence(self):
+        assessment, gate = LandmarkInteractionPolicy().assess(
+            "red sofa", 3, 2, 2, conflicting=True
+        )
+
+        self.assertTrue(gate.approved)
+        self.assertIn("supports and contradicts", assessment.unresolved_evidence_gap)
+        self.assertNotIn("remains absent", assessment.unresolved_evidence_gap)
+
     def test_first_negative_observation_immediately_requests_clarification(self):
         assessment, gate = LandmarkInteractionPolicy().assess(
             landmark="red sofa",

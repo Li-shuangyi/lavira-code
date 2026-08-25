@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-102",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "level_1_when_to_ask_delivery",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-22T14:10:00+08:00",
+  "title": "Accumulated-evidence gate corrected When-to-Ask Level-1",
+  "research_question": "After replaying each sequence only to its natural route frontier, does the frozen 3/2/2 policy deliver all Ask lifecycles and recover at least two of three sequences?",
+  "source_protocols": [
+    "EXP-037",
+    "EXP-043",
+    "EXP-097",
+    "EXP-099",
+    "EXP-100",
+    "EXP-101"
+  ],
+  "successor_reason": "EXP-101 delivered the complete natural 3/2/2 Ask lifecycle and reached Oracle Success on ep454, but its evaluator incorrectly required the multi-observation lifecycle and matching canonical commit to occur on the same step. Regrading the immutable trace with ordered accumulated-evidence semantics passes all code gates. EXP-102 changes only that evaluator contract and uses fresh Runs.",
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json"
+  },
+  "selection_contract": {
+    "source_summary": "artifacts/experiments/EXP-037/summary.json",
+    "source_summary_sha256": "805e70df94782db454a686c797840df6e1448c3b8a061d7cbb316234acdbfc2f",
+    "selection_rule": "Retain the exact EXP-101 units, controls, natural prefixes, order, and runtime treatment under a fresh identity before observing any EXP-102 outcome.",
+    "previous_snapshot_outcomes_known": true,
+    "current_snapshot_mechanism_outcomes_consulted": false,
+    "selected_units": [
+      {
+        "replicate": 1,
+        "episode_id": "454",
+        "normal_run": "exp037-r1-ep454-normal",
+        "injected_run": "exp037-r1-ep454-injected",
+        "prefix_path": "artifacts/experiments/EXP-100/prefixes/ep454-route-frontier.jsonl",
+        "prefix_sha256": "250b74e7047ac6ec150174007b0986ee1f809496e36576eacad8ed1b10887bf1",
+        "prefix_decisions": 17,
+        "run_id": "exp102-r1-ep454-evidence-quorum"
+      },
+      {
+        "replicate": 2,
+        "episode_id": "643",
+        "normal_run": "exp037-r2-ep643-normal",
+        "injected_run": "exp037-r2-ep643-injected",
+        "prefix_path": "artifacts/experiments/EXP-100/prefixes/ep643-route-frontier.jsonl",
+        "prefix_sha256": "e3c04b7e19ab2dec8d92c5b286f5909decd533059bfbfe1b921327b9b5b06091",
+        "prefix_decisions": 9,
+        "run_id": "exp102-r2-ep643-evidence-quorum"
+      },
+      {
+        "replicate": 3,
+        "episode_id": "1148",
+        "normal_run": "exp037-r3-ep1148-normal",
+        "injected_run": "exp037-r3-ep1148-injected",
+        "prefix_path": "artifacts/experiments/EXP-100/prefixes/ep1148-route-frontier.jsonl",
+        "prefix_sha256": "fc338a9cee790c2dc4ac42cc0cd1e5f1694f4affcd436e2f68af9c7c571f649f",
+        "prefix_decisions": 9,
+        "run_id": "exp102-r3-ep1148-evidence-quorum"
+      }
+    ]
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/debug_r2r_episode.sh",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp070.py",
+      "eval_scripts/run_exp072.py",
+      "eval_scripts/treatment_contract.py",
+      "eval_scripts/when_to_ask_contract.py",
+      "vlnce_baselines/control/contracts.py",
+      "vlnce_baselines/control/spatial_semantics.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/goal_region_geometry.py",
+      "vlnce_baselines/evidence/goal_region_projection.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/workflows/action_transaction_workflow.py",
+      "vlnce_baselines/workflows/landmark_mismatch_verification_workflow.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py"
+    ],
+    "sha256": "daca7487ead9d39546e9b6468ef9d8467181a5ff3eb8179bc8909ea058d3dce1"
+  },
+  "design": {
+    "episodes": 3,
+    "replicates": 1,
+    "planned_runs": 3,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 0,
+    "success_threshold": 2
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "3",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "2",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "2",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "False",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True"
+    },
+    "state_semantics": {
+      "replay_todo_landmark_role": "injected_landmark",
+      "replay_evidence_policy": "no_treatment_authority",
+      "relevance_landmark_role": "injected_landmark",
+      "relevance_boundary": "unique_landmark_todo_immediate_predecessor_completed",
+      "prefix_boundary": "natural_route_frontier_before_live_treatment",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "action_transactions_are_closed": true,
+      "terminal_snapshot_is_bound": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": [],
+      "lifecycle_timing": "ordered_accumulated_evidence"
+    },
+    "pilot_run_ids": [
+      "exp102-r1-ep454-evidence-quorum",
+      "exp102-r2-ep643-evidence-quorum",
+      "exp102-r3-ep1148-evidence-quorum"
+    ],
+    "required_lifecycle": [
+      {
+        "name": "opportunity",
+        "event": "landmark_mismatch_opportunity"
+      },
+      {
+        "name": "activation",
+        "event": "landmark_mismatch_recovery_activated"
+      },
+      {
+        "name": "question",
+        "event": "dialogue_help_requested"
+      },
+      {
+        "name": "answer_consumed",
+        "event": "dialogue_facts_updated",
+        "where": {
+          "fact_status": "confirmed"
+        }
+      },
+      {
+        "name": "objective_replaced",
+        "event": "confirmed_instruction_patch_applied"
+      },
+      {
+        "name": "route_invalidated",
+        "event": "stale_route_state_invalidated"
+      }
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "Natural eligibility prefixes deliver every lifecycle gate on 3/3 and Success on at least 2/3.",
+    "H2": "Eligibility opens but live observations still do not provide 3/2/2 evidence diversity on at least one sequence.",
+    "H3": "Lifecycle delivery passes but Success is at most 1/3, so recovery feasibility remains insufficient.",
+    "H4": "A false/duplicate Ask, authority violation, state/transaction failure, or source mismatch blocks interpretation.",
+    "H5": "An operational, API, GPU, or artifact failure prevents interpretation."
+  },
+  "primary_outcome": "Pass requires 3/3 operational and complete lifecycle vectors, zero authority violations, and Success at least 2/3.",
+  "secondary_outcomes": [
+    "eligibility and activation latency",
+    "evidence count/source/location diversity",
+    "per-sequence Success",
+    "SPL",
+    "nDTW",
+    "distance_to_goal",
+    "question count"
+  ],
+  "execution": {
+    "host": "local",
+    "required_environment": {
+      "CUDA_VISIBLE_DEVICES": "0"
+    },
+    "owner": "mis-vln-codex-night.service"
+  },
+  "resource_envelope": {
+    "gpu": "local physical GPU 0",
+    "api": "three bounded 500-step mechanism Runs",
+    "runs": 3,
+    "maximum_technical_retries": 0,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_hours": 2
+  },
+  "stopping_rule": "Run all three units once in frozen order. Stop on source/configuration/operational/treatment/lifecycle/state/transaction/STOP/authority/API/GPU/artifact/deadline failure. Navigation failure alone does not stop before all three. Never retry, rotate, or substitute under EXP-102.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp102_accumulated_evidence_when_to_ask_level1.json CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp072",
+  "maximum_claim": "A pass establishes evidence-quorum treatment delivery and navigation feasibility on three frozen natural route-frontier sequences only; it does not establish population effectiveness or generalization."
+}
+

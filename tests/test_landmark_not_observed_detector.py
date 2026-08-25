@@ -133,8 +133,18 @@ class LandmarkNotObservedDetectorTest(unittest.TestCase):
         self.assertTrue(result.newly_cleared)
         self.assertTrue(result.episode_detected)
         self.assertTrue(result.conflicting)
+        self.assertTrue(result.newly_conflicting)
         self.assertEqual(result.negative_evidence_count, 3)
         self.assertEqual(result.positive_evidence_count, 3)
+
+        repeated = detector.observe(
+            "observed",
+            "vision_frame",
+            "waypoint-6",
+            positive_grounded=True,
+        )
+        self.assertTrue(repeated.conflicting)
+        self.assertFalse(repeated.newly_conflicting)
 
     def test_partial_negative_evidence_exposes_verification_gap(self):
         detector = LandmarkNotObservedDetector("red sofa")
@@ -182,18 +192,43 @@ class LandmarkNotObservedDetectorTest(unittest.TestCase):
         ):
             LandmarkNotObservedDetector("red sofa", required_sources=0)
 
-    def test_landmark_evidence_waits_for_prior_todos(self):
+    def test_landmark_evidence_opens_after_route_progress(self):
         todos = [
-            {"content": "Exit the sauna", "status": "completed"},
+            {"content": "Exit the sauna", "status": "pending"},
             {"content": "Enter the pool room", "status": "pending"},
             {"content": "Stand near the red sofa", "status": "pending"},
         ]
 
         self.assertFalse(landmark_observation_is_relevant(todos, "red sofa"))
 
-        todos[1]["status"] = "completed"
+        todos[0]["status"] = "completed"
 
         self.assertTrue(landmark_observation_is_relevant(todos, "red sofa"))
+        self.assertFalse(
+            landmark_observation_is_relevant(
+                todos,
+                "red sofa",
+                require_immediate_predecessor=True,
+            )
+        )
+
+    def test_landmark_evidence_ignores_stale_earlier_route_step(self):
+        todos = [
+            {"content": "Turn at the hutch", "status": "pending"},
+            {"content": "Enter the bedroom", "status": "completed"},
+            {"content": "Enter the bathroom", "status": "completed"},
+            {"content": "Stand near the red sofa", "status": "pending"},
+        ]
+
+        self.assertTrue(landmark_observation_is_relevant(todos, "red sofa"))
+
+    def test_completed_landmark_todo_is_not_relevant(self):
+        todos = [
+            {"content": "Enter the bathroom", "status": "completed"},
+            {"content": "Stand near the red sofa", "status": "completed"},
+        ]
+
+        self.assertFalse(landmark_observation_is_relevant(todos, "red sofa"))
 
     def test_ambiguous_or_missing_landmark_todo_is_not_relevant(self):
         ambiguous = [

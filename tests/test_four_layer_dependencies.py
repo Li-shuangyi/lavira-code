@@ -165,6 +165,13 @@ class FourLayerDependencyTest(unittest.TestCase):
         ):
             self.assertNotIn(flag, source)
 
+    def test_route_replacement_resets_terminal_attempt_authority(self):
+        source = RUNTIME_PATH.read_text(encoding="utf-8")
+        invalidation = source.split(
+            "        def invalidate_stale_route_state():", 1
+        )[1].split("        # Initial map status", 1)[0]
+        self.assertIn("self.terminal_stop_workflow.reset_episode(", invalidation)
+
     def test_canonical_facade_is_only_mutable_state_owner(self):
         owners = []
         for path in sorted(CONTROL_ROOT.glob("*.py")):

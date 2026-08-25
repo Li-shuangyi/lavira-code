@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-117",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "deterministic_stop_v2_post_audit_contract",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-25T14:15:00+08:00",
+  "title": "STOP v2 post-audit deterministic terminal contract",
+  "research_question": "After the STOP-v2 evidence-newness, proximity, terminal-lock, and trace-contract repairs, does the production workflow still produce all five bounded terminal dispositions without duplicate or unchanged-evidence dispatch?",
+  "source_protocols": ["EXP-115", "EXP-116"],
+  "design": {
+    "scenarios": 5,
+    "scenario_ids": [
+      "supported",
+      "benchmark_residual",
+      "real_world_residual",
+      "contradicted",
+      "unchanged_evidence"
+    ],
+    "maximum_evidence_bearing_attempts": 3,
+    "technical_retries": 0,
+    "geometry_contract": {
+      "near": "body overlap or one-map-cell terminal-boundary margin",
+      "far": "requires an explicit positive reliable_far_threshold_m",
+      "unknown": "neutral when neither near nor protocol-bound far is established",
+      "object_footprint_occupancy_required": false
+    }
+  },
+  "competing_hypotheses": {
+    "H1": "All five production-workflow scenarios satisfy attempt, disposition, exactly-once dispatch, metric, evidence-newness, and evidence-ID trace gates.",
+    "H2": "Semantic evidence deduplication prevents genuinely fresh observations from advancing the bounded workflow.",
+    "H3": "Repeated facts with unchanged content advance the attempt count, exhaust the terminal budget, or dispatch STOP.",
+    "H4": "A geometry, source, or artifact contract failure prevents interpretation."
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/run_exp115.py",
+      "vlnce_baselines/evidence/contracts.py",
+      "vlnce_baselines/evidence/goal_region_geometry.py",
+      "vlnce_baselines/evidence/terminal_stop_policy.py",
+      "vlnce_baselines/evidence/terminal_stop_dispatcher.py",
+      "vlnce_baselines/workflows/terminal_stop_enforcement_workflow.py",
+      "vlnce_baselines/workflows/terminal_stop_runtime_projection.py",
+      "tests/test_exp115_runner.py",
+      "tests/test_goal_region_geometry.py",
+      "tests/test_terminal_stop_v2.py"
+    ],
+    "sha256": "08d03cd7844ad26b50061e9a1ad21f4844ce4e2e56a0b31c6469227d1d6434c5"
+  },
+  "execution": {
+    "host": "local",
+    "owner": "mis-vln-codex-night.service"
+  },
+  "resource_envelope": {
+    "gpu": "none",
+    "api": "none",
+    "runs": 1,
+    "maximum_technical_retries": 0,
+    "estimated_wall_time_minutes": 1
+  },
+  "stopping_rule": "Execute the five frozen scenarios once; fail on any source, attempt, disposition, dispatch, metric, evidence-newness, trace, geometry-contract, or artifact gate; never retry or tune.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp117_stop_v2_post_audit_deterministic.json .venv/bin/python -m eval_scripts.run_exp115",
+  "maximum_claim": "A pass establishes deterministic STOP-v2 policy/workflow/projection correctness after the evidence-newness, proximity, terminal-lock, and trace repairs only; it does not establish live proposal generation, navigation effectiveness, population benefit, or production safety."
+}

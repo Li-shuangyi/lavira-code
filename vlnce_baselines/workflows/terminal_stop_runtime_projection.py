@@ -43,10 +43,11 @@ class TerminalStopRuntimeProjection:
                 terminal_reason=None,
             )
         if disposition == ExecutionDisposition.REJECTED:
-            if (
-                directive.terminal_reason
-                != "terminal_evidence_budget_exhausted"
-            ):
+            if directive.terminal_reason not in {
+                "terminal_evidence_budget_exhausted",
+                "terminal_verification_contradicted",
+                "terminal_verification_safe_failure",
+            }:
                 raise ValueError(
                     "rejected STOP requires exhausted-budget reason"
                 )

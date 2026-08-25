@@ -14,6 +14,8 @@ from vlnce_baselines.injection.landmark_not_observed_detector import (
 class LandmarkMismatchVerificationDirective:
     reason_code: str
     prompt_context: str
+    immediate_ask: bool
+    conflict_id: Optional[str]
     missing_observations: int
     missing_sources: int
     missing_locations: int
@@ -22,6 +24,7 @@ class LandmarkMismatchVerificationDirective:
     def signature(self) -> tuple:
         return (
             self.reason_code,
+            self.conflict_id,
             self.missing_observations,
             self.missing_sources,
             self.missing_locations,
@@ -61,6 +64,12 @@ class LandmarkMismatchVerificationWorkflow:
         return LandmarkMismatchVerificationDirective(
             reason_code=reason,
             prompt_context=context,
+            immediate_ask=bool(observation.conflicting),
+            conflict_id=(
+                f"landmark-conflict:{observation.landmark}"
+                if observation.conflicting
+                else None
+            ),
             missing_observations=(
                 observation.missing_negative_observations
             ),

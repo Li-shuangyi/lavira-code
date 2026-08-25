@@ -41,6 +41,7 @@ class DecisionReplay:
         self,
         trace_path: str,
         mode: str = "prefix_until_recovery",
+        strict_steps: bool = True,
     ) -> None:
         if mode not in SUPPORTED_REPLAY_MODES:
             raise ValueError(
@@ -49,6 +50,7 @@ class DecisionReplay:
             )
         self.trace_path = str(trace_path)
         self.mode = mode
+        self.strict_steps = bool(strict_steps)
         self.episode_id: Optional[str] = None
         self.decisions = self._load_trace(self.trace_path)
         self.cursor = 0
@@ -184,7 +186,9 @@ class DecisionReplay:
             raise RuntimeError("Decision replay exhausted before episode end")
 
         decision = self.decisions[self.cursor]
-        if decision.kind != kind or decision.step != int(step):
+        if decision.kind != kind or (
+            self.strict_steps and decision.step != int(step)
+        ):
             raise RuntimeError(
                 "Decision replay divergence at index "
                 f"{self.cursor}: expected {decision.kind}@{decision.step}, "
@@ -246,6 +250,7 @@ class DecisionReplay:
             "enabled": True,
             "trace_path": self.trace_path,
             "mode": self.mode,
+            "strict_steps": self.strict_steps,
             "episode_id": self.episode_id,
             "decision_count": len(self.decisions),
             "cursor": self.cursor,
@@ -259,9 +264,10 @@ def load_decision_replay(
     enabled: bool,
     trace_path: str,
     mode: str,
+    strict_steps: bool = True,
 ) -> Optional[DecisionReplay]:
     if not enabled:
         return None
     if not str(trace_path).strip():
         raise ValueError("DECISION_REPLAY.TRACE_PATH is required when enabled")
-    return DecisionReplay(trace_path, mode)
+    return DecisionReplay(trace_path, mode, strict_steps=strict_steps)

@@ -52,7 +52,9 @@ def extract_eligibility_prefix(
         if (
             record.get("event") == "language_action_decision"
             and landmark_observation_is_relevant(
-                record.get("todo_list_after"), original_landmark
+                record.get("todo_list_after"),
+                original_landmark,
+                require_immediate_predecessor=True,
             )
         ):
             reached = True

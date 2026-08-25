@@ -85,3 +85,7 @@ bun docs/generate-decision-index.ts
 | C-071 | 2026-08-07 09:40 | 生效中 | ShuangYi 要求诊断 EXP-091 中止原因并继续实验。EXP-091 远端 systemd 实际运行至 2026-08-06 20:53，留下 42 个 canonical Runs、14  |
 | C-072 | 2026-08-08 21:17 | 生效中 | ShuangYi 确认整理项目文档并收纳过期材料。ISA.md 继续作为唯一项目级事实来源；C-052A 与 C-052B 是两个原始重复 C-052 条目的稳定消歧别名，不改变其内容、日期或历史效力 |
 | C-073 | 2026-08-08 21:30 | 生效中 | ShuangYi 将文档治理入口定名为 lavira-code/docs/MANAGER.md；任何新建、移动、重命名或归档项目文档的工作，开始前必须先阅读该文件并遵循其分类、权威和放置规则。MANA |
+| C-074 | 2026-08-08 21:39 | 生效中 | ShuangYi 确认 unresolved positive/negative landmark-evidence conflict 的恢复语义：系统先执行有独立上限的自主验证；仍未消解则通过现有  |
+| C-075 | 2026-08-08 21:44 | 生效中，修订 C-074 | ShuangYi 确认 positive/negative landmark quorum 一旦同时成立并形成 unresolved conflict，立即通过现有 query Gate 进入 Ask |
+| C-076 | 2026-08-08 21:50 | 生效中 | ShuangYi 确认 immediate-Ask conflict repair 采用轻量 successor 验证，不安排新的 30×3，也不重跑 normal/injected。successo |
+| C-077 | 2026-08-08 22:00 | 生效中 | immediate-Ask conflict repair 已按 C-075/C-076 实现并注册为 EXP-093。detector 新增单次 newly_conflicting 边沿；首次正负  |

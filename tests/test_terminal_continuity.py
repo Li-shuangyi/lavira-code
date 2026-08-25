@@ -31,6 +31,7 @@ class TerminalContinuityProducerTest(unittest.TestCase):
         current_action_count=12,
         language_translation_count=None,
         current_translation_count=None,
+        terminal_occupancy_supported=False,
     ):
         return TerminalContinuityContext(
             preceding_language_step=251,
@@ -42,6 +43,7 @@ class TerminalContinuityProducerTest(unittest.TestCase):
             current_action_count=current_action_count,
             language_translation_count=language_translation_count,
             current_translation_count=current_translation_count,
+            terminal_occupancy_supported=terminal_occupancy_supported,
         )
 
     def test_pending_todo_without_pose_change_conflicts_with_stop(self):
@@ -62,6 +64,27 @@ class TerminalContinuityProducerTest(unittest.TestCase):
             "pending_terminal_todo_without_intervening_movement",
         )
         self.assertFalse(item.observation["pose_changed"])
+
+    def test_incomplete_prior_todo_is_required_route_contradiction(self):
+        context = self.context()
+        context = TerminalContinuityContext(
+            **{
+                **context.__dict__,
+                "incomplete_prior_todo_indexes": (1,),
+            }
+        )
+        item = self.producer.produce(
+            episode_id="312",
+            step=252,
+            sequence=0,
+            context=context,
+        )
+
+        self.assertEqual(item.relation, EvidenceRelation.CONFLICTS)
+        self.assertEqual(
+            item.observation["reason"],
+            "required_route_action_missing",
+        )
 
     def test_completed_todo_with_stable_pose_supports_continuity_only(self):
         item = self.producer.produce(
@@ -122,6 +145,46 @@ class TerminalContinuityProducerTest(unittest.TestCase):
         self.assertEqual(item.relation, EvidenceRelation.SUPPORTS)
         self.assertFalse(item.observation["intervening_movement"])
         self.assertTrue(item.observation["pose_changed"])
+
+    def test_pending_todo_heading_only_reobservation_supports_gate_grounding(self):
+        item = self.producer.produce(
+            episode_id="643",
+            step=146,
+            sequence=0,
+            context=self.context(
+                todo_status=TerminalTodoStatus.PENDING,
+                language_pose=(9.12, 2.28, -180.0),
+                current_pose=(9.12, 2.28, -90.0),
+                language_action_count=127,
+                current_action_count=130,
+                language_translation_count=81,
+                current_translation_count=81,
+            ),
+        )
+
+        self.assertEqual(item.relation, EvidenceRelation.SUPPORTS)
+        self.assertEqual(
+            item.observation["reason"],
+            "pending_terminal_todo_reobserved_without_translation",
+        )
+        self.assertTrue(item.observation["heading_only_reobservation"])
+        self.assertFalse(item.observation["intervening_movement"])
+
+    def test_pending_todo_at_supported_occupancy_needs_no_extra_action(self):
+        item = self.producer.produce(
+            episode_id="1148",
+            step=207,
+            sequence=0,
+            context=self.context(terminal_occupancy_supported=True),
+        )
+
+        self.assertEqual(item.relation, EvidenceRelation.SUPPORTS)
+        self.assertEqual(
+            item.observation["reason"],
+            "pending_terminal_todo_already_occupies_goal_region",
+        )
+        self.assertTrue(item.observation["terminal_occupancy_supported"])
+        self.assertFalse(item.observation["intervening_movement"])
 
     def test_move_and_return_remains_unknown_with_translation_count(self):
         item = self.producer.produce(

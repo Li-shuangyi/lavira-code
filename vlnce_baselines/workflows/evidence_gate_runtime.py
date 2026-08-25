@@ -42,6 +42,7 @@ def build_evidence_gate_runtime(
     terminal_max_verifications: int,
     terminal_max_deferrals: int,
     conflict_assessor=None,
+    terminal_benchmark_best_effort: bool = False,
 ) -> EvidenceGateRuntime:
     normalized_mode = str(mode).strip().lower()
     if terminal_continuity_enabled and normalized_mode != "shadow":
@@ -85,6 +86,7 @@ def build_evidence_gate_runtime(
             dispatcher=TerminalStopEnforcementDispatcher(),
             max_verifications=int(terminal_max_verifications),
             max_deferrals=int(terminal_max_deferrals),
+            benchmark_best_effort=terminal_benchmark_best_effort,
         )
     return EvidenceGateRuntime(
         mode=normalized_mode,

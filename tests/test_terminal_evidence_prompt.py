@@ -141,6 +141,22 @@ class TerminalEvidencePromptTest(unittest.TestCase):
                 final_todo_completed=False,
             )
         )
+        self.assertTrue(
+            terminal_verification_action_is_valid(
+                "STOP",
+                requires_navigation=False,
+                final_todo_completed=False,
+                has_terminal_evidence=True,
+            )
+        )
+        self.assertFalse(
+            terminal_verification_action_is_valid(
+                "STOP",
+                requires_navigation=True,
+                final_todo_completed=False,
+                has_terminal_evidence=True,
+            )
+        )
         self.assertIn(
             "Return a corrected JSON decision",
             TERMINAL_VERIFICATION_NAVIGATE_CORRECTION,

@@ -874,6 +874,9 @@ class VLMReasoningAgent:
                     response_data.get("action"),
                     terminal_verification_requires_navigation,
                     terminal_verification_final_todo_completed,
+                    has_terminal_evidence=isinstance(
+                        response_data.get("terminal_evidence"), dict
+                    ),
                 ):
                     terminal_stop_rejection_reason = (
                         "terminal_verification_requires_navigation"
@@ -914,6 +917,9 @@ class VLMReasoningAgent:
                         response_data.get("action"),
                         terminal_verification_requires_navigation,
                         terminal_verification_final_todo_completed,
+                        has_terminal_evidence=isinstance(
+                            response_data.get("terminal_evidence"), dict
+                        ),
                     ):
                         raise ValueError(
                             "terminal verification correction repeated an "
@@ -1279,6 +1285,11 @@ class LaViRA(BaseTrainer):
             terminal_max_deferrals=(
                 config.EVIDENCE_GATE.TERMINAL_MAX_DEFERRALS
             ),
+            terminal_benchmark_best_effort=getattr(
+                config.EVIDENCE_GATE,
+                "TERMINAL_BENCHMARK_BEST_EFFORT",
+                False,
+            ),
             conflict_assessor=landmark_conflict_assessor,
         )
         gate_policy = gate_runtime.gate_policy
@@ -1331,6 +1342,7 @@ class LaViRA(BaseTrainer):
             enabled=self.config.DECISION_REPLAY.ENABLED,
             trace_path=self.config.DECISION_REPLAY.TRACE_PATH,
             mode=self.config.DECISION_REPLAY.MODE,
+            strict_steps=self.config.DECISION_REPLAY.STRICT_STEPS,
         )
         self.agent.set_decision_replay(self.decision_replay)
 
@@ -1726,18 +1738,30 @@ class LaViRA(BaseTrainer):
                 hypothesis=hypothesis.to_dict(),
                 transition=transition.to_dict(),
             )
+        conflict_recovery = observation.newly_conflicting
         retry_recovery = (
             not observation.newly_detected
+            and not conflict_recovery
             and self.task_state_store.recovery_evidence_is_actionable(
                 episode_detected=observation.episode_detected,
                 evidence_count=observation.negative_evidence_count,
             )
         )
-        if observation.newly_detected or retry_recovery:
+        if observation.newly_detected or conflict_recovery or retry_recovery:
+            trigger_event = (
+                "landmark_evidence_conflict_detected"
+                if conflict_recovery
+                else "landmark_not_observed"
+            )
             self._trace(
-                "landmark_not_observed",
+                trigger_event,
                 relevant=relevant,
                 retry=bool(retry_recovery),
+                conflict_id=(
+                    f"landmark-conflict:{observation.landmark}"
+                    if conflict_recovery
+                    else None
+                ),
                 **metadata,
             )
             if self.landmark_mismatch_recovery:
@@ -1801,6 +1825,7 @@ class LaViRA(BaseTrainer):
                                 negative_evidence_count=(
                                     observation.negative_evidence_count
                                 ),
+                                conflicting=observation.conflicting,
                             )
                             if candidate_executes
                             else False
@@ -1844,6 +1869,7 @@ class LaViRA(BaseTrainer):
                             location_count=len(
                                 observation.negative_locations
                             ),
+                            conflicting=observation.conflicting,
                         )
                     )
                     self._trace(
@@ -1977,7 +2003,7 @@ class LaViRA(BaseTrainer):
                         "decision_replay_disabled",
                         **self.decision_replay.trace_metadata(),
                     )
-        if observation.newly_cleared:
+        if observation.newly_cleared and not observation.conflicting:
             self._trace(
                 "landmark_observed_confirmed",
                 relevant=relevant,
@@ -2266,6 +2292,26 @@ class LaViRA(BaseTrainer):
         goal_region_supported=True,
     ):
         proposed_stop = bbox.get("action", "NAVIGATE") == "STOP"
+        observation = getattr(
+            getattr(self, "landmark_not_observed_detector", None),
+            "last_observation",
+            None,
+        )
+        unresolved_conflict = bool(
+            observation is not None
+            and observation.conflicting
+            and (
+                not self.dialogue_recovery
+                or not self.dialogue_recovery.resolved
+            )
+        )
+        if proposed_stop and unresolved_conflict:
+            self._trace(
+                "landmark_conflict_stop_rejected",
+                landmark=observation.landmark,
+                reason="answer_not_consumed",
+            )
+            return False
         if (
             not proposed_stop
             or not self.dialogue_recovery
@@ -3393,6 +3439,16 @@ class LaViRA(BaseTrainer):
                 "navigation_translation_count": (
                     self.navigation_translation_count
                 ),
+                "terminal_occupancy_relation": (
+                    "supports"
+                    if any(
+                        item.claim.get("predicate")
+                        == "agent_in_goal_region"
+                        and item.relation.value == "supports"
+                        for item in geometry_items
+                    )
+                    else "unknown"
+                ),
             },
         )
         aggregate = (
@@ -3480,6 +3536,19 @@ class LaViRA(BaseTrainer):
             bbox.get("action", "NAVIGATE") == "STOP"
             and str(proposal_action).upper() == "STOP"
             and bool(dialogue_stop_accepted)
+        )
+
+    @staticmethod
+    def _terminal_authority_is_current(proposal, state, current_pose):
+        parameters = proposal.parameters
+        return (
+            parameters.get("terminal_objective_id") == state.objective_id
+            and parameters.get("terminal_state_version")
+            == state.state_version
+            and parameters.get("terminal_route_version")
+            == state.route_version
+            and tuple(parameters.get("terminal_pose", ()))
+            == tuple(float(value) for value in current_pose)
         )
 
     @staticmethod
@@ -3678,6 +3747,10 @@ class LaViRA(BaseTrainer):
             self.pending_terminal_stop_bbox = None
             self.pending_terminal_visual_evidence_id = None
             self.pending_terminal_source_image_sha256 = None
+            if self.terminal_stop_workflow is not None:
+                self.terminal_stop_workflow.reset_episode(
+                    str(self.current_episode_id)
+                )
             active_route_version = state.route_version
             self._trace(
                 "stale_route_state_invalidated",
@@ -4263,6 +4336,20 @@ class LaViRA(BaseTrainer):
                             "invalid_terminal_stop_downgraded",
                             reason="terminal_evidence_rejected",
                         )
+                    if bbox.get("action", "NAVIGATE") == "STOP":
+                        terminal_state = self.task_state_store.state
+                        bbox["terminal_objective_id"] = (
+                            terminal_state.objective_id
+                        )
+                        bbox["terminal_state_version"] = (
+                            terminal_state.state_version
+                        )
+                        bbox["terminal_route_version"] = (
+                            terminal_state.route_version
+                        )
+                        bbox["terminal_pose"] = tuple(
+                            float(value) for value in current_pose
+                        )
                     bbox, terminal_envelope = (
                         self._observe_high_level_decision(
                             bbox,
@@ -4400,6 +4487,15 @@ class LaViRA(BaseTrainer):
                                     "nearest_traversable_footprint_distance_m"
                                 ),
                             )
+                        else:
+                            target_map_x, target_map_y = clear_navigation_target(
+                                "terminal_fresh_panorama_required"
+                            )
+                            self._trace(
+                                "terminal_directed_correction_requested",
+                                correction="fresh_panorama",
+                                reason="no_reliable_approach_target",
+                            )
                         self._trace(
                             "terminal_stop_deferred",
                             proposal_id=(
@@ -4415,6 +4511,20 @@ class LaViRA(BaseTrainer):
                                 terminal_directive.regenerate_candidate
                             ),
                             replay_disabled=replay_disabled,
+                            attempt_count=terminal_directive.attempt_count,
+                            evidence_newness_basis=list(
+                                terminal_directive.evidence_newness_basis
+                            ),
+                            supporting_evidence_ids=list(
+                                terminal_directive.supporting_evidence_ids
+                            ),
+                            conflicting_evidence_ids=list(
+                                terminal_directive.gate_result
+                                .conflicting_evidence_ids
+                            ),
+                            final_disposition=(
+                                terminal_directive.final_disposition
+                            ),
                         )
                         if (
                             self.config.DECISION_REPLAY
@@ -4439,6 +4549,22 @@ class LaViRA(BaseTrainer):
                         terminal_control is not None
                         and terminal_control.queue_environment_stop
                     ):
+                        if not self._terminal_authority_is_current(
+                            terminal_envelope.proposal,
+                            self.task_state_store.state,
+                            current_pose,
+                        ):
+                            self._trace(
+                                "terminal_authority_invalidated",
+                                proposal_id=(
+                                    terminal_envelope.proposal.proposal_id
+                                ),
+                                reason="state_or_pose_changed_before_dispatch",
+                            )
+                            self.terminal_stop_workflow.reset_episode(
+                                str(self.current_episode_id)
+                            )
+                            continue
                         self.terminal_failure_directive = (
                             terminal_directive
                         )
@@ -4468,6 +4594,20 @@ class LaViRA(BaseTrainer):
                             verification_count=(
                                 terminal_directive.verification_count
                             ),
+                            attempt_count=terminal_directive.attempt_count,
+                            evidence_newness_basis=list(
+                                terminal_directive.evidence_newness_basis
+                            ),
+                            supporting_evidence_ids=list(
+                                terminal_directive.supporting_evidence_ids
+                            ),
+                            conflicting_evidence_ids=list(
+                                terminal_directive.gate_result
+                                .conflicting_evidence_ids
+                            ),
+                            final_disposition=(
+                                terminal_directive.final_disposition
+                            ),
                         )
                         continue
                     if (
@@ -4481,6 +4621,22 @@ class LaViRA(BaseTrainer):
                         terminal_control is not None
                         and terminal_control.accept_candidate_stop
                     ):
+                        if not self._terminal_authority_is_current(
+                            terminal_envelope.proposal,
+                            self.task_state_store.state,
+                            current_pose,
+                        ):
+                            self._trace(
+                                "terminal_authority_invalidated",
+                                proposal_id=(
+                                    terminal_envelope.proposal.proposal_id
+                                ),
+                                reason="state_or_pose_changed_before_dispatch",
+                            )
+                            self.terminal_stop_workflow.reset_episode(
+                                str(self.current_episode_id)
+                            )
+                            continue
                         dialogue_stop_accepted = (
                             self._validate_dialogue_stop_proposal(
                                 bbox,
@@ -4520,6 +4676,24 @@ class LaViRA(BaseTrainer):
                         self._trace(
                             "stop_action_queued",
                             reason="accepted_model_stop",
+                            final_disposition=(
+                                terminal_directive.final_disposition
+                                if terminal_directive is not None
+                                else None
+                            ),
+                            supporting_evidence_ids=(
+                                list(terminal_directive.supporting_evidence_ids)
+                                if terminal_directive is not None
+                                else []
+                            ),
+                            conflicting_evidence_ids=(
+                                list(
+                                    terminal_directive.gate_result
+                                    .conflicting_evidence_ids
+                                )
+                                if terminal_directive is not None
+                                else []
+                            ),
                             clarification_landmark_visibility=bbox.get(
                                 "clarification_landmark_visibility",
                                 "unknown",
