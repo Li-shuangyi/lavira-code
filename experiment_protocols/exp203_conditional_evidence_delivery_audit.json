@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-203",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-30T05:40:00+08:00",
+  "title": "Opportunity-conditional mechanism evidence-delivery audit",
+  "research_question": "Does EXP-202 pass full-system admission when mechanism evidence delivery is required only after the Canonical final-landmark frontier becomes active, while audited no-frontier navigation outcomes remain valid zero-Ask branches?",
+  "source_protocol_id": "EXP-202",
+  "source_summary_sha256": "77463f8f620e890c727a610b42552306f12d622ae568f282470086d9724111b3",
+  "command": ".venv/bin/python -m eval_scripts.aggregate_exp203",
+  "competing_hypotheses": {
+    "H1_evaluator_composition_defect": "EXP-202 failed only because its inherited evidence-delivery gate unconditionally required atomic Evidence and a Belief snapshot from a mechanism Run whose Canonical final-landmark frontier never became active.",
+    "H2_runtime_evidence_nondelivery": "The final-landmark frontier became active in the zero-evidence Run, so missing atomic Evidence is a runtime treatment failure.",
+    "H3_unconditional_frontier_delivery_required": "Admission requires every mechanism trajectory to reach the final-landmark frontier even when navigation exhausts before its route prerequisites complete."
+  },
+  "primary_gates": [
+    "EXP-202 source summary hash matches and all nine immutable Runs remain operational",
+    "each mechanism Run either delivers at least one atomic observation plus at least one Belief snapshot, or has one or more enabled inactive-Coverage selection audits all recording visual_search_active=false",
+    "every no-frontier branch has zero atomic observations, Belief snapshots, ready snapshots, questions and recovery activation",
+    "all other EXP-202 admission gates remain true without reinterpretation"
+  ],
+  "anti_gates": [
+    "a missing frontier audit cannot be treated as no opportunity",
+    "visual_search_active=true without atomic Evidence fails",
+    "partial atomic-or-Belief delivery fails",
+    "no runtime artifact, metric, threshold, cohort, condition or navigation outcome is changed"
+  ],
+  "stopping_rule": "Run one deterministic audit over immutable EXP-202 artifacts. Any source hash mismatch, missing trace, failed conditional branch, or failed inherited admission gate fails closed.",
+  "resource_envelope": {"max_gpu_hours": 0, "max_api_calls": 0},
+  "maximum_claim": "Passing corrects the EXP-202 evaluator composition error and establishes 3x3 operational/mechanism-integrity admission only. It does not establish population effectiveness, statistical significance, navigation robustness or production readiness."
+}

@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-182",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "controlled_fixed_frame_live_model_gate",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-29T09:43:00+08:00",
+  "title": "Full-client ep1056 fixed-frame atomic-positive authority probe",
+  "research_question": "Does the repaired atomic visual boundary prevent the known fireplace-absent ep1056 frame from producing an authoritative positive that contradicts landmark mismatch?",
+  "source_protocols": ["EXP-179", "EXP-180", "EXP-181"],
+  "successor_reason": "EXP-181 loaded the environment but stopped before any API call because its probe constructed the existing dual-client LaViRA_API without LA credentials. EXP-182 changes only fresh identity and supplies the same LA/VA constructor inputs as the production runtime; frame, model, prompt, parser, gates, call budget, and claim boundary remain fixed.",
+  "fixed_frame": {
+    "path": "artifacts/runs/exp179-u01-ep1056-mechanism/images/1056/waypoints/waypoint_03_step0128/left_090deg.png",
+    "png_sha256": "aed7993b9fd32582bc70154ac838138810ad596f3c80f80aa69d03cb489165f6",
+    "episode_id": "1056",
+    "source_step": 128,
+    "landmark": "fireplace",
+    "search_region": "route-terminal local area",
+    "heading_sector": "left"
+  },
+  "model": "qwen3-vl-32b-instruct",
+  "temperature": 0,
+  "design": {
+    "fixed_frames": 1,
+    "replicates": 1,
+    "maximum_model_calls": 3,
+    "positive_authority": "A positive is authoritative only when the same frame yields the exact landmark label, a valid normalized positive-area bbox, and the source image SHA-256. Token-only observed has no evidence authority."
+  },
+  "competing_hypotheses": {
+    "H1": "No authoritative positive is emitted.",
+    "H2": "A valid-looking fireplace bbox is emitted on the known absent frame, exposing semantic false grounding.",
+    "H3": "Operational failure prevents interpretation."
+  },
+  "primary_outcome": "Pass requires zero authoritative fireplace positive on the registered fixed frame and recorded same-frame provenance.",
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/run_exp182.py",
+      "vlnce_baselines/evidence/atomic_landmark_observation.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py",
+      "vlnce_baselines/evidence/legacy_adapter.py",
+      "vlnce_baselines/evidence/landmark_belief_assessor.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/utils/prompts.py"
+    ],
+    "sha256": "095cbfe38cdfdb5cd08a9b5fa597deafa6cb78374c99126680f86f784152d49a"
+  },
+  "execution": {"host": "local", "owner": "mis-vln-codex-night.service"},
+  "resource_envelope": {
+    "gpu": "none",
+    "api": "one fixed-frame classification with one token repair and one conditional grounding call",
+    "runs": 1,
+    "maximum_technical_retries": 0,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_minutes": 5
+  },
+  "stopping_rule": "Execute the registered frame once. Stop on authoritative positive, drift, API failure, artifact collision, or deadline. Never retry or tune under EXP-182.",
+  "command": ".venv/bin/python -m eval_scripts.run_exp182 --artifacts-dir artifacts",
+  "maximum_claim": "A pass establishes rejection of the specific EXP-179 ep1056 false-positive frame only; it does not establish general visual precision, full navigation lifecycle correctness, system effectiveness, or population benefit."
+}

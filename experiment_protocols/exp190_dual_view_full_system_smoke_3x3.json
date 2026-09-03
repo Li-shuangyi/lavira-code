@@ -1,0 +1,26 @@
+{
+  "schema_version":1,
+  "protocol_id":"EXP-190",
+  "experiment_type":"mechanism_comparison",
+  "status":"precommitted",
+  "precommitted_at":"2026-08-29T10:37:00+08:00",
+  "title":"Dual-view-authority repaired full-system smoke 3x3",
+  "command":"CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp190 --artifacts-dir artifacts",
+  "overrides":{
+    "protocol_id":"EXP-190","status":"precommitted","precommitted_at":"2026-08-29T10:37:00+08:00","title":"Dual-view-authority repaired full-system smoke 3x3",
+    "successor_reason":"EXP-179 stopped after two paired units because token-only observed incorrectly contradicted a valid mismatch. EXP-189 now proves the confirmed classifier-to-bbox-to-dual-view authority chain on the fixed fireplace negative and piano positive. Change only fresh identity, code snapshot and aggregate module; preserve the EXP-179 cohort, three conditions, metrics, thresholds, gates, order and two-GPU-hour envelope.",
+    "aggregate_module":"eval_scripts.aggregate_exp190",
+    "command":"CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp190 --artifacts-dir artifacts",
+    "maximum_claim":"Passing supports a directional three-unit full-system signal and lifecycle integrity only; it does not establish population effectiveness, statistical significance, robustness or production readiness.",
+    "code_snapshot":{
+      "files":[
+        "eval_scripts/aggregate_exp087.py","eval_scripts/aggregate_exp170.py","eval_scripts/aggregate_exp171.py","eval_scripts/aggregate_exp172.py","eval_scripts/aggregate_exp173.py","eval_scripts/aggregate_exp174.py","eval_scripts/aggregate_exp175.py","eval_scripts/aggregate_exp179.py","eval_scripts/aggregate_exp190.py","eval_scripts/debug_r2r_episode.sh","eval_scripts/run_exp037.py","eval_scripts/run_exp072.py","eval_scripts/run_exp087.py","eval_scripts/run_exp166.py","eval_scripts/run_exp170.py","eval_scripts/run_exp171.py","eval_scripts/run_exp172.py","eval_scripts/run_exp173.py","eval_scripts/run_exp174.py","eval_scripts/run_exp175.py","eval_scripts/run_exp179.py","eval_scripts/run_exp190.py","eval_scripts/treatment_contract.py","run_mp.py","vlnce_baselines/config/default.py","vlnce_baselines/lavira_main.py","vlnce_baselines/control/state_model.py","vlnce_baselines/control/state_reducers.py","vlnce_baselines/control/task_state.py","vlnce_baselines/evidence/atomic_landmark_observation.py","vlnce_baselines/evidence/contracts.py","vlnce_baselines/evidence/envelope_builder.py","vlnce_baselines/evidence/goal_region_geometry.py","vlnce_baselines/evidence/landmark_belief_assessor.py","vlnce_baselines/evidence/landmark_context_evidence.py","vlnce_baselines/evidence/terminal_stop_policy.py","vlnce_baselines/injection/landmark_not_observed_detector.py","vlnce_baselines/utils/prompts.py","vlnce_baselines/workflows/recovery_execution_workflow.py","vlnce_baselines/workflows/terminal_stop_enforcement_workflow.py","vlnce_baselines/workflows/terminal_stop_runtime_projection.py","vlnce_baselines/workflows/visual_reobservation_workflow.py"
+      ],
+      "sha256":"085dbaa551866017dd71fc6393c7ad7bdee58b3ff2cd64291927ace480bbb9bc"
+    }
+  },
+  "stopping_rule":"Run exactly nine fresh Runs: normal, injected and mechanism for ep1056, ep655 and ep1301. Stop immediately on injection validity, state isolation, treatment, authority, visual delivery, conditional Ask, spatial STOP or smoke-effect gate failure. One fresh-ID retry only for API/GPU operational incompleteness; absolute two-GPU-hour envelope.",
+  "resource_envelope":{"max_gpu_hours":2,"max_concurrent_runs":2},
+  "maximum_claim":"Passing supports a directional three-unit full-system signal and lifecycle integrity only; it does not establish population effectiveness, statistical significance, robustness or production readiness.",
+  "claim_boundary":"Fresh three-unit smoke only. No population, statistical, repeatability, robustness, production or large-experiment claim."
+}

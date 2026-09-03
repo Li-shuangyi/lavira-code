@@ -34,6 +34,28 @@ def protocol():
     return common
 
 
+def belief_protocol():
+    candidate = protocol()
+    candidate["trigger_contracts"].pop("evidence_quorum")
+    candidate["trigger_contracts"]["no_ask"]["required_config"].update({
+        "LANDMARK_NOT_OBSERVED.ENABLED": True,
+        "LANDMARK_MISMATCH_RECOVERY.ENABLED": False,
+    })
+    candidate["trigger_contracts"]["first_negative"]["required_config"][
+        "LANDMARK_MISMATCH_RECOVERY.ENABLED"
+    ] = True
+    candidate["trigger_contracts"]["belief_gate"] = {
+        "required_config": {
+            "LANDMARK_NOT_OBSERVED.ENABLED": True,
+            "LANDMARK_NOT_OBSERVED.THRESHOLD": 3,
+            "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": 2,
+            "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": 2,
+            "LANDMARK_MISMATCH_RECOVERY.ENABLED": True,
+        }
+    }
+    return candidate
+
+
 class WhenToAskContractTest(unittest.TestCase):
     def test_exp097_protocol_isolated(self):
         path = (
@@ -43,6 +65,20 @@ class WhenToAskContractTest(unittest.TestCase):
         candidate = json.loads(path.read_text(encoding="utf-8"))
 
         validate_trigger_isolation(candidate)
+        self.assertEqual(candidate["design"]["gpu_runs"], 0)
+        self.assertEqual(candidate["design"]["api_calls"], 0)
+
+    def test_exp155_belief_protocol_isolated(self):
+        path = (
+            Path(__file__).resolve().parents[1]
+            / "experiment_protocols/exp155_belief_trigger_isolation_contract.json"
+        )
+        candidate = json.loads(path.read_text(encoding="utf-8"))
+
+        validate_trigger_isolation(candidate)
+        self.assertEqual(set(candidate["trigger_contracts"]), {
+            "no_ask", "first_negative", "belief_gate",
+        })
         self.assertEqual(candidate["design"]["gpu_runs"], 0)
         self.assertEqual(candidate["design"]["api_calls"], 0)
 
@@ -64,6 +100,28 @@ class WhenToAskContractTest(unittest.TestCase):
             self.assertEqual({values[key] for values in compiled.values()}, {
                 compiled["evidence_quorum"][key]
             })
+
+    def test_belief_policy_keeps_evidence_on_in_no_ask(self):
+        candidate = belief_protocol()
+
+        validate_trigger_isolation(candidate)
+
+        compiled = {
+            condition: override_map(compile_trigger_overrides(candidate, condition))
+            for condition in candidate["trigger_contracts"]
+        }
+        self.assertEqual(
+            {values["LANDMARK_NOT_OBSERVED.ENABLED"] for values in compiled.values()},
+            {"True"},
+        )
+        self.assertEqual(
+            compiled["no_ask"]["LANDMARK_MISMATCH_RECOVERY.ENABLED"],
+            "False",
+        )
+        self.assertEqual(
+            compiled["belief_gate"]["LANDMARK_NOT_OBSERVED.THRESHOLD"],
+            "3",
+        )
 
     def test_rejects_downstream_drift(self):
         candidate = protocol()

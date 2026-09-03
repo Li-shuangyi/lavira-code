@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-131",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "controlled_atomic_visual_gate",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-26T14:45:00+08:00",
+  "title": "Atomic single-token visual contract controlled repair",
+  "research_question": "Can the atomic visual boundary replace strict model-authored JSON with one authority-free classification token while preserving one-repair, coverage, boundedness, and route invariants?",
+  "source_protocols": [
+    "EXP-129",
+    "EXP-130"
+  ],
+  "design": {
+    "atomic_authority": "one of observed, not_observed, unknown_not_testable, unknown_ambiguous",
+    "coverage_order": "four existing panorama headings before one new position",
+    "extra_position_budget": 1,
+    "ask_quorum": "unchanged 3 observations / 2 sources / 2 locations"
+  },
+  "competing_hypotheses": {
+    "H1": "The single-token contract is parsed deterministically after at most one repair while all EXP-129 authority, coverage, boundedness, and route gates remain true.",
+    "H2": "The token response still requires unbounded or permissive parsing.",
+    "H3": "The repair weakens authority isolation or coverage bounds.",
+    "H4": "Source snapshot or artifact mismatch prevents interpretation."
+  },
+  "primary_outcome": "All EXP-129 gates remain true and an invalid response followed by not_observed is accepted after exactly one structural repair without model-authored provenance or navigation fields.",
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/run_exp129.py",
+      "tests/test_bounded_visual_coverage.py",
+      "vlnce_baselines/control/state_model.py",
+      "vlnce_baselines/control/state_reducers.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/atomic_landmark_observation.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/utils/prompts.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py",
+      "vlnce_baselines/workflows/visual_reobservation_workflow.py"
+    ],
+    "sha256": "0fd6c5500dcba3c0e0f9cf93b0931e121f778e239de65e1d4fdee871d6fdf9f1"
+  },
+  "execution": {
+    "host": "local",
+    "owner": "mis-vln-codex-night.service"
+  },
+  "resource_envelope": {
+    "gpu": "none",
+    "api": "none; deterministic fixtures only",
+    "runs": 1,
+    "maximum_technical_retries": 0,
+    "estimated_wall_time_minutes": 1
+  },
+  "stopping_rule": "Execute the controlled token and coverage scenarios once; stop on any token, repair, authority, coverage, route, snapshot, or artifact failure; never tune under EXP-131.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp131_atomic_token_contract_controlled.json .venv/bin/python -m eval_scripts.run_exp129",
+  "maximum_claim": "A pass establishes deterministic single-token atomic parsing plus the retained bounded coverage invariants only. It does not establish live-model determinacy, globally optimal NBV, Ask quality, navigation benefit, or population effectiveness."
+}

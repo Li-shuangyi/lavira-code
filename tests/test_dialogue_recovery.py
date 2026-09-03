@@ -35,7 +35,17 @@ class DialogueRecoveryTest(unittest.TestCase):
         self.assertEqual(trainer.agent.todo_list[0]["content"], "Wait by second sink")
         self.assertTrue(turn.execution_target_applied)
         self.assertFalse(trainer._apply_confirmed_instruction_patch(turn))
-        self.assertEqual(len(traces), 1)
+        self.assertEqual(
+            [event for event, _ in traces],
+            [
+                "confirmed_instruction_patch_applied",
+                "canonical_task_state_committed",
+            ],
+        )
+        self.assertEqual(
+            traces[1][1]["objective_id"],
+            traces[0][1]["objective_id"],
+        )
 
     def test_question_preparation_has_no_provider_side_effect(self):
         class RecordingProvider:

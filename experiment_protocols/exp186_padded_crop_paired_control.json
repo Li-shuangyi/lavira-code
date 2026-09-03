@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-186",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "paired_fixed_frame_live_model_gate",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-29T10:18:00+08:00",
+  "title": "25-percent padded-crop paired positive-authority control",
+  "research_question": "Does confirmed 25% bbox padding preserve rejection of the fireplace false positive while restoring authorization of the visible piano true positive?",
+  "source_protocols": ["EXP-183", "EXP-184", "EXP-185"],
+  "successor_reason": "EXP-185 localized the true-positive failure to an exact crop that contained the proposed piano bbox but lacked sufficient object context. ShuangYi confirmed expanding each bbox side by 25% of bbox width/height, clipped to image bounds, without adding route or full-frame context.",
+  "fixed_frames": [
+    {
+      "case": "known_negative",
+      "path": "artifacts/runs/exp179-u01-ep1056-mechanism/images/1056/waypoints/waypoint_03_step0128/left_090deg.png",
+      "png_sha256": "aed7993b9fd32582bc70154ac838138810ad596f3c80f80aa69d03cb489165f6",
+      "landmark": "fireplace",
+      "search_region": "route-terminal local area",
+      "heading_sector": "left"
+    },
+    {
+      "case": "known_positive",
+      "path": "artifacts/runs/exp175-u03-ep432-mechanism/images/432/waypoints/waypoint_03_step0137/right_270deg.png",
+      "png_sha256": "929bdd65d48f94573833f398e289e36749e305bceaed7a96e45a0691a7d7d33a",
+      "landmark": "piano",
+      "search_region": "current room",
+      "heading_sector": "right"
+    }
+  ],
+  "model": "qwen3-vl-32b-instruct",
+  "design": {"fixed_frames": 2, "replicates": 1, "maximum_model_calls": 8, "padding_fraction_per_side": 0.25, "order": ["known_negative", "known_positive"]},
+  "competing_hypotheses": {
+    "H1": "The padded crop rejects the absent fireplace and confirms the visible piano.",
+    "H2": "Padding restores piano recall but also authorizes the fireplace hallucination.",
+    "H3": "The piano remains rejected, so padding does not repair recall.",
+    "H4": "Operational failure prevents interpretation."
+  },
+  "primary_outcome": "Pass requires known-negative unknown_ambiguous without positive authority and known-positive confirmed with positive authority under one code snapshot.",
+  "code_snapshot": {
+    "files": ["eval_scripts/run_exp186.py", "vlnce_baselines/evidence/atomic_landmark_observation.py", "vlnce_baselines/injection/landmark_not_observed_detector.py", "vlnce_baselines/evidence/legacy_adapter.py", "vlnce_baselines/evidence/landmark_belief_assessor.py", "vlnce_baselines/lavira_main.py", "vlnce_baselines/utils/prompts.py"],
+    "sha256": "fb1fc83bfd899bd3b3adf50fc9f4aaed2a07d75de79689d9d0e0296084bd8a65"
+  },
+  "execution": {"host": "local", "owner": "mis-vln-codex-night.service"},
+  "resource_envelope": {"gpu": "none", "api": "at most eight VA calls across two fixed frames", "runs": 1, "maximum_technical_retries": 0, "maximum_concurrent_runs": 1, "estimated_wall_time_minutes": 8},
+  "stopping_rule": "Run the fixed negative then fixed positive once; fail closed on either authority gate, drift, API failure, artifact collision, or deadline. Never retry or tune under EXP-186.",
+  "command": ".venv/bin/python -m eval_scripts.run_exp186 --artifacts-dir artifacts",
+  "maximum_claim": "A pass establishes one paired fixed-frame negative/positive control for 25% padded crop verification only; it does not establish population precision/recall, navigation lifecycle correctness, system effectiveness, or generalization."
+}

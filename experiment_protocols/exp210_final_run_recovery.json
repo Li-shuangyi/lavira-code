@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-210",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "precommitted_at": "2026-09-03T09:15:00+08:00",
+  "title": "EXP-209 final-Run timeout recovery",
+  "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp210 --artifacts-dir artifacts",
+  "coordinator_snapshot_sha256": "068a97de5e1d29901dd2c01a889bc42160b6285d43c1bd79e8b4003686f0d4fb",
+  "immutable_completed_sources_sha256": "7471cfc750b194c526738d5e82ee818ec4c85c6e2545e83ac85ab9e9bd0b9b05",
+  "overrides": {
+    "protocol_id": "EXP-210",
+    "status": "precommitted",
+    "precommitted_at": "2026-09-03T09:15:00+08:00",
+    "title": "EXP-209 final-Run timeout recovery",
+    "successor_reason": "EXP-209 completed unit-30 mechanism and normal, validating the stale-arrival repair, but the supervisor's misconfigured wall-clock deadline killed injected before episode_end. Inherit exactly 89 valid Runs read-only and execute only unit-30 injected under a fresh identity with no wall-clock deadline.",
+    "aggregate_module": "eval_scripts.aggregate_exp210",
+    "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp210 --artifacts-dir artifacts",
+    "stopping_rule": "Revalidate and inherit exactly 89 accepted integrity-valid terminal Runs; execute exactly one missing Run under EXP-210. No retry and no wall-clock deadline. Stop only on completion or a registered failure/integrity condition.",
+    "claim_boundary": "Technical timeout recovery only; all scientific semantics and the EXP-209 claim boundary remain unchanged.",
+    "resource_envelope": {
+      "gpu": "one local physical GPU 0 owned by mis-vln-codex-night.service",
+      "api": "1 missing independently initialized Run; 89 accepted Runs reused read-only",
+      "runs": 1,
+      "inherited_complete_runs": 89,
+      "maximum_technical_retries": 0,
+      "maximum_environment_steps_per_run": 500,
+      "maximum_concurrent_runs": 1,
+      "estimated_wall_time_hours": 1,
+      "absolute_deadline_hours": null
+    }
+  },
+  "excluded_incomplete_run": "exp209-u30-ep439-injected",
+  "stopping_rule": "89 immutable accepted Runs plus 1 fresh EXP-210 Run; no retry or wall-clock deadline.",
+  "resource_envelope": {"max_gpu_hours": 8, "max_concurrent_runs": 1, "new_runs": 1},
+  "maximum_claim": "Directional full-system effect on the frozen RGB-audited cohort only.",
+  "claim_boundary": "Technical continuation of EXP-209."
+}

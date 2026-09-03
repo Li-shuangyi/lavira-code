@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-184",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "controlled_fixed_frame_live_model_gate",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-29T09:53:00+08:00",
+  "title": "Crop-verified known-positive piano control",
+  "research_question": "After rejecting the EXP-182 hallucinated fireplace bbox, can the same three-stage authority chain still authorize a clearly visible piano?",
+  "source_protocols": ["EXP-175", "EXP-183"],
+  "successor_reason": "EXP-183 closed the registered false-positive frame but does not exclude an always-rejecting crop verifier. This fixed positive control uses the EXP-175 ep432 step137 right frame whose left side visibly contains a piano and whose historical atomic judge returned observed.",
+  "fixed_frame": {
+    "path": "artifacts/runs/exp175-u03-ep432-mechanism/images/432/waypoints/waypoint_03_step0137/right_270deg.png",
+    "png_sha256": "929bdd65d48f94573833f398e289e36749e305bceaed7a96e45a0691a7d7d33a",
+    "episode_id": "432",
+    "source_step": 137,
+    "landmark": "piano",
+    "search_region": "current room",
+    "heading_sector": "right"
+  },
+  "model": "qwen3-vl-32b-instruct",
+  "temperature": 0,
+  "design": {
+    "fixed_frames": 1,
+    "replicates": 1,
+    "maximum_model_calls": 4,
+    "positive_authority": "classifier observed plus valid same-frame exact-label bbox plus context-isolated crop confirmed"
+  },
+  "competing_hypotheses": {
+    "H1": "The clearly visible piano passes all three positive stages and retains same-frame provenance.",
+    "H2": "The crop verifier rejects or cannot confirm the true piano, exposing a recall regression.",
+    "H3": "Operational failure prevents interpretation."
+  },
+  "primary_outcome": "Pass requires authoritative positive, crop confirmation, valid bbox, and same-frame provenance.",
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/run_exp184.py",
+      "vlnce_baselines/evidence/atomic_landmark_observation.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py",
+      "vlnce_baselines/evidence/legacy_adapter.py",
+      "vlnce_baselines/evidence/landmark_belief_assessor.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/utils/prompts.py"
+    ],
+    "sha256": "7362530367c888ca2c3c79875d48acc5b6136ccb58fbe1f86c3f8163f65e6949"
+  },
+  "execution": {"host": "local", "owner": "mis-vln-codex-night.service"},
+  "resource_envelope": {
+    "gpu": "none",
+    "api": "one classifier with one possible token repair, one conditional bbox call, and one conditional crop verification call",
+    "runs": 1,
+    "maximum_technical_retries": 0,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_minutes": 5
+  },
+  "stopping_rule": "Execute once and stop on missed authoritative positive, drift, API failure, artifact collision, or deadline. Never retry or tune under EXP-184.",
+  "command": ".venv/bin/python -m eval_scripts.run_exp184 --artifacts-dir artifacts",
+  "maximum_claim": "A pass establishes one known-positive complement to the EXP-183 known-negative result; it does not establish population precision/recall, navigation lifecycle correctness, system effectiveness, or generalization."
+}

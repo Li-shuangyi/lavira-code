@@ -277,6 +277,12 @@ class DialogueStopRequeryIntegrationTest(unittest.TestCase):
                 "vision_frame",
                 location,
                 positive_grounded=True,
+                positive_grounding={
+                    "landmark_label": "red sofa",
+                    "landmark_bbox_2d": [100, 100, 300, 300],
+                    "source_image_sha256": "a" * 64,
+                    "positive_semantically_verified": True,
+                },
             )
         trainer.landmark_not_observed_detector = detector
         trainer.landmark_mismatch_opportunity_recorded = True
@@ -333,6 +339,12 @@ class DialogueStopRequeryIntegrationTest(unittest.TestCase):
             "waypoint-5",
             True,
             positive_grounded=True,
+            positive_grounding={
+                "landmark_label": "red sofa",
+                "landmark_bbox_2d": [100, 100, 300, 300],
+                "source_image_sha256": "b" * 64,
+                "positive_semantically_verified": True,
+            },
         )
 
         self.assertTrue(observation.newly_conflicting)

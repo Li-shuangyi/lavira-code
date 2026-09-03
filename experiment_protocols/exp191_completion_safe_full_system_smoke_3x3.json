@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-191",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-29T18:53:30+08:00",
+  "title": "Completion-safe dual-view full-system smoke 3x3",
+  "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp191 --artifacts-dir artifacts",
+  "overrides": {
+    "protocol_id": "EXP-191",
+    "status": "precommitted",
+    "precommitted_at": "2026-08-29T18:53:30+08:00",
+    "title": "Completion-safe dual-view full-system smoke 3x3",
+    "successor_reason": "EXP-190 was operationally incomplete only because its two-hour supervisor deadline stopped ep1301 normal and prevented ep1301 injected. Run a fully fresh 3x3 to avoid mixed-source inference. Preserve the EXP-190 cohort, conditions, model, code behavior, metrics, thresholds, gates, order and concurrency; change only experiment identity, source snapshot and a completion-safe supervision envelope.",
+    "aggregate_module": "eval_scripts.aggregate_exp191",
+    "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp191 --artifacts-dir artifacts",
+    "maximum_claim": "Passing supports a directional three-unit full-system signal and lifecycle integrity only; it does not establish population effectiveness, statistical significance, robustness or production readiness.",
+    "stopping_rule": "Run exactly nine fresh Runs: normal, injected and mechanism for ep1056, ep655 and ep1301. Stop naturally after all nine operational terminal records, or fail closed on injection validity, state isolation, treatment, authority, visual delivery, conditional Ask, spatial STOP, smoke-effect, API/GPU failure, or the outer supervisor safety bound. One fresh-ID retry only for API/GPU operational incompleteness.",
+    "resource_envelope": {
+      "gpu": "one idle local physical GPU 0, owned from launch by mis-vln-codex-night.service",
+      "api": "at most two concurrent independently-started Runs",
+      "runs": 9,
+      "maximum_technical_retries": 1,
+      "maximum_environment_steps_per_run": 500,
+      "maximum_concurrent_runs": 2,
+      "estimated_wall_time_hours": 3,
+      "absolute_deadline_hours": 8
+    },
+    "claim_boundary": "Fresh three-unit smoke only. No population, statistical, repeatability, robustness, production or large-experiment claim. The eight-hour value is an outer safety bound, not an experimental stopping criterion.",
+    "code_snapshot": {
+      "files": ["eval_scripts/aggregate_exp087.py","eval_scripts/aggregate_exp170.py","eval_scripts/aggregate_exp171.py","eval_scripts/aggregate_exp172.py","eval_scripts/aggregate_exp173.py","eval_scripts/aggregate_exp174.py","eval_scripts/aggregate_exp175.py","eval_scripts/aggregate_exp179.py","eval_scripts/aggregate_exp190.py","eval_scripts/debug_r2r_episode.sh","eval_scripts/run_exp037.py","eval_scripts/run_exp072.py","eval_scripts/run_exp087.py","eval_scripts/run_exp166.py","eval_scripts/run_exp170.py","eval_scripts/run_exp171.py","eval_scripts/run_exp172.py","eval_scripts/run_exp173.py","eval_scripts/run_exp174.py","eval_scripts/run_exp175.py","eval_scripts/run_exp179.py","eval_scripts/run_exp190.py","eval_scripts/treatment_contract.py","run_mp.py","vlnce_baselines/config/default.py","vlnce_baselines/lavira_main.py","vlnce_baselines/control/state_model.py","vlnce_baselines/control/state_reducers.py","vlnce_baselines/control/task_state.py","vlnce_baselines/evidence/atomic_landmark_observation.py","vlnce_baselines/evidence/contracts.py","vlnce_baselines/evidence/envelope_builder.py","vlnce_baselines/evidence/goal_region_geometry.py","vlnce_baselines/evidence/landmark_belief_assessor.py","vlnce_baselines/evidence/landmark_context_evidence.py","vlnce_baselines/evidence/terminal_stop_policy.py","vlnce_baselines/injection/landmark_not_observed_detector.py","vlnce_baselines/utils/prompts.py","vlnce_baselines/workflows/recovery_execution_workflow.py","vlnce_baselines/workflows/terminal_stop_enforcement_workflow.py","vlnce_baselines/workflows/terminal_stop_runtime_projection.py","vlnce_baselines/workflows/visual_reobservation_workflow.py","eval_scripts/aggregate_exp191.py","eval_scripts/run_exp191.py"],
+      "sha256": "c40bcf0c7bcdac6ebb26d15017f6811ebccd6d35df28bb59c9109724f22c8f43"
+    }
+  },
+  "stopping_rule": "Run exactly nine fresh Runs: normal, injected and mechanism for ep1056, ep655 and ep1301. Stop naturally after all nine operational terminal records, or fail closed on injection validity, state isolation, treatment, authority, visual delivery, conditional Ask, spatial STOP, smoke-effect, API/GPU failure, or the outer supervisor safety bound. One fresh-ID retry only for API/GPU operational incompleteness.",
+  "resource_envelope": {
+    "max_gpu_hours": 8,
+    "max_concurrent_runs": 2
+  },
+  "maximum_claim": "Passing supports a directional three-unit full-system signal and lifecycle integrity only; it does not establish population effectiveness, statistical significance, robustness or production readiness.",
+  "claim_boundary": "Fresh three-unit smoke only. No population, statistical, repeatability, robustness, production or large-experiment claim. The eight-hour value is an outer safety bound, not an experimental stopping criterion."
+}

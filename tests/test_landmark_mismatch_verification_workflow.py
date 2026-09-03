@@ -34,6 +34,12 @@ class LandmarkMismatchVerificationWorkflowTest(unittest.TestCase):
                 "vision_frame",
                 location,
                 positive_grounded=True,
+                positive_grounding={
+                    "landmark_label": "red sofa",
+                    "landmark_bbox_2d": [100, 100, 300, 300],
+                    "source_image_sha256": "a" * 64,
+                    "positive_semantically_verified": True,
+                },
             )
         workflow = LandmarkMismatchVerificationWorkflow(detector)
 

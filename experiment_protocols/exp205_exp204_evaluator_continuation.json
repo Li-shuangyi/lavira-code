@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-205",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-30T07:20:00+08:00",
+  "title": "EXP-204 evaluator-boundary continuation",
+  "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp205 --artifacts-dir artifacts",
+  "coordinator_snapshot_sha256": "b2546b713862aeed39f6793c1e190a63f6eabdf94e4a20ba6925c481f6ed3b93",
+  "immutable_exp204_unit1": {
+    "summary_sha256": "d9badbc12f86ba104722f4a523692eb58e104a08f62f49e3117328c96d745aa2",
+    "trace_sha256": {
+      "normal": "f6de28a28f9081bd8df10b1ab6257f2ea5f780c5533672ec12ef760b6d9339e0",
+      "injected": "dad40c42229e5329e88e8863a1d36c51646fd50ec92677613a7486cbe8ae507f",
+      "mechanism": "151d93c4efb5a6cbe0065e129fb8a2fe263bbac8523a75e5b75930ac212cacd0"
+    }
+  },
+  "overrides": {
+    "protocol_id": "EXP-205",
+    "status": "precommitted",
+    "precommitted_at": "2026-08-30T07:20:00+08:00",
+    "title": "EXP-204 evaluator-boundary continuation",
+    "successor_reason": "EXP-204 completed unit 1 with three operational Runs, valid isolation/treatment/authority, and mechanism Success=1. Its aggregate alone failed because inherited mechanism_audit coupled replacement_stop_executed into conditional Ask authorization despite zero STOP opportunity and a separately valid conditional terminal audit. Reuse the three immutable Runs, remove only that cross-layer evaluator composition, and execute units 2-30 under unchanged scientific semantics.",
+    "aggregate_module": "eval_scripts.aggregate_exp205",
+    "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp205 --artifacts-dir artifacts",
+    "primary_outcome": "Unchanged from EXP-204: on 30 complete paired units quantify normal minus injected harm, mechanism minus injected recovery, and the normal minus mechanism gap.",
+    "stopping_rule": "Reuse immutable EXP-204 unit 1 and execute exactly the remaining 87 fresh condition Runs. Stop scientifically only on completion or a registered source/config/state/treatment/authority/integrity failure. STOP authority is conditional on a STOP opportunity and is not part of Ask authorization. Navigation failure or absence of Ask/STOP opportunity is an outcome and continues. One experiment-wide fresh-ID retry remains limited to API/GPU operational incompleteness.",
+    "maximum_claim": "Identical to EXP-204: directional complete-system recovery on the frozen RGB-audited cohort only; no significance, broad generalization, robustness or production claim.",
+    "claim_boundary": "Evaluator-only continuation. No runtime, cohort, condition, metric, threshold, recovery, Ask, Canonical, navigation or STOP semantics changed; elapsed time is not a scientific stopping rule."
+  },
+  "stopping_rule": "Three frozen/reused Runs plus 87 new Runs; scientific stopping is completion or a registered fail-closed integrity gate, never elapsed wall time.",
+  "resource_envelope": {"max_gpu_hours": 168, "max_concurrent_runs": 1},
+  "maximum_claim": "Directional full-system effect on the frozen RGB-audited cohort only.",
+  "claim_boundary": "Evaluator-only continuation of EXP-204."
+}

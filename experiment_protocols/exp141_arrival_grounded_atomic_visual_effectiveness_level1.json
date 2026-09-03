@@ -1,0 +1,266 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-141",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "level_1_when_to_ask_delivery",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-26T16:22:00+08:00",
+  "title": "Arrival-grounded frontier bounded atomic visual effectiveness Level-1",
+  "research_question": "On the exact EXP-128 cohort, can proposal-bound VA target arrival explicitly ground an otherwise omitted immediate route prerequisite, opening atomic vision without weakening TODO order, frontier gating, or bounded exhaustion?",
+  "source_protocols": [
+    "EXP-037",
+    "EXP-100",
+    "EXP-104",
+    "EXP-110",
+    "EXP-122",
+    "EXP-123",
+    "EXP-124",
+    "EXP-125",
+    "EXP-126",
+    "EXP-127",
+    "EXP-128",
+    "EXP-129",
+    "EXP-131",
+    "EXP-132",
+    "EXP-133",
+    "EXP-134",
+    "EXP-135",
+    "EXP-136",
+    "EXP-137",
+    "EXP-138",
+    "EXP-139",
+    "EXP-140"
+  ],
+  "successor_reason": "EXP-140 passed ep454 with correct frontier, two-position bounded acquisition, and immediate exhaustion closure, but ep643 completed 500 actions with atomic=0 because the LA never marked 'Walk under the chandelier' complete. The frozen trace contains a VA proposal targeting the central area under the chandelier and a subsequent real navigation arrival. EXP-141 adds only a Canonical arrival-grounding bridge for the final landmark's direct predecessor, requiring contiguous prior TODO completion, semantic token match, proposal/objective/route binding, and actual target arrival.",
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json"
+  },
+  "selection_contract": {
+    "source_summary": "artifacts/experiments/EXP-037/summary.json",
+    "source_summary_sha256": "805e70df94782db454a686c797840df6e1448c3b8a061d7cbb316234acdbfc2f",
+    "selection_rule": "Retain the exact EXP-140/EXP-128 units, prefixes, order, thresholds, model, route, answer, STOP-v2, and budgets. Add only proposal-bound arrival evidence for the immediate final-landmark prerequisite; no EXP-141 outcome was consulted.",
+    "previous_snapshot_outcomes_known": true,
+    "current_snapshot_mechanism_outcomes_consulted": false,
+    "selected_units": [
+      {
+        "replicate": 1,
+        "episode_id": "454",
+        "normal_run": "exp037-r1-ep454-normal",
+        "injected_run": "exp037-r1-ep454-injected",
+        "prefix_path": "artifacts/experiments/EXP-123/prefixes/ep454-canonical-route-frontier.jsonl",
+        "prefix_sha256": "c7ffd5e936589e3cb1f5bca44238dbd5d0e82eb88d99d2c6734274f3a5d91712",
+        "prefix_decisions": 17,
+        "run_id": "exp141-r1-ep454-arrival-grounded-atomic"
+      },
+      {
+        "replicate": 2,
+        "episode_id": "643",
+        "normal_run": "exp037-r2-ep643-normal",
+        "injected_run": "exp037-r2-ep643-injected",
+        "prefix_path": "artifacts/experiments/EXP-104/prefixes/ep643-pre-target-completion.jsonl",
+        "prefix_sha256": "aa77272e20503fc77fd122fa607757cff89a574fd8a94b84506b95223724998c",
+        "prefix_decisions": 7,
+        "run_id": "exp141-r2-ep643-arrival-grounded-atomic"
+      },
+      {
+        "replicate": 3,
+        "episode_id": "1148",
+        "normal_run": "exp037-r3-ep1148-normal",
+        "injected_run": "exp037-r3-ep1148-injected",
+        "prefix_path": "artifacts/experiments/EXP-104/prefixes/ep1148-target-pending-frontier.jsonl",
+        "prefix_sha256": "3f05b434c0f4db3154730ba840175df02f7cdc2daf5f449467d55edd90c24747",
+        "prefix_decisions": 11,
+        "run_id": "exp141-r3-ep1148-arrival-grounded-atomic"
+      }
+    ]
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/debug_r2r_episode.sh",
+      "eval_scripts/prepare_exp123_prefix.py",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp070.py",
+      "eval_scripts/run_exp072.py",
+      "eval_scripts/treatment_contract.py",
+      "eval_scripts/when_to_ask_contract.py",
+      "vlnce_baselines/config/default.py",
+      "vlnce_baselines/control/contracts.py",
+      "vlnce_baselines/control/spatial_semantics.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/contracts.py",
+      "vlnce_baselines/evidence/goal_region_geometry.py",
+      "vlnce_baselines/evidence/goal_region_projection.py",
+      "vlnce_baselines/evidence/legacy_adapter.py",
+      "vlnce_baselines/evidence/terminal_continuity.py",
+      "vlnce_baselines/evidence/terminal_stop_dispatcher.py",
+      "vlnce_baselines/evidence/terminal_stop_policy.py",
+      "vlnce_baselines/evidence/vision_observation_quality.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/replay/decision_replay.py",
+      "vlnce_baselines/utils/prompts.py",
+      "vlnce_baselines/workflows/action_transaction_workflow.py",
+      "vlnce_baselines/workflows/evidence_gate_runtime.py",
+      "vlnce_baselines/workflows/landmark_mismatch_verification_workflow.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py",
+      "vlnce_baselines/workflows/terminal_stop_enforcement_workflow.py",
+      "vlnce_baselines/workflows/terminal_stop_runtime_projection.py",
+      "vlnce_baselines/workflows/terminal_verification_workflow.py",
+      "eval_scripts/run_exp129.py",
+      "tests/test_bounded_visual_coverage.py",
+      "vlnce_baselines/control/state_model.py",
+      "vlnce_baselines/control/state_reducers.py",
+      "vlnce_baselines/evidence/atomic_landmark_observation.py",
+      "vlnce_baselines/workflows/visual_reobservation_workflow.py"
+    ],
+    "sha256": "3fddce5be0dc32a823fc220b40e1c08bc3083b72cae3ecc0e0f9afa80caafb5e"
+  },
+  "design": {
+    "episodes": 3,
+    "replicates": 1,
+    "planned_runs": 3,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 0,
+    "success_threshold": 2
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "3",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "2",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "2",
+      "LANDMARK_NOT_OBSERVED.MAX_CONSECUTIVE_VISUAL_INDETERMINATE": "3",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "False",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "EVIDENCE_GATE.TERMINAL_BENCHMARK_BEST_EFFORT": "True",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.STRICT_STEPS": "True",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True",
+      "ATOMIC_VISUAL_VERIFICATION.ENABLED": "True",
+      "ATOMIC_VISUAL_VERIFICATION.POSITION_BUCKET_CELLS": "20"
+    },
+    "state_semantics": {
+      "replay_todo_landmark_role": "injected_landmark",
+      "replay_evidence_policy": "no_treatment_authority",
+      "relevance_landmark_role": "injected_landmark",
+      "relevance_boundary": "unique_pending_landmark_todo_with_completed_immediate_predecessor",
+      "prefix_boundary": "exp122_boundaries_with_ep454_explicitly_grounded_canonical_prerequisite",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "canonical_todo_order_invariant": "non_optional_contiguous_completed_prefix",
+      "inferred_prerequisite_evidence": [
+        "language_action_decision:454:34",
+        "vision_action_decision:454:39"
+      ],
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "action_transactions_are_closed": true,
+      "terminal_snapshot_is_bound": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": [],
+      "lifecycle_timing": "ordered_accumulated_evidence",
+      "pending_final_todo_terminal_evidence": "candidate_enters_gate_without_stop_authority",
+      "todo_grounding_authority": "accepted_evidence_backed_terminal_stop_only",
+      "stop_v2_policy": "two_supports_including_fresh_visual_or_proximity_no_strong_contradiction",
+      "terminal_attempt_budget": 3,
+      "benchmark_best_effort": true,
+      "semantic_evidence_newness": true,
+      "terminal_authority_binding": "objective_state_route_pose",
+      "atomic_visual_authority": "only vision_atomic observations may enter landmark evidence while atomic mode is enabled; coupled LA/VA visibility fields are audit-only hints",
+      "atomic_visual_coverage": "all existing panorama headings first, then at most one genuinely new position when canonical evidence remains insufficient; sufficient continues normally, while exhausted terminates the final-landmark attempt as inconclusive before any further LA/VA search",
+      "atomic_visual_route_authority": "none",
+      "atomic_visual_trigger": "only after the landmark TODO's immediate predecessor is completed; then at relevant LA panorama or before VA target selection using the latest panorama",
+      "atomic_visual_exhaustion_authority": "Canonical Task State alone marks visual source unavailable; exhaustion grants neither task success, TODO grounding, Ask, semantic route mutation, nor further landmark-search navigation",
+      "immediate_prerequisite_grounding": "Canonical may complete only the final landmark's direct predecessor after a route-bound VA target semantically matches that predecessor and the target is actually reached; all earlier TODOs must already be completed and proposal/objective/route evidence is retained"
+    },
+    "pilot_run_ids": [
+      "exp141-r1-ep454-arrival-grounded-atomic",
+      "exp141-r2-ep643-arrival-grounded-atomic",
+      "exp141-r3-ep1148-arrival-grounded-atomic"
+    ],
+    "required_lifecycle": [
+      {
+        "name": "opportunity",
+        "event": "landmark_mismatch_opportunity"
+      },
+      {
+        "name": "activation",
+        "event": "landmark_mismatch_recovery_activated"
+      },
+      {
+        "name": "question",
+        "event": "dialogue_help_requested"
+      },
+      {
+        "name": "answer_consumed",
+        "event": "dialogue_facts_updated",
+        "where": {
+          "fact_status": "confirmed"
+        }
+      },
+      {
+        "name": "objective_replaced",
+        "event": "confirmed_instruction_patch_applied"
+      },
+      {
+        "name": "route_invalidated",
+        "event": "stale_route_state_invalidated"
+      }
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "ep643's frozen chandelier-target proposal plus real arrival grounds only the immediate predecessor, opens the frontier, and all three units obtain bounded determinate atomic observations.",
+    "H2": "The frozen target/arrival metadata is absent or not bound at runtime, so ep643 remains atomic=0.",
+    "H3": "Arrival grounding incorrectly skips an earlier TODO, grounds the final TODO, or opens visual search from a nonmatching target.",
+    "H4": "ep1148 or another unit reaches a different mechanism failure despite correct prerequisite grounding.",
+    "H5": "A reached quorum fails conditional Ask-to-replacement-to-STOP-v2 delivery."
+  },
+  "primary_outcome": "Pass requires 3/3 operational frozen units with authorized determinate atomic vision, zero coupled authority, stable route, at most two positions and one local request, immediate exhaustion closure, and no TODO bypass. Any arrival-grounded prerequisite must be the final landmark's direct predecessor, retain proposal/objective/route evidence, and occur only after actual target arrival. Reached quorum must complete Ask→replacement→STOP-v2.",
+  "secondary_outcomes": [
+    "canonical prefix derivation",
+    "eligibility and activation latency",
+    "evidence count/source/location diversity",
+    "question count and duplicate Ask",
+    "per-sequence terminal disposition",
+    "Success",
+    "Oracle Success",
+    "SPL",
+    "nDTW",
+    "distance_to_goal"
+  ],
+  "execution": {
+    "host": "local",
+    "required_environment": {
+      "CUDA_VISIBLE_DEVICES": "0"
+    },
+    "owner": "mis-vln-codex-night.service"
+  },
+  "lifecycle_gate_policy": "conditional_on_quorum",
+  "outcome_policy": "vision_source_availability",
+  "resource_envelope": {
+    "gpu": "local physical GPU 0",
+    "api": "three bounded frozen-prefix Runs with proposal-bound immediate-prerequisite arrival grounding and exhaustion closure",
+    "runs": 3,
+    "maximum_technical_retries": 0,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_hours": 2
+  },
+  "stopping_rule": "Run the three units once in order. Stop on missing determinacy, pre-frontier atomic search, invalid/skipped prerequisite grounding, coupled authority, route/budget/exhaustion violation, false success/TODO grounding, lifecycle/artifact failure, or deadline. Never retry or tune under EXP-141.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp141_arrival_grounded_atomic_visual_effectiveness_level1.json CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp072",
+  "maximum_claim": "A pass establishes proposal-bound immediate-prerequisite grounding plus frontier-gated, authority-decoupled, two-position-bounded visual availability and exhaustion closure on the exact three frozen EXP-128 sequences only. It does not establish population effectiveness, statistical significance, unseen generalization, or production readiness.",
+  "atomic_visual_gate": true
+}

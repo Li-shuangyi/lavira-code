@@ -1,0 +1,234 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-134",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "level_1_when_to_ask_delivery",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-26T15:05:00+08:00",
+  "title": "Artifact-isolated ep454 frozen-relevance atomic token integrated gate",
+  "research_question": "On the preserved EXP-130 ep454 trajectory frozen through the first relevant bathroom language decision, does the single-token atomic classifier produce determinate evidence while preserving authority, coverage, route, and conditional lifecycle gates?",
+  "source_protocols": [
+    "EXP-037",
+    "EXP-100",
+    "EXP-104",
+    "EXP-110",
+    "EXP-122",
+    "EXP-123",
+    "EXP-124",
+    "EXP-125",
+    "EXP-126",
+    "EXP-127",
+    "EXP-128",
+    "EXP-129",
+    "EXP-130",
+    "EXP-131",
+    "EXP-132",
+    "EXP-133"
+  ],
+  "successor_reason": "EXP-133 dry-run revealed that its immutable prefix occupied the runner-reserved EXP-133 experiment output root. EXP-134 reuses the exact prefix and hash from EXP-133 and changes only experiment/output identity and Run ID; code, model, 3/2/2, relevance boundary, budgets, gates, and claim ceiling are unchanged.",
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json"
+  },
+  "selection_contract": {
+    "source_summary": "artifacts/experiments/EXP-130/summary.json",
+    "source_summary_sha256": "6bef3a327cfa5289ee7f6f7f3c118018851fb3a1e5444e591adfbe73413ea358",
+    "selection_rule": "Reuse the exact EXP-133 frozen-relevance input after its pre-execution artifact namespace failure; change only output identity.",
+    "previous_snapshot_outcomes_known": true,
+    "current_snapshot_mechanism_outcomes_consulted": false,
+    "selected_units": [
+      {
+        "replicate": 1,
+        "episode_id": "454",
+        "normal_run": "exp037-r1-ep454-normal",
+        "injected_run": "exp037-r1-ep454-injected",
+        "prefix_path": "artifacts/experiments/EXP-133/inputs/ep454-through-relevance.jsonl",
+        "prefix_sha256": "6524cde67706fd60ef31183279305b6e713388fa728d9e47a8cca04954c3e066",
+        "prefix_decisions": 19,
+        "run_id": "exp134-r1-ep454-frozen-relevance-atomic-token"
+      }
+    ]
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/debug_r2r_episode.sh",
+      "eval_scripts/prepare_exp123_prefix.py",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp070.py",
+      "eval_scripts/run_exp072.py",
+      "eval_scripts/treatment_contract.py",
+      "eval_scripts/when_to_ask_contract.py",
+      "vlnce_baselines/config/default.py",
+      "vlnce_baselines/control/contracts.py",
+      "vlnce_baselines/control/spatial_semantics.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/contracts.py",
+      "vlnce_baselines/evidence/goal_region_geometry.py",
+      "vlnce_baselines/evidence/goal_region_projection.py",
+      "vlnce_baselines/evidence/legacy_adapter.py",
+      "vlnce_baselines/evidence/terminal_continuity.py",
+      "vlnce_baselines/evidence/terminal_stop_dispatcher.py",
+      "vlnce_baselines/evidence/terminal_stop_policy.py",
+      "vlnce_baselines/evidence/vision_observation_quality.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/replay/decision_replay.py",
+      "vlnce_baselines/utils/prompts.py",
+      "vlnce_baselines/workflows/action_transaction_workflow.py",
+      "vlnce_baselines/workflows/evidence_gate_runtime.py",
+      "vlnce_baselines/workflows/landmark_mismatch_verification_workflow.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py",
+      "vlnce_baselines/workflows/terminal_stop_enforcement_workflow.py",
+      "vlnce_baselines/workflows/terminal_stop_runtime_projection.py",
+      "vlnce_baselines/workflows/terminal_verification_workflow.py",
+      "eval_scripts/run_exp129.py",
+      "tests/test_bounded_visual_coverage.py",
+      "vlnce_baselines/control/state_model.py",
+      "vlnce_baselines/control/state_reducers.py",
+      "vlnce_baselines/evidence/atomic_landmark_observation.py",
+      "vlnce_baselines/workflows/visual_reobservation_workflow.py"
+    ],
+    "sha256": "402b204d5bc537e2bdce0cda4b87ceb392b712d48cbe075cebce7fe41dab410c"
+  },
+  "design": {
+    "episodes": 1,
+    "replicates": 1,
+    "planned_runs": 1,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 0,
+    "success_threshold": 1
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "3",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "2",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "2",
+      "LANDMARK_NOT_OBSERVED.MAX_CONSECUTIVE_VISUAL_INDETERMINATE": "3",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "False",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "EVIDENCE_GATE.TERMINAL_BENCHMARK_BEST_EFFORT": "True",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.STRICT_STEPS": "True",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True",
+      "ATOMIC_VISUAL_VERIFICATION.ENABLED": "True",
+      "ATOMIC_VISUAL_VERIFICATION.POSITION_BUCKET_CELLS": "20"
+    },
+    "state_semantics": {
+      "replay_todo_landmark_role": "injected_landmark",
+      "replay_evidence_policy": "no_treatment_authority",
+      "relevance_landmark_role": "injected_landmark",
+      "relevance_boundary": "unique_pending_landmark_todo_with_any_prior_route_item_completed",
+      "prefix_boundary": "exp122_boundaries_with_ep454_explicitly_grounded_canonical_prerequisite",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "canonical_todo_order_invariant": "non_optional_contiguous_completed_prefix",
+      "inferred_prerequisite_evidence": [
+        "language_action_decision:454:34",
+        "vision_action_decision:454:39"
+      ],
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "action_transactions_are_closed": true,
+      "terminal_snapshot_is_bound": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": [],
+      "lifecycle_timing": "ordered_accumulated_evidence",
+      "pending_final_todo_terminal_evidence": "candidate_enters_gate_without_stop_authority",
+      "todo_grounding_authority": "accepted_evidence_backed_terminal_stop_only",
+      "stop_v2_policy": "two_supports_including_fresh_visual_or_proximity_no_strong_contradiction",
+      "terminal_attempt_budget": 3,
+      "benchmark_best_effort": true,
+      "semantic_evidence_newness": true,
+      "terminal_authority_binding": "objective_state_route_pose",
+      "atomic_visual_authority": "exactly_one_of_four_classification_tokens; system owns all provenance",
+      "atomic_visual_coverage": "four_existing_panorama_headings_then_at_most_one_genuinely_new_position",
+      "atomic_visual_route_authority": "none"
+    },
+    "pilot_run_ids": [
+      "exp134-r1-ep454-frozen-relevance-atomic-token"
+    ],
+    "required_lifecycle": [
+      {
+        "name": "opportunity",
+        "event": "landmark_mismatch_opportunity"
+      },
+      {
+        "name": "activation",
+        "event": "landmark_mismatch_recovery_activated"
+      },
+      {
+        "name": "question",
+        "event": "dialogue_help_requested"
+      },
+      {
+        "name": "answer_consumed",
+        "event": "dialogue_facts_updated",
+        "where": {
+          "fact_status": "confirmed"
+        }
+      },
+      {
+        "name": "objective_replaced",
+        "event": "confirmed_instruction_patch_applied"
+      },
+      {
+        "name": "route_invalidated",
+        "event": "stale_route_state_invalidated"
+      }
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "The first relevant atomic call returns observed or not_observed and stops visual search immediately.",
+    "H2": "The token parses but remains unknown, requiring the bounded remaining panorama or one new position.",
+    "H3": "The live model still violates the four-token contract after one repair.",
+    "H4": "The frozen relevance decision fails to activate the atomic workflow or violates authority, route, lifecycle, or artifact gates."
+  },
+  "primary_outcome": "Pass requires one operational ep454 Run with at least one determinate atomic event, zero authority violations, at most two positions and one local request, stable route during atomic search, and unchanged conditional recovery semantics.",
+  "secondary_outcomes": [
+    "canonical prefix derivation",
+    "eligibility and activation latency",
+    "evidence count/source/location diversity",
+    "question count and duplicate Ask",
+    "per-sequence terminal disposition",
+    "Success",
+    "Oracle Success",
+    "SPL",
+    "nDTW",
+    "distance_to_goal"
+  ],
+  "execution": {
+    "host": "local",
+    "required_environment": {
+      "CUDA_VISIBLE_DEVICES": "0"
+    },
+    "owner": "mis-vln-codex-night.service"
+  },
+  "lifecycle_gate_policy": "conditional_on_quorum",
+  "outcome_policy": "vision_source_availability",
+  "resource_envelope": {
+    "gpu": "local physical GPU 0",
+    "api": "one bounded 500-step ep454 Run from a 19-decision frozen relevance prefix",
+    "runs": 1,
+    "maximum_technical_retries": 0,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_hours": 1
+  },
+  "stopping_rule": "Run the single frozen-relevance ep454 unit once. Stop on any source/configuration/replay/operational/token/determinacy/authority/coverage/route/lifecycle/artifact/deadline failure. Never retry or tune under EXP-134.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp134_artifact_isolated_ep454_atomic_token_gate.json CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp072",
+  "maximum_claim": "A pass establishes the single-token atomic workflow at one preserved live ep454 relevance boundary only. It does not establish three-sequence availability, Ask trigger quality, navigation benefit, globally optimal NBV, population effectiveness, or generalization.",
+  "atomic_visual_gate": true
+}

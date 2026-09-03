@@ -57,6 +57,11 @@ def load_run(protocol: dict, path: Path) -> dict | None:
             treatment = write_run_evaluation(protocol, path)
     activation = any(e.get("event") == "landmark_mismatch_recovery_activated" for e in events)
     conflict = any(e.get("event") == "landmark_observation" and e.get("conflicting") for e in events)
+    belief_snapshots = [
+        e for e in events if e.get("event") == "landmark_belief_snapshot_committed"
+    ]
+    questions = [e for e in events if e.get("event") == "dialogue_help_requested"]
+    ready_beliefs = sum(bool(e.get("ask_ready")) for e in belief_snapshots)
     return {
         "run_id": path.name,
         "unit_index": int(match.group("unit")),
@@ -75,7 +80,15 @@ def load_run(protocol: dict, path: Path) -> dict | None:
             "activation": activation,
             "conflict": conflict,
             "unresolved_conflict": conflict and not activation,
-            "question": any(e.get("event") == "dialogue_help_requested" for e in events),
+            "question": bool(questions),
+            "questions": len(questions),
+            "belief_snapshots": len(belief_snapshots),
+            "ready_belief_snapshots": ready_beliefs,
+            "belief_ask_mismatch": (
+                (ready_beliefs > 0 and len(questions) != 1)
+                or (ready_beliefs == 0 and len(questions) != 0)
+            ),
+            "duplicate_questions": max(0, len(questions) - 1),
             "answer_confirmed": any(e.get("event") == "dialogue_facts_updated" and e.get("fact_status") == "confirmed" for e in events),
             "objective_replaced": any(e.get("event") == "confirmed_instruction_patch_applied" for e in events),
             "route_invalidated": any(e.get("event") == "stale_route_state_invalidated" for e in events),
@@ -119,6 +132,8 @@ def main() -> None:
     complete_units = [unit for unit in units.values() if set(unit) == set(CONDITIONS)]
     wins = sum(unit["mechanism"]["metrics"]["success"] > unit["injected"]["metrics"]["success"] for unit in complete_units)
     losses = sum(unit["mechanism"]["metrics"]["success"] < unit["injected"]["metrics"]["success"] for unit in complete_units)
+    injection_harm = sum(unit["normal"]["metrics"]["success"] > unit["injected"]["metrics"]["success"] for unit in complete_units)
+    injection_improvements = sum(unit["normal"]["metrics"]["success"] < unit["injected"]["metrics"]["success"] for unit in complete_units)
     mechanism = [record for record in records if record["condition"] == "mechanism"]
     authority_violations = sum(record["lifecycle"]["authority_violations"] for record in records)
     treatment_invalid = [
@@ -156,12 +171,27 @@ def main() -> None:
                 for unit in complete_units
             ),
         },
+        "paired_normal_vs_injected": {
+            "normal_wins": injection_harm,
+            "injected_wins": injection_improvements,
+            "ties": len(complete_units) - injection_harm - injection_improvements,
+            "success_difference": sum(
+                unit["normal"]["metrics"]["success"] - unit["injected"]["metrics"]["success"]
+                for unit in complete_units
+            ),
+        },
+        "normal_minus_mechanism_success_gap": (
+            condition_summary["normal"]["successes"]
+            - condition_summary["mechanism"]["successes"]
+        ),
         "mechanism_lifecycle": {
             key: sum(record["lifecycle"][key] for record in mechanism)
             for key in (
                 "opportunity", "activation", "question", "answer_confirmed",
                 "objective_replaced", "route_invalidated", "conflict",
-                "unresolved_conflict",
+                "unresolved_conflict", "questions", "belief_snapshots",
+                "ready_belief_snapshots", "belief_ask_mismatch",
+                "duplicate_questions",
             )
         },
         "integrity": {
@@ -193,6 +223,7 @@ def main() -> None:
         for key in (
             "status", "verdict", "canonical_runs", "complete_paired_units",
             "condition_summary", "paired_mechanism_vs_injected",
+            "paired_normal_vs_injected", "normal_minus_mechanism_success_gap",
             "mechanism_lifecycle", "integrity",
         )
     }, indent=2))

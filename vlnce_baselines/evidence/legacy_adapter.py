@@ -173,6 +173,13 @@ class LegacyDecisionAdapter:
         visibility = getattr(observation.visibility, "value", None)
         if not relevant or visibility not in {"observed", "not_observed"}:
             return None
+        positive_grounded = bool(
+            visibility == "observed"
+            and getattr(observation, "positive_grounded", False)
+            and getattr(observation, "positive_grounding", None)
+        )
+        if visibility == "observed" and not positive_grounded:
+            return None
         relation = (
             EvidenceRelation.SUPPORTS
             if visibility == "observed"
@@ -197,11 +204,22 @@ class LegacyDecisionAdapter:
             },
             relation=relation,
             status=EvidenceStatus.PROVISIONAL,
-            observation={"visibility": visibility},
+            observation={
+                "visibility": visibility,
+                "positive_grounded": positive_grounded,
+                "positive_quorum_met": bool(
+                    getattr(observation, "positive_quorum_met", False)
+                ),
+            },
             provenance={
                 "legacy_event": "landmark_observation",
                 "source": source,
                 "location_id": location_id,
+                **(
+                    dict(observation.positive_grounding)
+                    if positive_grounded
+                    else {}
+                ),
             },
         )
 

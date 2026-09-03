@@ -7,6 +7,15 @@ from vlnce_baselines.injection.landmark_not_observed_detector import (
     landmark_observation_has_treatment_authority,
     landmark_observation_is_relevant,
 )
+
+
+def grounded_positive():
+    return {
+        "landmark_label": "red sofa",
+        "landmark_bbox_2d": [100, 100, 300, 300],
+        "source_image_sha256": "a" * 64,
+        "positive_semantically_verified": True,
+    }
 from vlnce_baselines.utils.prompts import (
     LA_PROMPT_BACKTRACK,
     LA_PROMPT_NO_BACKTRACK,
@@ -86,6 +95,7 @@ class LandmarkNotObservedDetectorTest(unittest.TestCase):
             "vision_frame",
             "waypoint-3",
             positive_grounded=True,
+            positive_grounding=grounded_positive(),
         )
 
         self.assertTrue(result.detected)
@@ -104,6 +114,20 @@ class LandmarkNotObservedDetectorTest(unittest.TestCase):
         self.assertEqual(result.positive_evidence_count, 0)
         self.assertFalse(result.positive_grounded)
 
+    def test_declared_grounding_without_valid_bbox_provenance_has_no_authority(self):
+        detector = LandmarkNotObservedDetector("red sofa")
+
+        result = detector.observe(
+            "observed",
+            "vision_frame",
+            "waypoint-1",
+            positive_grounded=True,
+            positive_grounding={"landmark_label": "red sofa"},
+        )
+
+        self.assertEqual(result.positive_evidence_count, 0)
+        self.assertFalse(result.positive_grounded)
+
     def test_conflicting_quorums_preserve_both_evidence_sets(self):
         detector = LandmarkNotObservedDetector("red sofa")
         detector.observe("not_observed", "language_panorama", "waypoint-1")
@@ -115,18 +139,21 @@ class LandmarkNotObservedDetectorTest(unittest.TestCase):
             "vision_frame",
             "waypoint-3",
             positive_grounded=True,
+            positive_grounding=grounded_positive(),
         )
         detector.observe(
             "observed",
             "vision_frame",
             "waypoint-4",
             positive_grounded=True,
+            positive_grounding=grounded_positive(),
         )
         result = detector.observe(
             "observed",
             "vision_frame",
             "waypoint-5",
             positive_grounded=True,
+            positive_grounding=grounded_positive(),
         )
 
         self.assertFalse(result.detected)
@@ -142,6 +169,7 @@ class LandmarkNotObservedDetectorTest(unittest.TestCase):
             "vision_frame",
             "waypoint-6",
             positive_grounded=True,
+            positive_grounding=grounded_positive(),
         )
         self.assertTrue(repeated.conflicting)
         self.assertFalse(repeated.newly_conflicting)

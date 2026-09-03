@@ -9,11 +9,88 @@ from vlnce_baselines.utils.prompts import (
     terminal_verification_action_is_valid,
     terminal_verification_la_commit_is_valid,
     terminal_verification_prompt_context,
+    todo_completion_claim_is_consistent,
 )
 from vlnce_baselines.evidence.contracts import TerminalVerificationRequest
 
 
 class TerminalEvidencePromptTest(unittest.TestCase):
+    def test_negated_todo_completion_is_not_a_commit_claim(self):
+        for reasoning in (
+            "No TODO items are completed yet.",
+            "None of the TODO items are complete.",
+            "The first TODO is not complete.",
+            "Nothing is done.",
+        ):
+            with self.subTest(reasoning=reasoning):
+                self.assertTrue(todo_completion_claim_is_consistent({
+                    "reasoning_todo": reasoning,
+                    "todo_updates": [],
+                }))
+
+    def test_affirmative_todo_completion_requires_structured_update(self):
+        for reasoning in (
+            "Items 0-1 are effectively completed.",
+            "The kitchen stage is complete.",
+        ):
+            with self.subTest(reasoning=reasoning):
+                self.assertFalse(todo_completion_claim_is_consistent({
+                    "reasoning_todo": reasoning,
+                    "todo_updates": [],
+                }))
+
+    def test_recap_of_already_completed_items_needs_no_new_update(self):
+        todos = [
+            {"content": "Exit the room", "status": "completed"},
+            {"content": "Turn left", "status": "completed"},
+            {"content": "Head toward the kitchen", "status": "pending"},
+        ]
+        self.assertTrue(todo_completion_claim_is_consistent(
+            {
+                "reasoning_todo": (
+                    "Items [0] 'Exit the room' and [1] 'Turn left' are "
+                    "effectively completed. I am working on [2]."
+                ),
+                "todo_updates": [],
+            },
+            current_todos=todos,
+        ))
+        self.assertTrue(todo_completion_claim_is_consistent(
+            {
+                "reasoning_todo": (
+                    "TODO item 0 is marked as completed in the list."
+                ),
+                "todo_updates": [],
+            },
+            current_todos=todos,
+        ))
+
+    def test_unbound_completion_prose_cannot_authorize_a_retry(self):
+        self.assertTrue(todo_completion_claim_is_consistent(
+            {
+                "reasoning_todo": "The approach stage is complete.",
+                "todo_updates": [],
+            },
+            current_todos=[{"content": "Exit room", "status": "pending"}],
+        ))
+
+    def test_referenced_pending_completion_requires_update(self):
+        todos = [
+            {"content": "Exit the room", "status": "completed"},
+            {"content": "Turn left", "status": "pending"},
+            {"content": "Head toward the kitchen", "status": "pending"},
+        ]
+        for reasoning in (
+            "Items 0-2 are effectively completed.",
+            "The 'Head toward the kitchen' step is complete.",
+            "TODO item 1 is marked as completed in the list.",
+        ):
+            with self.subTest(reasoning=reasoning):
+                self.assertFalse(todo_completion_claim_is_consistent(
+                    {"reasoning_todo": reasoning, "todo_updates": []},
+                    current_todos=todos,
+                ))
+
     def test_default_mode_adds_no_prompt_text(self):
         self.assertEqual(terminal_evidence_va_suffix(False), "")
 
@@ -163,6 +240,22 @@ class TerminalEvidencePromptTest(unittest.TestCase):
         )
         self.assertIn(
             "final TODO",
+            TERMINAL_VERIFICATION_TODO_CORRECTION,
+        )
+        self.assertIn(
+            "preserve action STOP",
+            TERMINAL_VERIFICATION_TODO_CORRECTION,
+        )
+        self.assertIn(
+            "complete required terminal_evidence object",
+            TERMINAL_VERIFICATION_TODO_CORRECTION,
+        )
+        self.assertIn(
+            "after every predecessor is complete",
+            TERMINAL_VERIFICATION_TODO_CORRECTION,
+        )
+        self.assertIn(
+            "Otherwise return action NAVIGATE",
             TERMINAL_VERIFICATION_TODO_CORRECTION,
         )
 

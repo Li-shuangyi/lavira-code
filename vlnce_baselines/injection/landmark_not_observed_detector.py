@@ -1,8 +1,31 @@
 """Fuse multi-source evidence that an injected landmark is not observed."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from enum import Enum
 from typing import Any, Dict, Iterable, Mapping, Optional, Set, Tuple
+
+
+def _valid_positive_grounding(
+    grounding: Optional[Mapping[str, Any]], landmark: str
+) -> bool:
+    if not isinstance(grounding, Mapping):
+        return False
+    if str(grounding.get("landmark_label", "")).strip().casefold() != landmark.casefold():
+        return False
+    if grounding.get("positive_semantically_verified") is not True:
+        return False
+    bbox = grounding.get("landmark_bbox_2d")
+    if not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
+        return False
+    if any(isinstance(value, bool) or not isinstance(value, (int, float)) for value in bbox):
+        return False
+    x1, y1, x2, y2 = bbox
+    if not (x1 < x2 and y1 < y2):
+        return False
+    image_sha = str(grounding.get("source_image_sha256", ""))
+    return len(image_sha) == 64 and all(
+        character in "0123456789abcdef" for character in image_sha.lower()
+    )
 
 
 class LandmarkVisibility(str, Enum):
@@ -50,6 +73,7 @@ class LandmarkObservation:
     newly_detected: bool
     newly_cleared: bool
     episode_detected: bool
+    positive_grounding: Optional[Mapping[str, Any]] = None
 
     def trace_metadata(self) -> Dict[str, Any]:
         value = asdict(self)
@@ -122,17 +146,23 @@ class LandmarkNotObservedDetector:
         location_id: Any = "unknown",
         *,
         positive_grounded: bool = False,
+        positive_grounding: Optional[Mapping[str, Any]] = None,
     ) -> LandmarkObservation:
         parsed_visibility = LandmarkVisibility.parse(visibility)
         evidence_key = (str(source), str(location_id))
         previously_detected = self.detected
         previously_conflicting = self.conflicting
+        authoritative_positive = bool(
+            parsed_visibility is LandmarkVisibility.OBSERVED
+            and positive_grounded
+            and _valid_positive_grounding(positive_grounding, self.landmark)
+        )
 
         if parsed_visibility is LandmarkVisibility.NOT_OBSERVED:
             self.negative_evidence.add(evidence_key)
         elif (
             parsed_visibility is LandmarkVisibility.OBSERVED
-            and positive_grounded
+            and authoritative_positive
         ):
             self.positive_evidence.add(evidence_key)
 
@@ -175,7 +205,7 @@ class LandmarkNotObservedDetector:
             required_sources=self.required_sources,
             required_locations=self.required_locations,
             positive_confirmation_threshold=self.positive_confirmation_threshold,
-            positive_grounded=bool(positive_grounded),
+            positive_grounded=authoritative_positive,
             negative_quorum_met=negative_quorum_met,
             positive_quorum_met=positive_quorum_met,
             conflicting=conflicting,
@@ -196,6 +226,29 @@ class LandmarkNotObservedDetector:
             newly_detected=self.detected and not previously_detected,
             newly_cleared=newly_cleared,
             episode_detected=self.episode_detected,
+            positive_grounding=(
+                dict(positive_grounding)
+                if authoritative_positive
+                else None
+            ),
+        )
+        self.last_observation = observation
+        return observation
+
+    def authorize_from_belief(self) -> LandmarkObservation:
+        """Expose one recovery edge without changing the frozen quorum history."""
+        if self.last_observation is None or not self.negative_evidence:
+            raise RuntimeError("belief authorization requires negative evidence")
+        if self.episode_detected:
+            return replace(self.last_observation, newly_detected=False)
+        self.detected = True
+        self.episode_detected = True
+        observation = replace(
+            self.last_observation,
+            detected=True,
+            newly_detected=True,
+            episode_detected=True,
+            verification_needed=False,
         )
         self.last_observation = observation
         return observation
@@ -225,6 +278,7 @@ def landmark_observation_is_relevant(
     landmark: str,
     *,
     require_immediate_predecessor: bool = False,
+    allow_completed_target: bool = False,
 ) -> bool:
     """Require pending target work and observable progress along its route."""
     if not todo_items:
@@ -247,7 +301,10 @@ def landmark_observation_is_relevant(
     )
     if require_immediate_predecessor and prior_items:
         route_progressed = prior_items[-1].get("status") == "completed"
-    return items[target_index].get("status") != "completed" and (
+    return (
+        allow_completed_target
+        or items[target_index].get("status") != "completed"
+    ) and (
         target_index == 0
         or route_progressed
     )

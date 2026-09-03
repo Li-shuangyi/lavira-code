@@ -13,7 +13,11 @@ from .contracts import (
     DecisionKind,
     EnforcedEvidenceEnvelope,
     EvidenceEnvelope,
+    EvidenceItem,
+    EvidenceLevel,
     EvidenceModality,
+    EvidenceRelation,
+    EvidenceStatus,
     GateDecision,
     GateMode,
     HypothesisRevisionRef,
@@ -37,6 +41,8 @@ from .hypothesis_store import HypothesisStore
 from .landmark_conflict_aggregator import (
     LandmarkConflictEvidenceAggregator,
 )
+from .landmark_belief_assessor import LandmarkBeliefAssessor
+from .landmark_context_evidence import LandmarkContextEvidenceProducer
 from .outcome_store import OutcomeStore
 from .recovery_attempt_store import RecoveryAttemptStore
 from .selective_enforcement import SelectiveEnforcementDispatcher
@@ -61,6 +67,8 @@ class EvidenceEnvelopeBuilder:
         recovery_attempt_store: RecoveryAttemptStore = None,
         gate_policy=None,
         conflict_aggregator: LandmarkConflictEvidenceAggregator = None,
+        landmark_belief_assessor: LandmarkBeliefAssessor = None,
+        landmark_context_evidence_producer: LandmarkContextEvidenceProducer = None,
         enforcement_dispatcher: SelectiveEnforcementDispatcher = None,
         terminal_continuity_producer: TerminalContinuityProducer = None,
         terminal_continuity_enabled: bool = False,
@@ -83,6 +91,13 @@ class EvidenceEnvelopeBuilder:
         self.conflict_aggregator = (
             conflict_aggregator
             or LandmarkConflictEvidenceAggregator()
+        )
+        self.landmark_belief_assessor = (
+            landmark_belief_assessor or LandmarkBeliefAssessor()
+        )
+        self.landmark_context_evidence_producer = (
+            landmark_context_evidence_producer
+            or LandmarkContextEvidenceProducer()
         )
         self.enforcement_dispatcher = (
             enforcement_dispatcher or SelectiveEnforcementDispatcher()
@@ -120,6 +135,83 @@ class EvidenceEnvelopeBuilder:
         self._latest_language_decisions = {}
         self._new_terminal_continuity_evidence = []
         self._evidence_selection_audits = {}
+
+    def record_landmark_context_evidence(
+        self,
+        *,
+        state,
+        step: int,
+        route_landmark_expected: bool,
+        observation_frontier_grounded: bool,
+    ) -> Tuple:
+        """Append current route, execution, uncertainty, and coverage facts."""
+        items = self.landmark_context_evidence_producer.produce(
+            state=state,
+            step=int(step),
+            sequence_start=len(
+                self.evidence_store.ids_for_episode(state.episode_id)
+            ),
+            route_landmark_expected=route_landmark_expected,
+            observation_frontier_grounded=observation_frontier_grounded,
+        )
+        for item in items:
+            self.evidence_store.append(item)
+        return items
+
+    def record_todo_progress_evidence(
+        self,
+        *,
+        state,
+        proposed_todos,
+        previous_planning_todos,
+        proposal_id: str,
+        step: int,
+    ):
+        """Record only newly observed, ordered TODO completions."""
+        completed = tuple(
+            {
+                "index": index,
+                "content": str(proposed.get("content", "")),
+                "result": str(proposed.get("result", "")),
+            }
+            for index, (previous, proposed) in enumerate(
+                zip(previous_planning_todos, proposed_todos)
+            )
+            if previous.get("status") != "completed"
+            and proposed.get("status") == "completed"
+            and str(proposed.get("result", "")).strip()
+        )
+        if not completed:
+            return None
+        item = EvidenceItem(
+            evidence_id=(
+                f"evidence:{state.episode_id}:{int(step)}:"
+                "todo_progress:"
+                f"{len(self.evidence_store.ids_for_episode(state.episode_id))}"
+            ),
+            episode_id=state.episode_id,
+            step=int(step),
+            node_id=f"node:{state.episode_id}:todo_progress",
+            source_modality=EvidenceModality.LANGUAGE,
+            evidence_level=EvidenceLevel.ATOMIC,
+            producer="language_panorama_todo_observation",
+            claim={
+                "subject": state.objective_id,
+                "predicate": "ordered_todo_progress_observed",
+                "object": completed,
+            },
+            relation=EvidenceRelation.SUPPORTS,
+            status=EvidenceStatus.CONFIRMED,
+            observation={"completed_todos": completed},
+            provenance={
+                "proposal_id": str(proposal_id),
+                "objective_id": state.objective_id,
+                "route_version": state.route_version,
+                "spatial_revision": state.spatial_revision,
+            },
+        )
+        self.evidence_store.append(item)
+        return item
 
     def record_visual_goal_region(
         self,
@@ -490,6 +582,7 @@ class EvidenceEnvelopeBuilder:
         episode_id: str,
         step: int,
         relevant: bool,
+        canonical_binding: Dict[str, Any] = None,
     ):
         item = self.adapter.landmark_observation_to_evidence(
             observation=observation,
@@ -499,6 +592,25 @@ class EvidenceEnvelopeBuilder:
             relevant=relevant,
         )
         if item is not None:
+            if canonical_binding:
+                item = replace(
+                    item,
+                    provenance={
+                        **item.provenance,
+                        "visual_coverage_id": str(
+                            canonical_binding["visual_coverage_id"]
+                        ),
+                        "objective_id": str(
+                            canonical_binding["objective_id"]
+                        ),
+                        "route_version": int(
+                            canonical_binding["route_version"]
+                        ),
+                        "spatial_revision": int(
+                            canonical_binding["spatial_revision"]
+                        ),
+                    },
+                )
             self.evidence_store.append(item)
             aggregate_key = (
                 str(episode_id),
@@ -540,6 +652,47 @@ class EvidenceEnvelopeBuilder:
         items = tuple(self._new_aggregated_evidence)
         self._new_aggregated_evidence.clear()
         return items
+
+    def record_landmark_belief_aggregate(
+        self,
+        *,
+        belief_set,
+        episode_id: str,
+        step: int,
+    ):
+        """Append one belief-derived mismatch and open its hypothesis."""
+        aggregate_key = (str(episode_id), str(belief_set.landmark))
+        existing_id = self._landmark_conflict_aggregate_ids.get(aggregate_key)
+        if existing_id is not None:
+            return self.evidence_store.get(existing_id)
+        aggregate = self.landmark_belief_assessor.aggregate_evidence(
+            belief_set,
+            evidence_items=tuple(
+                self.evidence_store.get(evidence_id)
+                for evidence_id in self.evidence_store.ids_for_episode(
+                    str(episode_id)
+                )
+            ),
+            step=int(step),
+            sequence=len(
+                self.evidence_store.ids_for_episode(str(episode_id))
+            ),
+        )
+        self.evidence_store.append(aggregate)
+        self._aggregated_landmark_keys.add(aggregate_key)
+        self._landmark_conflict_aggregate_ids[aggregate_key] = (
+            aggregate.evidence_id
+        )
+        self._new_aggregated_evidence.append(aggregate)
+        state, transition = self.hypothesis_store.open_instruction_mismatch(
+            episode_id=str(episode_id),
+            step=int(step),
+            evidence_ids=(aggregate.evidence_id,),
+        )
+        self._new_aggregate_hypothesis_transitions.append(
+            (state, transition)
+        )
+        return aggregate
 
     def drain_aggregate_hypothesis_transitions(self):
         transitions = tuple(

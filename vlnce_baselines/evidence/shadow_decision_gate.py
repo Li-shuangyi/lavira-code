@@ -421,6 +421,106 @@ class InstructionMismatchShadowDecisionGate:
         if len(candidates) != 1:
             return ()
         aggregate = candidates[0]
+        if aggregate.producer == "landmark_belief_assessor":
+            atomic_ids = tuple(
+                aggregate.provenance.get("atomic_evidence_ids") or ()
+            )
+            negative_visual_ids = tuple(
+                aggregate.provenance.get("negative_visual_evidence_ids") or ()
+            )
+            evidence_by_id = {
+                item.evidence_id: item for item in evidence_items
+            }
+            beliefs = tuple(
+                aggregate.observation.get("beliefs") or ()
+            )
+            belief_assessments = {
+                item.get("belief_type"): item.get("assessment")
+                for item in beliefs
+                if isinstance(item, dict)
+            }
+            belief_refs = tuple(dict.fromkeys(
+                evidence_id
+                for item in beliefs
+                if isinstance(item, dict)
+                for evidence_id in (
+                    *(item.get("supporting_evidence_ids") or ()),
+                    *(item.get("conflicting_evidence_ids") or ()),
+                )
+            ))
+            required_context = {
+                "route_landmark_expected": "canonical_route_projection",
+                "observation_frontier_grounded": (
+                    "canonical_todo_grounding_projection"
+                ),
+                "replacement_answer_changes_executable_target": (
+                    "represented_uncertainty_projection"
+                ),
+                "bounded_visual_coverage_closed": (
+                    "canonical_coverage_projection"
+                ),
+            }
+            if (
+                aggregate.episode_id != str(episode_id)
+                or aggregate.node_id
+                != f"node:{episode_id}:landmark_belief_mismatch"
+                or aggregate.evidence_level != EvidenceLevel.DERIVED
+                or aggregate.claim.get("subject") != landmark
+                or aggregate.claim.get("predicate")
+                != "expected_landmark_mismatch"
+                or aggregate.relation != EvidenceRelation.CONFLICTS
+                or aggregate.status != EvidenceStatus.CONFIRMED
+                or not atomic_ids
+                or len(set(atomic_ids)) != len(atomic_ids)
+                or any(item not in evidence_by_id for item in atomic_ids)
+                or belief_refs != atomic_ids
+                or not negative_visual_ids
+                or any(item not in atomic_ids for item in negative_visual_ids)
+                or any(
+                    evidence_by_id[item].producer
+                    != "legacy_landmark_observation_adapter"
+                    or evidence_by_id[item].claim.get("subject") != landmark
+                    or evidence_by_id[item].observation.get("visibility")
+                    != "not_observed"
+                    or evidence_by_id[item].provenance.get("objective_id")
+                    != aggregate.provenance.get("objective_id")
+                    or evidence_by_id[item].provenance.get("route_version")
+                    != aggregate.provenance.get("route_version")
+                    or evidence_by_id[item].provenance.get("spatial_revision")
+                    != aggregate.provenance.get("spatial_revision")
+                    for item in negative_visual_ids
+                )
+                or any(
+                    not any(
+                        evidence_by_id[item].claim.get("predicate") == predicate
+                        and evidence_by_id[item].producer == producer
+                        and evidence_by_id[item].provenance.get("objective_id")
+                        == aggregate.provenance.get("objective_id")
+                        and evidence_by_id[item].provenance.get("route_version")
+                        == aggregate.provenance.get("route_version")
+                        and evidence_by_id[item].provenance.get("spatial_revision")
+                        == aggregate.provenance.get("spatial_revision")
+                        for item in atomic_ids
+                    )
+                    for predicate, producer in required_context.items()
+                )
+                or belief_assessments.get("route_landmark_expected")
+                != "supported"
+                or belief_assessments.get("observation_frontier_grounded")
+                != "supported"
+                or belief_assessments.get(
+                    "bounded_visual_verification_complete"
+                ) != "supported"
+                or belief_assessments.get("expected_landmark_mismatch")
+                != "supported"
+                or belief_assessments.get("action_relevant_ambiguity")
+                != "supported"
+                or belief_assessments.get(
+                    "autonomous_discriminator_available"
+                ) != "contradicted"
+            ):
+                return ()
+            return (aggregate.evidence_id,)
         if (
             aggregate.episode_id != str(episode_id)
             or aggregate.node_id

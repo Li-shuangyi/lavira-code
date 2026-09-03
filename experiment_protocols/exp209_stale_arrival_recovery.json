@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-209",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "precommitted_at": "2026-09-02T23:25:00+08:00",
+  "title": "EXP-208 stale-arrival technical recovery",
+  "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp209 --artifacts-dir artifacts",
+  "coordinator_snapshot_sha256": "dcfbc2a47e21ca4e4e8c87a765f46c7487d7a72d94d62fb3fd4cf7da978c4891",
+  "immutable_completed_sources_sha256": "3feb60d3412ecd54a3d5285844c1992cac4c6d0af8c81442407e560afa4bcc36",
+  "overrides": {
+    "protocol_id": "EXP-209",
+    "status": "precommitted",
+    "precommitted_at": "2026-09-02T23:25:00+08:00",
+    "title": "EXP-208 stale-arrival technical recovery",
+    "successor_reason": "EXP-208 stopped after 87 accepted terminal Runs when an arrival bridge submitted waypoint evidence bound to objective 0/route 0 after confirmed instruction replacement advanced Canonical Task State to objective 1/route 1. Preserve the strict Canonical store rejection, ignore the stale evidence at the runtime bridge with an audit trace, inherit exactly 87 valid Runs read-only, and execute the three missing unit-30 Runs under fresh EXP-209 identities.",
+    "aggregate_module": "eval_scripts.aggregate_exp209",
+    "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp209 --artifacts-dir artifacts",
+    "stopping_rule": "Revalidate and inherit exactly 87 accepted integrity-valid terminal Runs; execute exactly 3 missing Runs under EXP-209. No retry. Stop on any source/config/state/treatment/authority/NBV-transaction/integrity mismatch or operational incompleteness.",
+    "claim_boundary": "Technical stale-arrival recovery only; cohort, conditions, models, metrics, thresholds, treatment semantics and full-system effect claim boundary remain unchanged from EXP-208.",
+    "resource_envelope": {
+      "gpu": "one local physical GPU 0 owned from launch by mis-vln-codex-night.service",
+      "api": "3 missing independently initialized Runs; 87 accepted Runs reused read-only",
+      "runs": 3,
+      "inherited_complete_runs": 87,
+      "maximum_technical_retries": 0,
+      "maximum_environment_steps_per_run": 500,
+      "maximum_concurrent_runs": 1,
+      "estimated_wall_time_hours": 2,
+      "absolute_deadline_hours": 8
+    }
+  },
+  "excluded_incomplete_run": "exp208-u30-ep439-mechanism",
+  "repair_contract": {
+    "trigger": "arrival evidence bound to an objective or route superseded by a confirmed instruction patch",
+    "required_transition": "runtime bridge emits stale_route_prerequisite_arrival_ignored and does not mutate Canonical Task State",
+    "unchanged_safety": "CanonicalTaskStateStore continues to reject stale route-prerequisite evidence"
+  },
+  "stopping_rule": "87 immutable accepted Runs plus 3 fresh EXP-209 Runs; no retry.",
+  "resource_envelope": {
+    "max_gpu_hours": 8,
+    "max_concurrent_runs": 1,
+    "new_runs": 3
+  },
+  "maximum_claim": "Directional full-system effect on the frozen RGB-audited cohort only.",
+  "claim_boundary": "Technical continuation of EXP-208."
+}

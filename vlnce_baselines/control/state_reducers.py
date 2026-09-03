@@ -58,6 +58,21 @@ class RecoveryStateReducer(_PureReducer):
     })
 
 
+class VisualCoverageStateReducer(_PureReducer):
+    fields = frozenset({
+        "visual_coverage_id", "visual_coverage_objective_id",
+        "visual_coverage_landmark",
+        "visual_coverage_search_region", "visual_coverage_observations",
+        "visual_coverage_determinate_count",
+        "visual_coverage_pending_request",
+        "visual_coverage_extra_position_used", "visual_source_status",
+        "visual_coverage_disposition",
+        "landmark_belief_snapshot_id", "landmark_belief_objective_id",
+        "landmark_belief_route_version", "landmark_belief_spatial_revision",
+        "landmark_beliefs",
+    })
+
+
 class ActionStateReducer(_PureReducer):
     fields = frozenset({
         "pending_command", "pending_command_dispatched", "last_outcome",

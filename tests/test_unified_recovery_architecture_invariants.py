@@ -33,7 +33,6 @@ class UnifiedRecoveryArchitectureInvariantTest(unittest.TestCase):
     def _propose_first_todo_complete(self, proposal_id="proposal:audit:1"):
         todos, _, version = self.store.preview_todo_updates(
             [{"index": 0, "status": "completed", "result": "seen"}],
-            enforce_order=True,
         )
         return self.store.commit_todos(
             todos,
@@ -139,7 +138,6 @@ class UnifiedRecoveryArchitectureInvariantTest(unittest.TestCase):
         )
         todos, rejections, version = self.store.preview_todo_updates(
             [{"index": 0, "status": "pending"}],
-            enforce_order=True,
         )
         self.assertEqual(
             rejections[0]["reason"], "trusted_progress_no_rollback"

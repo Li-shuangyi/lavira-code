@@ -1,0 +1,238 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-136",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "level_1_when_to_ask_delivery",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-26T15:12:00+08:00",
+  "title": "Decoupled ep454 bounded atomic reobservation integrated gate",
+  "research_question": "At the preserved ep454 relevance boundary, does removing Language/Vision Action landmark-evidence authority force the Canonical visual workflow to use the existing panorama plus exactly one new position, then terminate without changing the semantic route or manufacturing quorum?",
+  "source_protocols": [
+    "EXP-037",
+    "EXP-100",
+    "EXP-104",
+    "EXP-110",
+    "EXP-122",
+    "EXP-123",
+    "EXP-124",
+    "EXP-125",
+    "EXP-126",
+    "EXP-127",
+    "EXP-128",
+    "EXP-129",
+    "EXP-130",
+    "EXP-131",
+    "EXP-132",
+    "EXP-133",
+    "EXP-134",
+    "EXP-135"
+  ],
+  "successor_reason": "EXP-135 proved the atomic token is live, but its quorum was completed by authoritative language_panorama evidence after an LA-selected backtrack; the Coverage Controller emitted zero local requests. EXP-136 removes that coupled authority path and requires the atomic workflow itself to request and consume exactly one genuinely new position.",
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json"
+  },
+  "selection_contract": {
+    "source_summary": "artifacts/experiments/EXP-135/summary.json",
+    "source_summary_sha256": "afde0fd52eedc8d935ebc9c8adef652ccc950cd1d224e5e89c6177736317e5fd",
+    "selection_rule": "Reuse the exact corrected 19-decision ep454 prefix. Change only the implementation under test and fresh identities; no EXP-136 outcome was consulted.",
+    "previous_snapshot_outcomes_known": true,
+    "current_snapshot_mechanism_outcomes_consulted": false,
+    "selected_units": [
+      {
+        "replicate": 1,
+        "episode_id": "454",
+        "normal_run": "exp037-r1-ep454-normal",
+        "injected_run": "exp037-r1-ep454-injected",
+        "prefix_path": "artifacts/experiments/EXP-133/inputs/ep454-through-relevance-original-sink.jsonl",
+        "prefix_sha256": "6e220a6b8780db976da6214cbcacde9c0a1a54133f8d6731e99732cb079cdef9",
+        "prefix_decisions": 19,
+        "run_id": "exp136-r1-ep454-decoupled-bounded-atomic"
+      }
+    ]
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/debug_r2r_episode.sh",
+      "eval_scripts/prepare_exp123_prefix.py",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp070.py",
+      "eval_scripts/run_exp072.py",
+      "eval_scripts/treatment_contract.py",
+      "eval_scripts/when_to_ask_contract.py",
+      "vlnce_baselines/config/default.py",
+      "vlnce_baselines/control/contracts.py",
+      "vlnce_baselines/control/spatial_semantics.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/contracts.py",
+      "vlnce_baselines/evidence/goal_region_geometry.py",
+      "vlnce_baselines/evidence/goal_region_projection.py",
+      "vlnce_baselines/evidence/legacy_adapter.py",
+      "vlnce_baselines/evidence/terminal_continuity.py",
+      "vlnce_baselines/evidence/terminal_stop_dispatcher.py",
+      "vlnce_baselines/evidence/terminal_stop_policy.py",
+      "vlnce_baselines/evidence/vision_observation_quality.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/replay/decision_replay.py",
+      "vlnce_baselines/utils/prompts.py",
+      "vlnce_baselines/workflows/action_transaction_workflow.py",
+      "vlnce_baselines/workflows/evidence_gate_runtime.py",
+      "vlnce_baselines/workflows/landmark_mismatch_verification_workflow.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py",
+      "vlnce_baselines/workflows/terminal_stop_enforcement_workflow.py",
+      "vlnce_baselines/workflows/terminal_stop_runtime_projection.py",
+      "vlnce_baselines/workflows/terminal_verification_workflow.py",
+      "eval_scripts/run_exp129.py",
+      "tests/test_bounded_visual_coverage.py",
+      "vlnce_baselines/control/state_model.py",
+      "vlnce_baselines/control/state_reducers.py",
+      "vlnce_baselines/evidence/atomic_landmark_observation.py",
+      "vlnce_baselines/workflows/visual_reobservation_workflow.py"
+    ],
+    "sha256": "2e740db31cc0f7f9b09918b999b0164c1b9fa32401bfa5543700ed6dc19c8a61"
+  },
+  "design": {
+    "episodes": 1,
+    "replicates": 1,
+    "planned_runs": 1,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 0,
+    "success_threshold": 1
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "3",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "2",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "2",
+      "LANDMARK_NOT_OBSERVED.MAX_CONSECUTIVE_VISUAL_INDETERMINATE": "3",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "False",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "EVIDENCE_GATE.TERMINAL_BENCHMARK_BEST_EFFORT": "True",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.STRICT_STEPS": "True",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True",
+      "ATOMIC_VISUAL_VERIFICATION.ENABLED": "True",
+      "ATOMIC_VISUAL_VERIFICATION.POSITION_BUCKET_CELLS": "20"
+    },
+    "state_semantics": {
+      "replay_todo_landmark_role": "injected_landmark",
+      "replay_evidence_policy": "no_treatment_authority",
+      "relevance_landmark_role": "injected_landmark",
+      "relevance_boundary": "unique_pending_landmark_todo_with_any_prior_route_item_completed",
+      "prefix_boundary": "exp122_boundaries_with_ep454_explicitly_grounded_canonical_prerequisite",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "canonical_todo_order_invariant": "non_optional_contiguous_completed_prefix",
+      "inferred_prerequisite_evidence": [
+        "language_action_decision:454:34",
+        "vision_action_decision:454:39"
+      ],
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "action_transactions_are_closed": true,
+      "terminal_snapshot_is_bound": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": [],
+      "lifecycle_timing": "ordered_accumulated_evidence",
+      "pending_final_todo_terminal_evidence": "candidate_enters_gate_without_stop_authority",
+      "todo_grounding_authority": "accepted_evidence_backed_terminal_stop_only",
+      "stop_v2_policy": "two_supports_including_fresh_visual_or_proximity_no_strong_contradiction",
+      "terminal_attempt_budget": 3,
+      "benchmark_best_effort": true,
+      "semantic_evidence_newness": true,
+      "terminal_authority_binding": "objective_state_route_pose",
+      "atomic_visual_authority": "only vision_atomic observations may enter landmark evidence while atomic mode is enabled; coupled LA/VA visibility fields are audit-only hints",
+      "atomic_visual_coverage": "scan all four existing panorama headings; negative or indeterminate evidence may authorize exactly one genuinely new position; then either canonical evidence is sufficient or the visual source is unavailable",
+      "atomic_visual_route_authority": "none"
+    },
+    "pilot_run_ids": [
+      "exp136-r1-ep454-decoupled-bounded-atomic"
+    ],
+    "required_lifecycle": [
+      {
+        "name": "opportunity",
+        "event": "landmark_mismatch_opportunity"
+      },
+      {
+        "name": "activation",
+        "event": "landmark_mismatch_recovery_activated"
+      },
+      {
+        "name": "question",
+        "event": "dialogue_help_requested"
+      },
+      {
+        "name": "answer_consumed",
+        "event": "dialogue_facts_updated",
+        "where": {
+          "fact_status": "confirmed"
+        }
+      },
+      {
+        "name": "objective_replaced",
+        "event": "confirmed_instruction_patch_applied"
+      },
+      {
+        "name": "route_invalidated",
+        "event": "stale_route_state_invalidated"
+      }
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "The current panorama is negative, Canonical State requests exactly one new position, a second atomic panorama is acquired, and the workflow exhausts without Ask because frozen 3/2/2 still lacks source diversity.",
+    "H2": "A positive atomic observation ends coverage immediately without requesting movement.",
+    "H3": "The local request is not consumed, repeats, or mutates the semantic route.",
+    "H4": "A coupled LA/VA visibility field still enters authoritative landmark evidence or manufactures quorum."
+  },
+  "primary_outcome": "Pass requires zero relevant authoritative language_panorama/vision_frame evidence, at least one determinate atomic result, exactly two atomic position buckets, exactly one local-next-best-view request, stable route during coverage, and a bounded sufficient-or-unavailable terminal coverage disposition.",
+  "secondary_outcomes": [
+    "canonical prefix derivation",
+    "eligibility and activation latency",
+    "evidence count/source/location diversity",
+    "question count and duplicate Ask",
+    "per-sequence terminal disposition",
+    "Success",
+    "Oracle Success",
+    "SPL",
+    "nDTW",
+    "distance_to_goal"
+  ],
+  "execution": {
+    "host": "local",
+    "required_environment": {
+      "CUDA_VISIBLE_DEVICES": "0"
+    },
+    "owner": "mis-vln-codex-night.service"
+  },
+  "lifecycle_gate_policy": "conditional_on_quorum",
+  "outcome_policy": "vision_source_availability",
+  "resource_envelope": {
+    "gpu": "local physical GPU 0",
+    "api": "one bounded 500-step ep454 Run from the same corrected 19-decision frozen relevance prefix",
+    "runs": 1,
+    "maximum_technical_retries": 0,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_hours": 1
+  },
+  "stopping_rule": "Run the single ep454 unit once. Stop on coupled evidence authority, missing/duplicate local request, more or fewer than two atomic positions for this negative unit, route mutation during coverage, unbounded search, operational failure, or deadline.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp136_decoupled_ep454_bounded_atomic_gate.json CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp072",
+  "maximum_claim": "A pass establishes true authority decoupling and bounded two-position atomic reobservation at one ep454 boundary only. It does not establish three-sequence availability, Ask effectiveness under source diversity, navigation benefit, or population generalization.",
+  "atomic_visual_gate": true,
+  "atomic_visual_require_local_request": true,
+  "atomic_visual_expected_positions": 2
+}

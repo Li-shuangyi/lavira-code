@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-202",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-30T03:45:00+08:00",
+  "title": "EXP-201 evaluator-only continuation without valid-Run repetition",
+  "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp202 --artifacts-dir artifacts",
+  "coordinator_snapshot_sha256": "4f07a49055103d565f4025b52f9b2d529835d7431c42cb6bb93b4976269eb642",
+  "overrides": {
+    "protocol_id": "EXP-202",
+    "status": "precommitted",
+    "precommitted_at": "2026-08-30T03:45:00+08:00",
+    "title": "EXP-201 evaluator-only continuation without valid-Run repetition",
+    "successor_reason": "EXP-201 unit 1 completed all three Runs operationally, then its aggregate failed before unit 2 because the inherited map audit expected a protocol field absent from the EXP-200/201 overlay chain. Preserve those immutable valid Runs, repair the evaluator to prefer run-recorded map resolution, and execute only the six never-started Runs.",
+    "aggregate_module": "eval_scripts.aggregate_exp202",
+    "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp202 --artifacts-dir artifacts",
+    "design": {
+      "level1_runs": 0,
+      "level1_success_threshold": 0,
+      "episodes": 3,
+      "replicates": 1,
+      "paired_units": 3,
+      "conditions_per_unit": 3,
+      "planned_runs": 9,
+      "maximum_episode_steps": 500,
+      "question_budget": 3,
+      "recovery_max_execution_steps": 0,
+      "decision_replay": false,
+      "condition_order": "Inherit completed EXP-201 unit 1; preserve rotated injected-mechanism-normal and mechanism-normal-injected orders for units 2 and 3.",
+      "worker_count": 1,
+      "worker_model": "One independently initialized new Run at a time; three immutable EXP-201 unit-1 Runs plus six fresh EXP-202 Runs.",
+      "state_isolation_gate": "Every physical Run is fresh and replay-disabled; inherited Runs are immutable and revalidated; normal has no injection, injected has no repair authority, and mechanism alone has the current repair chain.",
+      "smoke_units": 3
+    },
+    "resource_envelope": {
+      "gpu": "one idle local physical GPU 0 owned from launch by mis-vln-codex-night.service",
+      "api": "six independently initialized new Runs, one at a time; three completed EXP-201 Runs are reused read-only",
+      "runs": 6,
+      "inherited_complete_runs": 3,
+      "maximum_technical_retries": 0,
+      "maximum_environment_steps_per_run": 500,
+      "maximum_concurrent_runs": 1,
+      "estimated_wall_time_hours": 4,
+      "absolute_deadline_hours": 8
+    },
+    "stopping_rule": "Revalidate and inherit exactly three completed EXP-201 unit-1 Runs, then execute exactly six never-started fresh Runs sequentially. No Run retry. Stop on any source/config/state/treatment mismatch, operational incompleteness, authority violation, invalid terminal composition, repeated map-boundary failure, or outer supervisor safety bound. Navigation failure with episode_end remains an outcome.",
+    "claim_boundary": "Evaluator-only admission continuation. The eight-hour value is an outer process-safety bound, not a scientific deadline. No population-effectiveness claim."
+  },
+  "inherited_evidence": {
+    "protocol_id": "EXP-201",
+    "unit_index": 1,
+    "episode_id": "1056",
+    "run_ids": [
+      "exp201-u01-ep1056-normal",
+      "exp201-u01-ep1056-injected",
+      "exp201-u01-ep1056-mechanism"
+    ],
+    "reuse_policy": "Read-only operationally complete Runs; no physical rerun and no artifact mutation beyond deterministic state-isolation revalidation."
+  },
+  "stopping_rule": "Complete the composite 3x3 admission with six new Runs and three immutable inherited Runs; no technical retry.",
+  "resource_envelope": {"max_gpu_hours": 8, "max_concurrent_runs": 1, "new_runs": 6},
+  "maximum_claim": "Operational admission only; no population-effectiveness claim.",
+  "claim_boundary": "Outer safety bound is not a scientific deadline."
+}

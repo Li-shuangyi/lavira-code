@@ -516,7 +516,7 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
         )
         self.assertEqual(status["relation"], "supports")
 
-    def test_reachability_requires_footprint_traversable_intersection(self):
+    def test_missing_footprint_intersection_is_evidence_neutral(self):
         items = self.binder.bind(
             episode_id="312",
             step=252,
@@ -527,10 +527,10 @@ class GoalRegionGeometryBinderTest(unittest.TestCase):
             ),
         )
 
-        self.assertEqual(items[0].relation, EvidenceRelation.CONFLICTS)
+        self.assertEqual(items[0].relation, EvidenceRelation.UNKNOWN)
         self.assertEqual(
             items[0].observation["reason"],
-            "persistent_footprint_has_no_traversable_cell",
+            "persistent_footprint_traversability_unresolved",
         )
 
     def test_occupied_footprint_is_reachable_without_center_cell_overlap(self):

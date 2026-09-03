@@ -14,7 +14,7 @@ from dataclasses import asdict
 from typing import List, Dict
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from fastdtw import fastdtw
 from skimage.morphology import binary_closing
 from torch import Tensor
@@ -66,6 +66,7 @@ from vlnce_baselines.evidence.contracts import (
     MapCell,
 )
 from vlnce_baselines.control import NavigationPhase
+from vlnce_baselines.control.contracts import thaw_value
 from vlnce_baselines.evidence.envelope_builder import (
     EvidenceEnvelopeBuilder,
     load_run_identity,
@@ -75,6 +76,16 @@ from vlnce_baselines.evidence.landmark_conflict_aggregator import (
 )
 from vlnce_baselines.evidence.landmark_conflict_assessor import (
     LandmarkConflictAssessor,
+)
+from vlnce_baselines.evidence.vision_observation_quality import (
+    VisionObservationQualityTracker,
+    vision_unknown_contract_error,
+)
+from vlnce_baselines.evidence.atomic_landmark_observation import (
+    AtomicLandmarkObservation,
+    AtomicLandmarkObservationError,
+    parse_atomic_landmark_grounding,
+    parse_atomic_landmark_observation,
 )
 from vlnce_baselines.evidence.goal_region_depth_sampler import (
     GoalRegionDepthSampler,
@@ -94,6 +105,7 @@ from vlnce_baselines.workflows import (
     TerminalStopEnforcementWorkflow,
     TerminalStopRuntimeProjection,
     TerminalVerificationWorkflow,
+    VisualReobservationWorkflow,
 )
 from vlnce_baselines.utils.constant import base_classes, map_channels
 from .utils.api import LaViRA_API
@@ -255,8 +267,6 @@ class VLMReasoningAgent:
     def _apply_todo_updates(
         self,
         updates,
-        *,
-        enforce_recovery_order=False,
     ):
         task_state_store = getattr(self, "task_state_store", None)
         if task_state_store is not None and task_state_store.initialized:
@@ -266,10 +276,6 @@ class VLMReasoningAgent:
         rejections = []
         if not isinstance(updates, list) or not isinstance(self.todo_list, list):
             return rejections
-        completed_before = [
-            item.get("status") == "completed"
-            for item in self.todo_list
-        ]
         for update in updates:
             if not isinstance(update, dict):
                 continue
@@ -277,16 +283,17 @@ class VLMReasoningAgent:
             if not isinstance(index, int) or not 0 <= index < len(self.todo_list):
                 continue
             if update.get("status") == "completed" and str(update.get("result", "")).strip():
-                if (
-                    enforce_recovery_order
-                    and index > 0
-                    and not completed_before[index - 1]
-                ):
+                incomplete_prerequisites = [
+                    prior_index
+                    for prior_index, item in enumerate(self.todo_list[:index])
+                    if item.get("status") != "completed"
+                ]
+                if incomplete_prerequisites:
                     rejections.append(
                         {
                             "index": index,
-                            "reason": "immediate_predecessor_not_previously_completed",
-                            "predecessor_index": index - 1,
+                            "reason": "incomplete_prerequisites",
+                            "predecessor_indices": incomplete_prerequisites,
                         }
                     )
                     continue
@@ -296,17 +303,13 @@ class VLMReasoningAgent:
                 self.todo_list[index]["status"] = "pending"
         return rejections
 
-    def _preview_todo_updates(self, updates, *, enforce_recovery_order=False):
+    def _preview_todo_updates(self, updates):
         task_state_store = getattr(self, "task_state_store", None)
         if task_state_store is None or not task_state_store.initialized:
-            rejections = self._apply_todo_updates(
-                updates, enforce_recovery_order=enforce_recovery_order
-            )
+            rejections = self._apply_todo_updates(updates)
             proposed = copy.deepcopy(self.todo_list)
             return proposed, rejections, None
-        return task_state_store.preview_todo_updates(
-            updates, enforce_order=enforce_recovery_order
-        )
+        return task_state_store.preview_todo_updates(updates)
 
     def _resolved_bbox_format(self):
         bbox_format = self.va_bbox_format
@@ -545,67 +548,45 @@ class VLMReasoningAgent:
                         occupancy_supported=True,
                     ):
                         response_data = corrected_response
+            todo_commit_correction_requested = False
+            if not todo_completion_claim_is_consistent(
+                response_data, current_todos=self.todo_list
+            ):
+                todo_commit_correction_requested = True
+                messages[0]["content"].append(
+                    {
+                        "type": "text",
+                        "text": TODO_COMPLETION_COMMIT_CORRECTION,
+                    }
+                )
+                corrected_text = self.model.generate(
+                    messages=messages,
+                    max_new_tokens=8192,
+                    temperature=language_temperature,
+                    use_la=True,
+                )
+                logger.info("Retried LA after missing TODO state commit:")
+                logger.info("%s", corrected_text)
+                corrected_match = re.search(
+                    r"\{.*\}", corrected_text, re.DOTALL
+                )
+                if corrected_match is not None:
+                    try:
+                        response_data = json.loads(corrected_match.group())
+                    except json.JSONDecodeError:
+                        response_data = {}
             proposed_todos, todo_update_rejections, proposal_state_version = (
                 self._preview_todo_updates(
-                response_data.get('todo_updates', []),
-                enforce_recovery_order=bool(
-                    mismatch_recovery_context
-                    and "ordered_route_rule:"
-                    in mismatch_recovery_context
+                    response_data.get('todo_updates', [])
                 )
-            )
             )
             route_order_correction = None
-            ordered_recovery_active = bool(
-                mismatch_recovery_context
-                and "ordered_route_rule:" in mismatch_recovery_context
-            )
-            if todo_update_rejections and ordered_recovery_active:
-                terminal_suffix = {
-                    len(self.todo_list) - 2,
-                    len(self.todo_list) - 1,
-                }
-                preserve_terminal_progress = (
-                    getattr(self, "route_order_corrections", 0) >= 1
-                    and response_data.get(
-                        "clarification_landmark_visibility"
-                    ) == "observed"
-                    and all(
-                        rejection["index"] in terminal_suffix
-                        for rejection in todo_update_rejections
-                    )
-                )
-                if preserve_terminal_progress:
-                    rejected_indices = {
-                        rejection["index"]
-                        for rejection in todo_update_rejections
-                    }
-                    for update in response_data.get("todo_updates", []):
-                        if (
-                            update.get("index") in rejected_indices
-                            and update.get("status") == "completed"
-                            and str(update.get("result", "")).strip()
-                        ):
-                            index = update["index"]
-                            proposed_todos[index]["status"] = "completed"
-                            proposed_todos[index]["result"] = str(
-                                update["result"]
-                            )
-                    route_order_correction = {
-                        "triggered": False,
-                        "mode": "terminal_progress_preserved",
-                        "original_action_suppressed": False,
-                        "prior_route_corrections": getattr(
-                            self, "route_order_corrections", 0
-                        ),
-                    }
-                else:
-                    self.route_order_corrections = getattr(
-                        self, "route_order_corrections", 0
-                    ) + 1
+            if todo_update_rejections:
+                self.route_order_corrections = getattr(
+                    self, "route_order_corrections", 0
+                ) + 1
             if (
                 todo_update_rejections
-                and ordered_recovery_active
                 and route_order_correction is None
             ):
                 earliest_pending_index = next(
@@ -675,6 +656,9 @@ class VLMReasoningAgent:
             legacy_reasoning = response_data.get('reasoning', '')
             reasoning_todo = response_data.get('reasoning_todo', legacy_reasoning)
             reasoning = response_data.get('reasoning_action', legacy_reasoning)
+            search_region = str(
+                response_data.get("search_region", "")
+            ).strip()
             landmark_visibility = response_data.get(
                 "expected_landmark_visibility", "unknown"
             )
@@ -695,11 +679,15 @@ class VLMReasoningAgent:
                         'progress_analysis': progress_analysis,
                         'reasoning_todo': reasoning_todo,
                         'reasoning': reasoning,
+                        'search_region': search_region,
                         'expected_landmark_visibility': landmark_visibility,
                         'clarification_landmark_visibility': (
                             clarification_landmark_visibility
                         ),
                         'todo_update_rejections': todo_update_rejections,
+                        'todo_commit_correction_requested': (
+                            todo_commit_correction_requested
+                        ),
                         'route_order_correction': route_order_correction,
                         '_task_state_transition': {
                             'expected_state_version': proposal_state_version,
@@ -728,11 +716,15 @@ class VLMReasoningAgent:
                 'progress_analysis': progress_analysis,
                 'reasoning_todo': reasoning_todo,
                 'reasoning': reasoning,
+                'search_region': search_region,
                 'expected_landmark_visibility': landmark_visibility,
                 'clarification_landmark_visibility': (
                     clarification_landmark_visibility
                 ),
                 'todo_update_rejections': todo_update_rejections,
+                'todo_commit_correction_requested': (
+                    todo_commit_correction_requested
+                ),
                 'route_order_correction': route_order_correction,
                 '_task_state_transition': {
                     'expected_state_version': proposal_state_version,
@@ -752,6 +744,241 @@ class VLMReasoningAgent:
         }
         self.latest_output = result
         return result
+
+    def query_atomic_landmark_observation(
+        self,
+        *,
+        rgb_image,
+        landmark: str,
+        search_region: str,
+        heading_sector: str,
+    ) -> AtomicLandmarkObservation:
+        image = (
+            Image.fromarray(rgb_image.astype(np.uint8))
+            if isinstance(rgb_image, np.ndarray)
+            else rgb_image
+        )
+        content = [
+            {
+                "type": "image_url",
+                "image_url": {
+                    "url": f"data:image/png;base64,{self.img_to_base64(image)}"
+                },
+            },
+            {
+                "type": "text",
+                "text": ATOMIC_LANDMARK_PROMPT.format(
+                    landmark=landmark,
+                    search_region=search_region,
+                    heading_sector=heading_sector,
+                ),
+            },
+        ]
+        messages = [{"role": "user", "content": content}]
+        tokens = {
+            "observed": ("observed", None),
+            "not_observed": ("not_observed", None),
+            "unknown_not_testable": ("unknown", "not_testable"),
+            "unknown_ambiguous": ("unknown", "ambiguous"),
+        }
+        for attempt in range(2):
+            output = self.model.generate(
+                messages=messages,
+                max_new_tokens=512,
+                temperature=0,
+            )
+            token = str(output).strip().lower()
+            if token in tokens:
+                visibility, reason = tokens[token]
+                source_image_sha256 = hashlib.sha256(
+                    np.asarray(image).tobytes()
+                ).hexdigest()
+                landmark_bbox = None
+                if visibility == "observed":
+                    grounding_output = self.model.generate(
+                        messages=[{
+                            "role": "user",
+                            "content": [
+                                content[0],
+                                {
+                                    "type": "text",
+                                    "text": ATOMIC_LANDMARK_GROUNDING_PROMPT.format(
+                                        landmark=landmark
+                                    ),
+                                },
+                            ],
+                        }],
+                        max_new_tokens=256,
+                        temperature=0,
+                    )
+                    try:
+                        landmark_bbox = parse_atomic_landmark_grounding(
+                            json.loads(str(grounding_output).strip()),
+                            expected_landmark=landmark,
+                        )
+                    except (
+                        AtomicLandmarkObservationError,
+                        json.JSONDecodeError,
+                        TypeError,
+                    ):
+                        landmark_bbox = None
+                    if landmark_bbox is None:
+                        return AtomicLandmarkObservation(
+                            visibility="unknown",
+                            unknown_reason="ambiguous",
+                            reasoning=(
+                                "Atomic observed token lacked valid same-frame "
+                                "landmark grounding."
+                            ),
+                            source_image_sha256=source_image_sha256,
+                        )
+                    width, height = image.size
+                    x1, y1, x2, y2 = landmark_bbox.to_tuple()
+                    pad_x = (x2 - x1) // 4
+                    pad_y = (y2 - y1) // 4
+                    if (
+                        x1 - pad_x < 0
+                        or y1 - pad_y < 0
+                        or x2 + pad_x > 1000
+                        or y2 + pad_y > 1000
+                    ):
+                        return AtomicLandmarkObservation(
+                            visibility="unknown",
+                            unknown_reason="ambiguous",
+                            reasoning=(
+                                "The required 25%-padded crop extends beyond "
+                                "the source frame, so exact landmark identity "
+                                "cannot receive positive authority."
+                            ),
+                            landmark_bbox=landmark_bbox,
+                            source_image_sha256=source_image_sha256,
+                            positive_verification_status="unknown_ambiguous",
+                        )
+                    crop_x1 = max(0, x1 - pad_x)
+                    crop_y1 = max(0, y1 - pad_y)
+                    crop_x2 = min(1000, x2 + pad_x)
+                    crop_y2 = min(1000, y2 + pad_y)
+                    crop = image.crop((
+                        crop_x1 * width // 1000,
+                        crop_y1 * height // 1000,
+                        max(
+                            crop_x1 * width // 1000 + 1,
+                            crop_x2 * width // 1000,
+                        ),
+                        max(
+                            crop_y1 * height // 1000 + 1,
+                            crop_y2 * height // 1000,
+                        ),
+                    ))
+                    crop_image_sha256 = hashlib.sha256(
+                        np.asarray(crop).tobytes()
+                    ).hexdigest()
+                    marked_image = image.copy()
+                    ImageDraw.Draw(marked_image).rectangle(
+                        (
+                            x1 * width // 1000,
+                            y1 * height // 1000,
+                            x2 * width // 1000,
+                            y2 * height // 1000,
+                        ),
+                        outline="red",
+                        width=5,
+                    )
+                    verification_output = self.model.generate(
+                        messages=[{
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": (
+                                        "Full scene. The red rectangle is an "
+                                        "untrusted proposed localization:"
+                                    ),
+                                },
+                                {
+                                    "type": "image_url",
+                                    "image_url": {
+                                        "url": (
+                                            "data:image/png;base64,"
+                                            f"{self.img_to_base64(marked_image)}"
+                                        )
+                                    },
+                                },
+                                {
+                                    "type": "text",
+                                    "text": (
+                                        "25%-padded local crop of that proposal:"
+                                    ),
+                                },
+                                {
+                                    "type": "image_url",
+                                    "image_url": {
+                                        "url": (
+                                            "data:image/png;base64,"
+                                            f"{self.img_to_base64(crop)}"
+                                        )
+                                    },
+                                },
+                                {
+                                    "type": "text",
+                                    "text": (
+                                        ATOMIC_LANDMARK_CROP_VERIFICATION_PROMPT
+                                        .format(landmark=landmark)
+                                    ),
+                                },
+                            ],
+                        }],
+                        max_new_tokens=64,
+                        temperature=0,
+                    )
+                    verification_status = str(
+                        verification_output
+                    ).strip().lower()
+                    if verification_status != "confirmed":
+                        return AtomicLandmarkObservation(
+                            visibility="unknown",
+                            unknown_reason="ambiguous",
+                            reasoning=(
+                                "BBox crop did not independently confirm the "
+                                "exact landmark identity."
+                            ),
+                            landmark_bbox=landmark_bbox,
+                            source_image_sha256=source_image_sha256,
+                            positive_verification_status=(
+                                verification_status
+                            ),
+                            crop_image_sha256=crop_image_sha256,
+                        )
+                return AtomicLandmarkObservation(
+                    visibility=visibility,
+                    unknown_reason=reason,
+                    reasoning=f"Atomic classifier returned {token}.",
+                    landmark_bbox=landmark_bbox,
+                    source_image_sha256=source_image_sha256,
+                    positive_semantically_verified=(
+                        visibility == "observed"
+                    ),
+                    positive_verification_status=(
+                        "confirmed" if visibility == "observed" else None
+                    ),
+                    crop_image_sha256=(
+                        crop_image_sha256
+                        if visibility == "observed" else None
+                    ),
+                )
+            if attempt == 0:
+                content.append({
+                    "type": "text",
+                    "text": (
+                        "Invalid atomic token. Return only one of: observed, "
+                        "not_observed, unknown_not_testable, unknown_ambiguous."
+                    ),
+                })
+        return AtomicLandmarkObservation(
+            visibility="unknown",
+            unknown_reason="parse_failure",
+            reasoning="Atomic visual response remained invalid after one repair.",
+        )
 
     def query_llm(self,
                   instruction: str,
@@ -850,26 +1077,55 @@ class VLMReasoningAgent:
             logger.info('LLM Output:')
             logger.info("%s", output_text)
 
-            # Try to parse JSON response
-            import json
-            import re
+            # Parse once, then allow exactly one same-frame structural repair.
             json_match = re.search(r'\{.*\}', output_text, re.DOTALL)
-            while not json_match:
+            response_data = None
+            if json_match is not None:
+                try:
+                    response_data = json.loads(json_match.group())
+                except json.JSONDecodeError:
+                    response_data = None
+            contract_error = (
+                vision_unknown_contract_error(
+                    response_data or {}, expected_landmark=expected_landmark
+                )
+                if response_data is not None
+                else "visual response did not contain valid JSON"
+            )
+            if contract_error is not None:
+                messages[0]["content"].append({
+                    "type": "text",
+                    "text": (
+                        f"Your visual response is structurally invalid: {contract_error}. "
+                        "Return one corrected JSON object for the same image. "
+                        "Do not invent observed or not_observed evidence."
+                    ),
+                })
                 output_text = self.model.generate(
                     messages=messages,
                     max_new_tokens=4096,
-                    temperature=0
+                    temperature=0,
                 )
-                logger.info('Retried LLM Output:')
+                logger.info('Retried VA structural response once:')
                 logger.info("%s", output_text)
                 json_match = re.search(r'\{.*\}', output_text, re.DOTALL)
+                response_data = None
+                if json_match is not None:
+                    try:
+                        response_data = json.loads(json_match.group())
+                    except json.JSONDecodeError:
+                        response_data = None
+                if (
+                    response_data is None
+                    or vision_unknown_contract_error(
+                        response_data, expected_landmark=expected_landmark
+                    )
+                    is not None
+                ):
+                    json_match = None
 
             if json_match:
                 terminal_stop_rejection_reason = None
-                try:
-                    response_data = json.loads(json_match.group())
-                except:
-                    response_data = {}
                 if not terminal_verification_action_is_valid(
                     response_data.get("action"),
                     terminal_verification_requires_navigation,
@@ -1030,6 +1286,9 @@ class VLMReasoningAgent:
                     'expected_landmark_visibility': response_data.get(
                         'expected_landmark_visibility', 'unknown'
                     ),
+                    'expected_landmark_unknown_reason': response_data.get(
+                        'expected_landmark_unknown_reason'
+                    ),
                     'clarification_landmark_visibility': response_data.get(
                         'clarification_landmark_visibility', 'unknown'
                     ),
@@ -1120,7 +1379,9 @@ class VLMReasoningAgent:
             'reasoning': 'Fallback due to parsing error',
             'progress': 'Unknown due to error',
             'expected_landmark_visibility': 'unknown',
+            'expected_landmark_unknown_reason': 'parse_failure',
             'clarification_landmark_visibility': 'unknown',
+            'vision_parse_repair_exhausted': True,
         }
 
         self.visualizer._save_rgb_with_bbox(rgb_image, fallback_bbox)
@@ -1509,9 +1770,32 @@ class LaViRA(BaseTrainer):
             transition["expected_outcome"] = copy.deepcopy(
                 envelope.proposal.expected_outcome
             )
-            transition["evidence_ids"] = tuple(
-                envelope.proposal.evidence_ids
+            progress_evidence = (
+                self.evidence_envelope_builder
+                .record_todo_progress_evidence(
+                    state=self.task_state_store.state,
+                    proposed_todos=transition.get("todos", ()),
+                    previous_planning_todos=(
+                        self.task_state_store.planning_todo_list()
+                    ),
+                    proposal_id=envelope.proposal.proposal_id,
+                    step=int(self.current_step),
+                )
             )
+            if progress_evidence is not None:
+                self._trace(
+                    "evidence_item_recorded",
+                    evidence_item=progress_evidence.to_dict(),
+                )
+            transition["evidence_ids"] = tuple(dict.fromkeys((
+                *self.task_state_store.state.todo_evidence_ids,
+                *envelope.proposal.evidence_ids,
+                *(
+                    (progress_evidence.evidence_id,)
+                    if progress_evidence is not None
+                    else ()
+                ),
+            )))
         for item in (
             self.evidence_envelope_builder
             .drain_terminal_continuity_evidence()
@@ -1674,6 +1958,8 @@ class LaViRA(BaseTrainer):
         relevant,
         *,
         positive_grounded=False,
+        positive_grounding=None,
+        authorized_observation=None,
     ):
         if not self.landmark_not_observed_detector:
             return None
@@ -1685,22 +1971,37 @@ class LaViRA(BaseTrainer):
                 source=source,
                 location_id=str(location_id),
             )
-        observation = self.landmark_not_observed_detector.observe(
-            visibility if relevant else "unknown",
-            source=source,
-            location_id=location_id,
-            positive_grounded=(
-                bool(positive_grounded) if relevant else False
-            ),
-        )
-        evidence_item = (
-            self.evidence_envelope_builder.record_landmark_observation(
-                observation=observation,
-                episode_id=str(self.current_episode_id),
-                step=int(self.current_step),
-                relevant=bool(relevant),
+        observation = authorized_observation
+        if observation is None:
+            observation = self.landmark_not_observed_detector.observe(
+                visibility if relevant else "unknown",
+                source=source,
+                location_id=location_id,
+                positive_grounded=(
+                    bool(positive_grounded) if relevant else False
+                ),
+                positive_grounding=(
+                    positive_grounding if relevant else None
+                ),
             )
-        )
+            evidence_item = (
+                self.evidence_envelope_builder.record_landmark_observation(
+                    observation=observation,
+                    episode_id=str(self.current_episode_id),
+                    step=int(self.current_step),
+                    relevant=bool(relevant),
+                    canonical_binding={
+                        "visual_coverage_id": (
+                            self.task_state_store.state.visual_coverage_id
+                        ),
+                        "objective_id": self.task_state_store.state.objective_id,
+                        "route_version": self.task_state_store.state.route_version,
+                        "spatial_revision": self.task_state_store.state.spatial_revision,
+                    },
+                )
+            )
+        else:
+            evidence_item = None
         self.landmark_not_observed = observation.episode_detected
         metadata = observation.trace_metadata()
         self._trace(
@@ -1771,6 +2072,12 @@ class LaViRA(BaseTrainer):
                         episode_id=str(self.current_episode_id),
                         landmark=observation.landmark,
                     )
+                )
+                interaction_trigger = (
+                    "belief_gate"
+                    if aggregate_evidence_id
+                    and "landmark_belief_mismatch" in aggregate_evidence_id
+                    else "mismatch_quorum"
                 )
                 recovery_attempt_ready = (
                     self.task_state_store.register_recovery_evidence(
@@ -1948,7 +2255,7 @@ class LaViRA(BaseTrainer):
                         self._trace_dialogue_request(
                             question_index=question_index,
                             question=question,
-                            trigger="mismatch_quorum",
+                            trigger=interaction_trigger,
                             proposal_id=interaction_proposal_id,
                         )
                     turn = self.task_state_store.consume_recovery_answer(
@@ -1967,7 +2274,7 @@ class LaViRA(BaseTrainer):
                         )
                         self._trace_dialogue_turn(
                             turn,
-                            trigger="mismatch_quorum",
+                            trigger=interaction_trigger,
                             request_already_traced=True,
                             proposal_id=interaction_proposal_id,
                         )
@@ -2045,6 +2352,38 @@ class LaViRA(BaseTrainer):
             )
         )
 
+    def _route_landmark_is_expected(self):
+        """Keep route semantics independent of visual-search lifecycle."""
+        task_state_store = getattr(self, "task_state_store", None)
+        todos = (
+            task_state_store.state.todo_list()
+            if task_state_store is not None and task_state_store.initialized
+            else self.agent.todo_list
+        )
+        return (
+            self.landmark_not_observed_detector is not None
+            and landmark_observation_is_relevant(
+                todos,
+                self.landmark_relevance_landmark,
+                require_immediate_predecessor=True,
+                allow_completed_target=True,
+            )
+        )
+
+    def _atomic_visual_is_relevant(self):
+        """Active visual search starts only at the final landmark frontier."""
+        task_state_store = getattr(self, "task_state_store", None)
+        coverage_closed = (
+            task_state_store is not None
+            and task_state_store.initialized
+            and task_state_store.state.visual_coverage_disposition
+            in {"sufficient", "exhausted"}
+        )
+        return (
+            self._route_landmark_is_expected()
+            and not coverage_closed
+        )
+
     def _vision_landmark_observation_is_grounded(self, decision):
         detector = self.landmark_not_observed_detector
         if detector is None:
@@ -2067,8 +2406,34 @@ class LaViRA(BaseTrainer):
             and height > 0
         )
 
+    def _record_vision_observation_quality(self, decision, *, relevant):
+        tracker = getattr(
+            self, "vision_observation_quality_tracker", None
+        )
+        if not relevant or tracker is None:
+            return None
+        quality = tracker.observe(decision)
+        self._trace(
+            "vision_landmark_observation_quality",
+            **quality.trace_metadata(),
+        )
+        if quality.newly_source_unavailable:
+            self._trace(
+                "visual_source_unavailable",
+                reason=quality.unknown_reason,
+                consecutive_indeterminate=(
+                    quality.consecutive_indeterminate
+                ),
+            )
+        return quality
+
     def _recovery_prompt_context(self):
         contexts = []
+        visual_coverage_closed = bool(
+            self.task_state_store.initialized
+            and self.task_state_store.state.visual_coverage_disposition
+            in {"sufficient", "exhausted"}
+        )
         if self.landmark_mismatch_recovery:
             contexts.append(
                 self.landmark_mismatch_recovery.prompt_context()
@@ -2080,9 +2445,434 @@ class LaViRA(BaseTrainer):
                 self.landmark_mismatch_verification_workflow
                 .pending_directive()
             )
-            if directive is not None:
+            if directive is not None and not visual_coverage_closed:
                 contexts.append(directive.prompt_context)
+        quality_tracker = getattr(
+            self, "vision_observation_quality_tracker", None
+        )
+        if quality_tracker is not None:
+            quality_context = quality_tracker.prompt_context()
+            if quality_context is not None and not visual_coverage_closed:
+                contexts.append(quality_context)
+        if (
+            self.task_state_store.initialized
+            and self.task_state_store.state.visual_coverage_pending_request
+            is not None
+        ):
+            request = thaw_value(
+                self.task_state_store.state.visual_coverage_pending_request
+            )
+            if request.get("kind") == "local_next_best_view":
+                contexts.append(
+                    "Bounded visual reobservation: choose one nearby ordinary "
+                    f"navigation target inside the existing Language Action search "
+                    f"region '{request.get('search_region')}'. The target should "
+                    "yield a materially different view, must not change the semantic "
+                    "route, and this is the only extra observation position allowed."
+                )
         return "\n\n".join(contexts) if contexts else None
+
+    def _defer_terminal_for_active_visual_discriminator(
+        self, *, proposal_id, trace_event
+    ):
+        """Keep a bounded canonical visual check ahead of termination."""
+        if not self.task_state_store.initialized:
+            return False
+        state = self.task_state_store.state
+        request = state.visual_coverage_pending_request
+        if (
+            state.visual_coverage_disposition != "gathering"
+            or request is None
+            or request.get("kind")
+            not in {"reuse_panorama", "local_next_best_view"}
+        ):
+            return False
+        self.pending_terminal_verification_request = None
+        self.canonical_terminal_goal_region_label = None
+        self.terminal_verification_start_action_count = None
+        self.pending_terminal_stop_bbox = None
+        self.pending_terminal_visual_evidence_id = None
+        self.pending_terminal_source_image_sha256 = None
+        self.terminal_stop_workflow.reset_episode(
+            str(self.current_episode_id)
+        )
+        self._trace(
+            trace_event,
+            proposal_id=proposal_id,
+            request_kind=request.get("kind"),
+            deferred_attempts=int(request.get("deferred_attempts", 0)),
+        )
+        return True
+
+    def _atomic_visual_search_region(self):
+        landmark = str(self.landmark_relevance_landmark or "").lower()
+        todos = self.agent.todo_list or []
+        for index, item in enumerate(todos):
+            if landmark and landmark in str(item.get("content", "")).lower():
+                for prerequisite in reversed(todos[:index]):
+                    if prerequisite.get("status") == "completed":
+                        return str(prerequisite.get("content", "")).strip()
+                return str(item.get("content", "")).strip()
+        return str(self.instruction)
+
+    def _run_atomic_target_selection_verification(self, *, agent_map):
+        """Close the VA-before-atomic terminal bypass using the latest panorama."""
+        enabled = bool(self.config.ATOMIC_VISUAL_VERIFICATION.ENABLED)
+        visual_search_active = self._atomic_visual_is_relevant()
+        if not enabled or not visual_search_active or not self.visited_targets:
+            task_state_store = getattr(self, "task_state_store", None)
+            self._trace(
+                "atomic_target_selection_skipped",
+                enabled=enabled,
+                visual_search_active=visual_search_active,
+                coverage_disposition=(
+                    task_state_store.state.visual_coverage_disposition
+                    if task_state_store is not None
+                    and task_state_store.initialized
+                    else None
+                ),
+                visited_target_count=len(self.visited_targets),
+            )
+            return None
+        waypoint_id = len(self.visited_targets) - 1
+        waypoint = self.visited_targets[waypoint_id]
+        return self._run_atomic_panorama_verification(
+            waypoint.get("panorama_frames") or (),
+            waypoint_id=waypoint_id,
+            agent_map=agent_map,
+            search_region=waypoint.get("search_region"),
+        )
+
+    def _run_atomic_panorama_verification(
+        self, panorama_frames, *, waypoint_id, agent_map, search_region=None
+    ):
+        if not self.config.ATOMIC_VISUAL_VERIFICATION.ENABLED:
+            return None
+        detector = self.landmark_not_observed_detector
+        if detector is None or not self._atomic_visual_is_relevant():
+            return None
+        state = self.task_state_store.state
+        search_region = (
+            str(search_region or "").strip()
+            or self._atomic_visual_search_region()
+        )
+        if (
+            state.visual_coverage_objective_id != state.objective_id
+            or state.visual_coverage_landmark != detector.landmark
+        ):
+            self.visual_reobservation_workflow.start(
+                detector.landmark, search_region
+            )
+        elif state.visual_coverage_disposition in {"sufficient", "exhausted"}:
+            return None
+        bucket_cells = max(
+            1, int(self.config.ATOMIC_VISUAL_VERIFICATION.POSITION_BUCKET_CELLS)
+        )
+        position_bucket = (
+            int(agent_map[0]) // bucket_cells,
+            int(agent_map[1]) // bucket_cells,
+        )
+        if not self.visual_reobservation_workflow.accept_pending_position(
+            position_bucket=position_bucket
+        ):
+            pending_request = (
+                self.task_state_store.state.visual_coverage_pending_request
+            )
+            if not pending_request.get("navigation_attempted", False):
+                self._trace(
+                    "visual_reobservation_awaiting_navigation_dispatch",
+                    position_bucket=position_bucket,
+                    deferred_attempts=int(
+                        pending_request.get("deferred_attempts", 0)
+                    ),
+                )
+                return None
+            deferred_attempts, exhausted = (
+                self.visual_reobservation_workflow.defer_pending_position()
+            )
+            self._trace(
+                "visual_reobservation_deferred",
+                reason="new_position_not_reached",
+                position_bucket=position_bucket,
+                deferred_attempts=deferred_attempts,
+                max_deferred_attempts=(
+                    self.visual_reobservation_workflow
+                    .MAX_PENDING_POSITION_DEFERRALS
+                ),
+            )
+            if exhausted:
+                self._trace(
+                    "visual_source_unavailable",
+                    reason="next_best_view_not_reached",
+                )
+                self._assess_bounded_landmark_beliefs()
+            return None
+        headings = ("forward", "left", "behind", "right")
+        determinate_observations = []
+        for heading, frame in zip(headings, panorama_frames):
+            observation = self.agent.query_atomic_landmark_observation(
+                rgb_image=frame["rgb"],
+                landmark=detector.landmark,
+                search_region=search_region,
+                heading_sector=heading,
+            )
+            if (
+                observation.visibility == "observed"
+                and not observation.positive_grounded
+            ):
+                observation = AtomicLandmarkObservation(
+                    visibility="unknown",
+                    unknown_reason="ambiguous",
+                    reasoning=(
+                        "Token-only observed claim has no evidence authority."
+                    ),
+                    source_image_sha256=observation.source_image_sha256,
+                )
+            frame_id = hashlib.sha256(
+                np.asarray(frame["rgb"]).tobytes()
+            ).hexdigest()
+            self.visual_reobservation_workflow.record_observation(
+                position_bucket=position_bucket,
+                heading_sector=heading,
+                spatial_revision=self.task_state_store.state.spatial_revision,
+                visibility=observation.visibility,
+                unknown_reason=observation.unknown_reason,
+                frame_id=frame_id,
+            )
+            self._trace(
+                "atomic_landmark_observation",
+                landmark=detector.landmark,
+                search_region=search_region,
+                waypoint_id=waypoint_id,
+                position_bucket=position_bucket,
+                heading_sector=heading,
+                visibility=observation.visibility,
+                unknown_reason=observation.unknown_reason,
+                reasoning=observation.reasoning,
+                positive_grounded=observation.positive_grounded,
+                landmark_bbox=(
+                    observation.landmark_bbox.to_tuple()
+                    if observation.landmark_bbox is not None
+                    else None
+                ),
+                positive_verification_status=(
+                    observation.positive_verification_status
+                ),
+                crop_image_sha256=observation.crop_image_sha256,
+                frame_id=frame_id,
+                objective_id=self.task_state_store.state.objective_id,
+                route_version=self.task_state_store.state.route_version,
+                frontier_ready=self._atomic_visual_is_relevant(),
+            )
+            if observation.determinate:
+                determinate_observations.append(observation)
+                if observation.visibility == "observed":
+                    break
+        determinate_observation = next(
+            (
+                item for item in determinate_observations
+                if item.visibility == "observed"
+            ),
+            determinate_observations[0] if determinate_observations else None,
+        )
+        detector_observation = None
+        if determinate_observation is not None:
+            detector_observation = self._record_landmark_observation(
+                visibility=determinate_observation.visibility,
+                source="vision_atomic",
+                location_id=str(waypoint_id),
+                relevant=True,
+                positive_grounded=(
+                    determinate_observation.positive_grounded
+                ),
+                positive_grounding=(
+                    {
+                        "landmark_label": detector.landmark,
+                        "landmark_bbox_2d": (
+                            determinate_observation.landmark_bbox.to_tuple()
+                        ),
+                        "source_image_sha256": (
+                            determinate_observation.source_image_sha256
+                        ),
+                        "positive_semantically_verified": True,
+                    }
+                    if determinate_observation.positive_grounded
+                    else None
+                ),
+            )
+        if (
+            determinate_observation is not None
+            and (
+                determinate_observation.visibility == "observed"
+                or (
+                    detector_observation is not None
+                    and detector_observation.negative_quorum_met
+                )
+            )
+        ):
+            self.visual_reobservation_workflow.complete()
+            if determinate_observation.visibility == "observed":
+                self._assess_bounded_landmark_beliefs()
+            return determinate_observation
+        request = self.visual_reobservation_workflow.next_request(
+            position_bucket=position_bucket
+        )
+        self._trace(
+            "visual_reobservation_requested",
+            request=asdict(request),
+            objective_id=self.task_state_store.state.objective_id,
+            route_version=self.task_state_store.state.route_version,
+            extra_position_used=(
+                self.task_state_store.state.visual_coverage_extra_position_used
+            ),
+        )
+        if request.kind == "exhausted":
+            self._trace(
+                "visual_source_unavailable",
+                reason="bounded_atomic_reobservation_exhausted",
+            )
+            self._assess_bounded_landmark_beliefs()
+        return None
+
+    def _assess_bounded_landmark_beliefs(self):
+        """Commit current beliefs and enter recovery only through that seam."""
+        state = self.task_state_store.state
+        route_expected = self._route_landmark_is_expected()
+        frontier_grounded = (
+            route_expected
+            and self._observation_frontier_is_grounded(state)
+        )
+        self.evidence_envelope_builder.record_landmark_context_evidence(
+            state=state,
+            step=int(self.current_step),
+            route_landmark_expected=route_expected,
+            observation_frontier_grounded=frontier_grounded,
+        )
+        evidence_items = tuple(
+            self.evidence_envelope_builder.evidence_store.get(evidence_id)
+            for evidence_id in (
+                self.evidence_envelope_builder.evidence_store.ids_for_episode(
+                    str(self.current_episode_id)
+                )
+            )
+        )
+        assessor = self.evidence_envelope_builder.landmark_belief_assessor
+        belief_set = assessor.assess(
+            state=state,
+            evidence_items=evidence_items,
+        )
+        self.task_state_store.commit_landmark_beliefs(belief_set)
+        self._trace(
+            "landmark_belief_snapshot_committed",
+            belief_set=belief_set.to_dict(),
+            ask_ready=assessor.ask_ready(belief_set),
+        )
+        if not assessor.ask_ready(belief_set):
+            return belief_set
+        self.evidence_envelope_builder.record_landmark_belief_aggregate(
+            belief_set=belief_set,
+            episode_id=str(self.current_episode_id),
+            step=int(self.current_step),
+        )
+        authorized = (
+            self.landmark_not_observed_detector.authorize_from_belief()
+        )
+        self._record_landmark_observation(
+            visibility="unknown",
+            source=authorized.source,
+            location_id=authorized.location_id,
+            relevant=True,
+            authorized_observation=authorized,
+        )
+        return belief_set
+
+    @staticmethod
+    def _observation_frontier_is_grounded(state):
+        """Require evidence-backed completion of every final-step prerequisite."""
+        todos = state.todo_list()
+        return bool(
+            todos
+            and todos[-1].get("status") != "completed"
+            and all(
+                item.get("status") == "completed"
+                and str(item.get("result", "")).strip()
+                for item in todos[:-1]
+            )
+        )
+
+    def _close_exhausted_visual_search(self, infos):
+        """Close only the bounded visual subflow; terminal authority stays global."""
+        state = self.task_state_store.state
+        if state.visual_coverage_disposition != "exhausted":
+            return False
+        request = dict(state.visual_coverage_pending_request or {})
+        if request.get("closure_reported"):
+            return False
+        self._trace(
+            "bounded_visual_search_terminated",
+            reason="visual_source_unavailable",
+            objective_id=state.objective_id,
+            route_version=state.route_version,
+            landmark=state.visual_coverage_landmark,
+            extra_position_used=state.visual_coverage_extra_position_used,
+            todo_progress_grounded=False,
+            task_success_claimed=False,
+            episode_terminated=False,
+        )
+        request["closure_reported"] = True
+        self.task_state_store.set_visual_observation_request(request)
+        return False
+
+    def _ground_arrived_landmark_prerequisite(self):
+        """Submit proposal-bound VA arrival evidence to Canonical Task State."""
+        if (
+            not self.config.ATOMIC_VISUAL_VERIFICATION.ENABLED
+            or not self.landmark_not_observed_detector
+            or not self.visited_targets
+        ):
+            return False
+        target = self.visited_targets[-1]
+        if not all(
+            key in target
+            for key in ("proposal_id", "objective_id", "route_version", "description")
+        ):
+            return False
+        previous = self.task_state_store.state
+        if (
+            target["objective_id"] != previous.objective_id
+            or target["route_version"] != previous.route_version
+        ):
+            self._trace(
+                "stale_route_prerequisite_arrival_ignored",
+                proposal_id=target["proposal_id"],
+                evidence_objective_id=target["objective_id"],
+                evidence_route_version=target["route_version"],
+                objective_id=previous.objective_id,
+                route_version=previous.route_version,
+            )
+            return False
+        state = (
+            self.task_state_store
+            .ground_immediate_route_prerequisite_from_arrival(
+                expected_objective_id=target.get("objective_id", ""),
+                expected_route_version=target.get("route_version", -1),
+                final_landmark=self.landmark_relevance_landmark,
+                proposal_id=target.get("proposal_id", ""),
+                target_description=target.get("description", ""),
+            )
+        )
+        if state.state_version == previous.state_version:
+            return False
+        self.agent.todo_list = state.todo_list()
+        self._trace(
+            "route_prerequisite_grounded_from_arrival",
+            proposal_id=target["proposal_id"],
+            target=target["description"],
+            objective_id=state.objective_id,
+            route_version=state.route_version,
+            evidence_ids=list(state.todo_evidence_ids),
+        )
+        return True
 
     def _trace_dialogue_request(
         self,
@@ -2215,6 +3005,13 @@ class LaViRA(BaseTrainer):
             state_version=state.state_version,
             route_version=state.route_version,
         )
+        self._trace(
+            "canonical_task_state_committed",
+            objective_id=state.objective_id,
+            previous_state_version=previous_state.state_version,
+            state_version=state.state_version,
+            route_version=state.route_version,
+        )
         return True
 
     def _commit_decision_task_state(self, decision, *, authorized=True):
@@ -2233,6 +3030,16 @@ class LaViRA(BaseTrainer):
             expected_outcome=transition.get("expected_outcome", {}),
             evidence_ids=tuple(transition.get("evidence_ids", ())),
         )
+        evidence_ids = tuple(transition.get("evidence_ids", ()))
+        if state.pending_todo_proposal and evidence_ids:
+            state = self.task_state_store.ground_todo_proposal(
+                proposal_id=transition.get("proposal_id", ""),
+                semantic_evidence_ids=evidence_ids,
+                outcome_status=str(
+                    transition.get("expected_outcome", {}).get("status", "")
+                ),
+            )
+        self.agent.todo_list = state.todo_list()
         self._trace(
             "canonical_task_state_committed",
             objective_id=state.objective_id,
@@ -2565,6 +3372,22 @@ class LaViRA(BaseTrainer):
 
         self.gt_data = gt_data
 
+    @staticmethod
+    def _classify_recovery_outcome(
+        *,
+        benchmark_success: bool,
+        benchmark_oracle_success: bool,
+        replacement_stop_executed: bool,
+    ) -> str:
+        """Keep clarified-task completion separate from R2R ground truth."""
+        if benchmark_success:
+            return "recovery_success"
+        if replacement_stop_executed:
+            return "replacement_stop_executed_benchmark_goal_mismatch"
+        if benchmark_oracle_success:
+            return "original_goal_reached_without_accepted_stop"
+        return "replacement_navigation_failed"
+
     def _calculate_metric(self, infos: List):
         curr_eps = self.envs.current_episodes()
         info = infos[0]
@@ -2608,14 +3431,12 @@ class LaViRA(BaseTrainer):
             self.dialogue_recovery is not None
             and self.dialogue_recovery.active_fact_status == "confirmed"
         ):
-            recovery_outcome = (
-                "recovery_success"
-                if bool(metric["success"])
-                else (
-                    "reached_goal_but_stop_failed"
-                    if bool(metric["oracle_success"])
-                    else "replacement_navigation_failed"
-                )
+            recovery_outcome = self._classify_recovery_outcome(
+                benchmark_success=bool(metric["success"]),
+                benchmark_oracle_success=bool(metric["oracle_success"]),
+                replacement_stop_executed=bool(
+                    self.recovery_stop_executed
+                ),
             )
             metric["recovery_outcome"] = recovery_outcome
             self._trace(
@@ -2899,6 +3720,7 @@ class LaViRA(BaseTrainer):
         self.classes = self.base_classes.copy()
         self.current_episode_id = self.envs.current_episodes()[0].episode_id
         self.recovery_terminal_reason = None
+        self.recovery_stop_executed = False
         self.terminal_failure_directive = None
         self.pending_terminal_verification_request = None
         self.canonical_terminal_goal_region_label = None
@@ -2991,6 +3813,17 @@ class LaViRA(BaseTrainer):
             if self.landmark_not_observed_detector is not None
             else None
         )
+        self.vision_observation_quality_tracker = (
+            VisionObservationQualityTracker(
+                self.config.LANDMARK_NOT_OBSERVED
+                .MAX_CONSECUTIVE_VISUAL_INDETERMINATE
+            )
+            if self.landmark_not_observed_detector is not None
+            else None
+        )
+        self.visual_reobservation_workflow = VisualReobservationWorkflow(
+            self.task_state_store
+        )
         self.landmark_mismatch_recovery = create_landmark_mismatch_recovery(
             enabled=self.config.LANDMARK_MISMATCH_RECOVERY.ENABLED,
             injected_landmark=injected_landmark,
@@ -3032,6 +3865,10 @@ class LaViRA(BaseTrainer):
                 "required_locations": self.config.LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS,
                 "positive_confirmation_threshold": (
                     self.config.LANDMARK_NOT_OBSERVED.POSITIVE_CONFIRMATION_THRESHOLD
+                ),
+                "max_consecutive_visual_indeterminate": (
+                    self.config.LANDMARK_NOT_OBSERVED
+                    .MAX_CONSECUTIVE_VISUAL_INDETERMINATE
                 ),
             },
             landmark_mismatch_recovery={
@@ -3508,10 +4345,98 @@ class LaViRA(BaseTrainer):
     def _precision_navigation_active(
         terminal_navigation_active,
         pending_terminal_verification_request,
+        pending_visual_observation_request=None,
     ):
         return bool(
             terminal_navigation_active
             or pending_terminal_verification_request is not None
+            or (
+                pending_visual_observation_request is not None
+                and pending_visual_observation_request.get("kind")
+                == "local_next_best_view"
+                and pending_visual_observation_request.get(
+                    "navigation_attempted", False
+                )
+            )
+        )
+
+    @staticmethod
+    def _local_nbv_position_reached(
+        *, agent_map, pending_visual_observation_request, bucket_cells
+    ):
+        request = pending_visual_observation_request or {}
+        origin = tuple(request.get("origin_position_bucket") or ())
+        if (
+            request.get("kind") != "local_next_best_view"
+            or not request.get("navigation_attempted", False)
+            or len(origin) != 2
+        ):
+            return False
+        size = max(1, int(bucket_cells))
+        current = (
+            int(agent_map[0]) // size,
+            int(agent_map[1]) // size,
+        )
+        return current != origin
+
+    def _bind_pending_local_nbv_navigation(self, *, agent_map, target_map):
+        """Bind an existing or newly selected target to one pending NBV."""
+        request = (
+            self.task_state_store.state.visual_coverage_pending_request
+            or {}
+        )
+        if (
+            request.get("kind") != "local_next_best_view"
+            or request.get("navigation_attempted", False)
+        ):
+            return False
+        self.visual_reobservation_workflow.mark_navigation_attempt(
+            target_xy=target_map,
+            start_action_count=self.navigation_action_count,
+        )
+        self._trace(
+            "visual_reobservation_navigation_dispatched",
+            origin_agent_map=list(agent_map),
+            target_map=list(target_map),
+            distance_cells=float(np.linalg.norm(
+                np.asarray(target_map, dtype=np.float64)
+                - np.asarray(agent_map, dtype=np.float64)
+            )),
+            max_distance_cells=int(
+                self.config.ATOMIC_VISUAL_VERIFICATION.POSITION_BUCKET_CELLS
+            ),
+            navigation_start_action_count=(
+                self.task_state_store.state.visual_coverage_pending_request
+                or {}
+            ).get("navigation_start_action_count"),
+            objective_id=self.task_state_store.state.objective_id,
+            route_version=self.task_state_store.state.route_version,
+        )
+        return True
+
+    @staticmethod
+    def _bound_local_nbv_target(
+        *, agent_xy, target_xy, max_distance_cells
+    ):
+        """Keep one visual discriminator inside its canonical local radius."""
+        agent = np.asarray(agent_xy, dtype=np.float64)
+        target = np.asarray(target_xy, dtype=np.float64)
+        delta = target - agent
+        distance = float(np.linalg.norm(delta))
+        radius = float(max_distance_cells)
+        if radius <= 0:
+            raise ValueError("local NBV radius must be positive")
+        if distance <= radius:
+            return tuple(int(value) for value in target_xy), distance, False
+        bounded = agent + delta * (radius / distance)
+        bounded = np.rint(bounded).astype(np.int64)
+        while float(np.linalg.norm(bounded - agent)) > radius:
+            axis = int(np.argmax(np.abs(bounded - agent)))
+            bounded[axis] += -1 if bounded[axis] > agent[axis] else 1
+        return (
+            tuple(int(value) for value in bounded),
+            distance,
+            True,
         )
 
     @staticmethod
@@ -3559,6 +4484,35 @@ class LaViRA(BaseTrainer):
         )
 
     @staticmethod
+    def _reduce_visual_projection_depth(depth_image, decrement=0.1):
+        """Move a projected visual target closer along its existing ray."""
+        reduced = depth_image - float(decrement)
+        if reduced.max() < 0.1:
+            return None
+        return reduced
+
+    @staticmethod
+    def _visual_target_has_execution_margin(
+        target_cell,
+        *,
+        map_shape,
+        map_resolution_cm,
+        agent_radius_m,
+        forward_step_m,
+    ):
+        """Keep one physical action and the agent body inside the map."""
+        margin_cells = int(math.ceil(
+            (float(agent_radius_m) + float(forward_step_m))
+            * 100.0
+            / float(map_resolution_cm)
+        ))
+        row, column = (int(target_cell[0]), int(target_cell[1]))
+        return (
+            margin_cells <= row < int(map_shape[0]) - margin_cells
+            and margin_cells <= column < int(map_shape[1]) - margin_cells
+        )
+
+    @staticmethod
     def _select_bbox_target_pixel(bbox, depth_image, max_depth=5.0):
         """Choose a relatively distant valid depth pixel inside a bbox."""
         image_height, image_width = depth_image.shape[:2]
@@ -3571,7 +4525,16 @@ class LaViRA(BaseTrainer):
         center_x = (x1 + x2 - 1) / 2.0
         center_y = (y1 + y2 - 1) / 2.0
         if not valid.any():
-            return (int(round(center_x)), int(round(center_y))), None
+            crop = depth_image[y2:image_height, x1:x2]
+            valid = (
+                np.isfinite(crop)
+                & (crop > 0.1)
+                & (crop < max_depth * 0.99)
+            )
+            if not valid.any():
+                return (int(round(center_x)), int(round(center_y))), None
+            y1 = y2
+            center_y = float(y2)
         far_threshold = np.percentile(crop[valid], 85)
         rows, cols = np.where(valid & (crop >= far_threshold))
         global_x, global_y = cols + x1, rows + y1
@@ -3968,18 +4931,70 @@ class LaViRA(BaseTrainer):
                 # Check if arrival
                 if target_map_x is not None and target_map_y is not None:
                     # logger.info(f"Agent: ({agent_map_x}, {agent_map_y}), Target: ({target_map_x}, {target_map_y})")
-                    precision_navigation_active = (
-                        self.task_state_store.state.navigation_runtime.phase
-                        is NavigationPhase.TERMINAL_NAVIGATING
+                    pending_visual_request = (
+                        self.task_state_store.state
+                        .visual_coverage_pending_request
                     )
-                    target_reached = (
-                        self.task_state_store.navigation_target_reached(
-                        (agent_map_y, agent_map_x),
-                        (target_map_y, target_map_x),
-                        precision_navigation=precision_navigation_active,
-                        normal_threshold_cells=self.target_reached_threshold,
+                    local_nbv_position_reached = (
+                        self._local_nbv_position_reached(
+                            agent_map=(agent_map_x, agent_map_y),
+                            pending_visual_observation_request=(
+                                pending_visual_request
+                            ),
+                            bucket_cells=(
+                                self.config.ATOMIC_VISUAL_VERIFICATION
+                                .POSITION_BUCKET_CELLS
+                            ),
                         )
                     )
+                    precision_navigation_active = self._precision_navigation_active(
+                        self.task_state_store.state.navigation_runtime.phase
+                        is NavigationPhase.TERMINAL_NAVIGATING,
+                        self.pending_terminal_verification_request,
+                        pending_visual_request,
+                    )
+                    local_nbv_navigation_active = bool(
+                        pending_visual_request is not None
+                        and pending_visual_request.get("kind")
+                        == "local_next_best_view"
+                        and pending_visual_request.get(
+                            "navigation_attempted", False
+                        )
+                    )
+                    target_reached = (
+                        local_nbv_position_reached
+                        if local_nbv_navigation_active
+                        else self.task_state_store.navigation_target_reached(
+                            (agent_map_y, agent_map_x),
+                            (target_map_y, target_map_x),
+                            precision_navigation=precision_navigation_active,
+                            normal_threshold_cells=(
+                                self.target_reached_threshold
+                            ),
+                        )
+                    )
+                    if local_nbv_position_reached:
+                        bucket_cells = max(
+                            1,
+                            int(
+                                self.config.ATOMIC_VISUAL_VERIFICATION
+                                .POSITION_BUCKET_CELLS
+                            ),
+                        )
+                        self._trace(
+                            "visual_reobservation_position_reached",
+                            origin_position_bucket=list(
+                                pending_visual_request[
+                                    "origin_position_bucket"
+                                ]
+                            ),
+                            position_bucket=[
+                                int(agent_map_x) // bucket_cells,
+                                int(agent_map_y) // bucket_cells,
+                            ],
+                            agent_map=[agent_map_x, agent_map_y],
+                            target_map=[target_map_x, target_map_y],
+                        )
                     occupancy_status = (
                         self._terminal_occupancy_status(current_pose)
                         if precision_navigation_active
@@ -3990,6 +5005,7 @@ class LaViRA(BaseTrainer):
                         occupancy_status=occupancy_status,
                     )
                     if directive.state.phase is NavigationPhase.PANORAMA:
+                        self._ground_arrived_landmark_prerequisite()
                         # Check arrival image
                         if len(self.visited_targets) > 0:
                             dist_calc = lambda target: np.sqrt(
@@ -4125,21 +5141,46 @@ class LaViRA(BaseTrainer):
                     landmark_relevant_after_language_decision = (
                         self._landmark_observation_is_relevant()
                     )
-                    self._record_landmark_observation(
-                        visibility=decision.get(
-                            "expected_landmark_visibility", "unknown"
-                        ),
-                        source="language_panorama",
-                        location_id=waypoint_id,
-                        relevant=(
-                            landmark_relevant_before_language_decision
-                            and landmark_relevant_after_language_decision
-                            and landmark_observation_has_treatment_authority(
-                                True, decision
-                            )
-                        ),
-                        positive_grounded=False,
-                    )
+                    if not self.config.ATOMIC_VISUAL_VERIFICATION.ENABLED:
+                        self._record_landmark_observation(
+                            visibility=decision.get(
+                                "expected_landmark_visibility", "unknown"
+                            ),
+                            source="language_panorama",
+                            location_id=waypoint_id,
+                            relevant=(
+                                landmark_relevant_before_language_decision
+                                and landmark_relevant_after_language_decision
+                                and landmark_observation_has_treatment_authority(
+                                    True, decision
+                                )
+                            ),
+                            positive_grounded=False,
+                        )
+                    else:
+                        self._trace(
+                            "coupled_visual_hint_ignored",
+                            producer="language_action",
+                            visibility=decision.get(
+                                "expected_landmark_visibility", "unknown"
+                            ),
+                            reason="atomic_visual_owns_landmark_evidence",
+                        )
+                    if (
+                        landmark_relevant_before_language_decision
+                        and landmark_relevant_after_language_decision
+                        and landmark_observation_has_treatment_authority(
+                            True, decision
+                        )
+                    ):
+                        self._run_atomic_panorama_verification(
+                            panorama_frames,
+                            waypoint_id=waypoint_id,
+                            agent_map=(agent_map_x, agent_map_y),
+                            search_region=decision.get("search_region"),
+                        )
+                        if self._close_exhausted_visual_search(infos):
+                            return
                     # logger.info(f"Navigation decision: {decision}")
 
                     if decision.get('action', 'NAVIGATE') == 'BACKTRACK':
@@ -4171,7 +5212,8 @@ class LaViRA(BaseTrainer):
                         self.visited_targets[-1].update({
                             'progress_analysis': progress_analysis,
                             'reasoning': reasoning,
-                            'direction_decision': direction
+                            'direction_decision': direction,
+                            'search_region': decision.get('search_region'),
                         })
 
                         # Get corresponding image
@@ -4211,6 +5253,11 @@ class LaViRA(BaseTrainer):
                     terminal_occupancy_status = (
                         self._terminal_occupancy_status(current_pose)
                     )
+                    self._run_atomic_target_selection_verification(
+                        agent_map=(agent_map_x, agent_map_y)
+                    )
+                    if self._close_exhausted_visual_search(infos):
+                        return
 
                     bbox = self.agent.query_llm(
                         instruction=self.instruction,
@@ -4222,7 +5269,10 @@ class LaViRA(BaseTrainer):
                         progress_analysis=progress_analysis,
                         expected_landmark=(
                             self.landmark_not_observed_detector.landmark
-                            if landmark_observation_relevant
+                            if (
+                                landmark_observation_relevant
+                                and not self.config.ATOMIC_VISUAL_VERIFICATION.ENABLED
+                            )
                             else None
                         ),
                         mismatch_recovery_context=(
@@ -4287,7 +5337,7 @@ class LaViRA(BaseTrainer):
                         self.pending_terminal_stop_bbox,
                     )
                     if terminal_reproposal:
-                        bbox = copy.deepcopy(
+                        bbox = thaw_value(
                             self.pending_terminal_stop_bbox
                         )
                         self._record_terminal_occupancy_recheck(
@@ -4429,28 +5479,36 @@ class LaViRA(BaseTrainer):
                         bbox,
                         source="vision_frame",
                     )
-                    self._record_landmark_observation(
-                        visibility=bbox.get(
-                            "expected_landmark_visibility", "unknown"
-                        ),
-                        source="vision_frame",
-                        location_id=len(self.visited_targets) - 1,
-                        relevant=landmark_observation_has_treatment_authority(
-                            landmark_observation_relevant, bbox
-                        ),
-                        positive_grounded=(
-                            self._vision_landmark_observation_is_grounded(
-                                bbox
-                            )
-                        ),
-                    )
+                    if not self.config.ATOMIC_VISUAL_VERIFICATION.ENABLED:
+                        self._record_vision_observation_quality(
+                            bbox,
+                            relevant=landmark_observation_relevant,
+                        )
+                        self._record_landmark_observation(
+                            visibility=bbox.get(
+                                "expected_landmark_visibility", "unknown"
+                            ),
+                            source="vision_frame",
+                            location_id=len(self.visited_targets) - 1,
+                            relevant=landmark_observation_has_treatment_authority(
+                                landmark_observation_relevant, bbox
+                            ),
+                            positive_grounded=(
+                                self._vision_landmark_observation_is_grounded(
+                                    bbox
+                                )
+                            ),
+                        )
                     # logger.info(f"LLM response: {bbox}")
 
                     self.visited_targets[-1].update({
                         'description': bbox.get('target', 'unknown target'),
                         'bbox': bbox,
                         'llm_reasoning': bbox.get('reasoning', ''),
-                        'llm_progress': bbox.get('progress', '')
+                        'llm_progress': bbox.get('progress', ''),
+                        'proposal_id': terminal_envelope.proposal.proposal_id,
+                        'objective_id': self.task_state_store.state.objective_id,
+                        'route_version': self.task_state_store.state.route_version,
                     })
 
                     if (
@@ -4549,6 +5607,19 @@ class LaViRA(BaseTrainer):
                         terminal_control is not None
                         and terminal_control.queue_environment_stop
                     ):
+                        if (
+                            self
+                            ._defer_terminal_for_active_visual_discriminator(
+                                proposal_id=(
+                                    terminal_envelope.proposal.proposal_id
+                                ),
+                                trace_event=(
+                                    "terminal_failure_deferred_for_"
+                                    "visual_discriminator"
+                                ),
+                            )
+                        ):
+                            continue
                         if not self._terminal_authority_is_current(
                             terminal_envelope.proposal,
                             self.task_state_store.state,
@@ -4621,6 +5692,16 @@ class LaViRA(BaseTrainer):
                         terminal_control is not None
                         and terminal_control.accept_candidate_stop
                     ):
+                        if self._defer_terminal_for_active_visual_discriminator(
+                            proposal_id=(
+                                terminal_envelope.proposal.proposal_id
+                            ),
+                            trace_event=(
+                                "terminal_stop_deferred_for_"
+                                "visual_discriminator"
+                            ),
+                        ):
+                            continue
                         if not self._terminal_authority_is_current(
                             terminal_envelope.proposal,
                             self.task_state_store.state,
@@ -4673,6 +5754,12 @@ class LaViRA(BaseTrainer):
                             ),
                         )
                         queue_stop()
+                        if (
+                            self.dialogue_recovery is not None
+                            and self.dialogue_recovery.active_fact_status
+                            == "confirmed"
+                        ):
+                            self.recovery_stop_executed = True
                         self._trace(
                             "stop_action_queued",
                             reason="accepted_model_stop",
@@ -4777,11 +5864,111 @@ class LaViRA(BaseTrainer):
                                 pixel=list(coords),
                                 world_xz=target,
                             )
-                            target_map_x, target_map_y = clear_navigation_target(
-                                "visual_target_outside_map"
+                            if replay_invalid_depth_target is not None:
+                                target_map_x, target_map_y = clear_navigation_target(
+                                    "visual_target_outside_map"
+                                )
+                                break
+                            reduced_depth = self._reduce_visual_projection_depth(
+                                depth_image
                             )
-                            break
+                            if reduced_depth is None:
+                                self._trace(
+                                    "visual_target_depth_exhausted",
+                                    pixel=list(coords),
+                                    target=bbox.get("target"),
+                                )
+                                target_map_x, target_map_y = clear_navigation_target(
+                                    "visual_target_depth_exhausted"
+                                )
+                                break
+                            depth_image = reduced_depth
+                            self._trace(
+                                "visual_target_outside_map_depth_reduced",
+                                pixel=list(coords),
+                                next_depth_m=float(depth_image[coords[1], coords[0]]),
+                            )
+                            continue
+                        if (
+                            replay_invalid_depth_target is None
+                            and not self._visual_target_has_execution_margin(
+                                target_cell,
+                                map_shape=tuple(self.map_shape),
+                                map_resolution_cm=self.resolution,
+                                agent_radius_m=float(
+                                    self.config.TASK_CONFIG.SIMULATOR.AGENT_0.RADIUS
+                                ),
+                                forward_step_m=float(
+                                    self.config.TASK_CONFIG.SIMULATOR.FORWARD_STEP_SIZE
+                                ),
+                            )
+                        ):
+                            self._trace(
+                                "visual_target_insufficient_execution_margin",
+                                pixel=list(coords),
+                                target_map=[int(target_cell[1]), int(target_cell[0])],
+                            )
+                            reduced_depth = self._reduce_visual_projection_depth(
+                                depth_image
+                            )
+                            if reduced_depth is None:
+                                self._trace(
+                                    "visual_target_depth_exhausted",
+                                    pixel=list(coords),
+                                    target=bbox.get("target"),
+                                )
+                                target_map_x, target_map_y = clear_navigation_target(
+                                    "visual_target_depth_exhausted"
+                                )
+                                break
+                            depth_image = reduced_depth
+                            self._trace(
+                                "visual_target_execution_margin_depth_reduced",
+                                pixel=list(coords),
+                                next_depth_m=float(depth_image[coords[1], coords[0]]),
+                            )
+                            continue
                         new_target_y, new_target_x = target_cell
+
+                        pending_visual_request = (
+                            self.task_state_store.state
+                            .visual_coverage_pending_request
+                        )
+                        nbv_original_target = None
+                        nbv_original_distance = None
+                        nbv_max_distance = None
+                        if (
+                            pending_visual_request is not None
+                            and pending_visual_request.get("kind")
+                            == "local_next_best_view"
+                        ):
+                            nbv_max_distance = int(
+                                self.config.ATOMIC_VISUAL_VERIFICATION
+                                .POSITION_BUCKET_CELLS
+                            )
+                            nbv_original_target = (new_target_x, new_target_y)
+                            (
+                                (new_target_x, new_target_y),
+                                nbv_original_distance,
+                                nbv_was_bounded,
+                            ) = self._bound_local_nbv_target(
+                                agent_xy=(agent_map_x, agent_map_y),
+                                target_xy=nbv_original_target,
+                                max_distance_cells=nbv_max_distance,
+                            )
+                            if nbv_was_bounded:
+                                self._trace(
+                                    "visual_reobservation_target_bounded",
+                                    origin_agent_map=[agent_map_x, agent_map_y],
+                                    original_target_map=list(nbv_original_target),
+                                    bounded_target_map=[
+                                        new_target_x, new_target_y
+                                    ],
+                                    original_distance_cells=(
+                                        nbv_original_distance
+                                    ),
+                                    max_distance_cells=nbv_max_distance,
+                                )
 
                         if self.traversable[new_target_y, new_target_x] == 1 or depth_image.max() < 0.1:
                             target_map_x, target_map_y = set_navigation_target(
@@ -4789,6 +5976,19 @@ class LaViRA(BaseTrainer):
                             )
                             if target_map_x is None or target_map_y is None:
                                 break
+                            pending_visual_request = (
+                                self.task_state_store.state
+                                .visual_coverage_pending_request
+                            )
+                            if (
+                                pending_visual_request is not None
+                                and pending_visual_request.get("kind")
+                                == "local_next_best_view"
+                            ):
+                                self._bind_pending_local_nbv_navigation(
+                                    agent_map=(agent_map_x, agent_map_y),
+                                    target_map=(target_map_x, target_map_y),
+                                )
                             # logger.info(f"Target set at map coordinates: ({target_map_x}, {target_map_y}) at step {step}")
 
                             waypoint = np.array([target_map_y, target_map_x])
@@ -4824,6 +6024,66 @@ class LaViRA(BaseTrainer):
                 # Step 3: Have target -> navigate
                 elif target_map_x is not None and target_map_y is not None and not action_list:
                     # logger.info(f"Step 3: Continuing navigation to target ({target_map_x}, {target_map_y})")
+                    self._bind_pending_local_nbv_navigation(
+                        agent_map=(agent_map_x, agent_map_y),
+                        target_map=(target_map_x, target_map_y),
+                    )
+                    if (
+                        self.visual_reobservation_workflow
+                        .navigation_action_budget_exhausted(
+                            current_action_count=(
+                                self.navigation_action_count
+                            )
+                        )
+                    ):
+                        pending_request = (
+                            self.task_state_store.state
+                            .visual_coverage_pending_request or {}
+                        )
+                        navigation_start_action_count = pending_request.get(
+                            "navigation_start_action_count"
+                        )
+                        navigation_actions_used = (
+                            self.navigation_action_count
+                            - int(navigation_start_action_count)
+                            if navigation_start_action_count is not None
+                            else None
+                        )
+                        attempts, exhausted = (
+                            self.visual_reobservation_workflow
+                            .defer_pending_position(
+                                exhausted_reason=(
+                                    "next_best_view_navigation_budget_exhausted"
+                                )
+                            )
+                        )
+                        self._trace(
+                            "visual_reobservation_navigation_budget_exhausted",
+                            target_map=[target_map_x, target_map_y],
+                            navigation_action_count=(
+                                self.navigation_action_count
+                            ),
+                            max_navigation_actions=(
+                                self.visual_reobservation_workflow
+                                .MAX_NAVIGATION_ACTIONS_TOTAL
+                            ),
+                            navigation_start_action_count=(
+                                navigation_start_action_count
+                            ),
+                            navigation_actions_used=navigation_actions_used,
+                            deferred_attempts=attempts,
+                            exhausted=exhausted,
+                        )
+                        target_map_x, target_map_y = clear_navigation_target(
+                            "visual_reobservation_navigation_budget_exhausted"
+                        )
+                        if exhausted:
+                            self._trace(
+                                "visual_source_unavailable",
+                                reason="next_best_view_navigation_budget_exhausted",
+                            )
+                            self._assess_bounded_landmark_beliefs()
+                        continue
                     waypoint = np.array([target_map_y, target_map_x])
                     navigation_action = self.policy._get_action(
                         current_pose, waypoint, full_map[0], self.traversable,

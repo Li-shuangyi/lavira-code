@@ -25,7 +25,6 @@ class CanonicalTaskStateTest(unittest.TestCase):
         before = self.store.state
         todos, rejected, version = self.store.preview_todo_updates(
             [{"index": 0, "status": "completed", "result": "seen"}],
-            enforce_order=True,
         )
         self.assertEqual(self.store.state, before)
         self.assertEqual(rejected, [])
@@ -53,7 +52,6 @@ class CanonicalTaskStateTest(unittest.TestCase):
     def test_todo_completion_is_grounded_only_by_execution_outcome(self):
         todos, _, version = self.store.preview_todo_updates(
             [{"index": 0, "status": "completed", "result": "seen"}],
-            enforce_order=True,
         )
         self.store.commit_todos(
             todos,
@@ -85,7 +83,6 @@ class CanonicalTaskStateTest(unittest.TestCase):
     def test_blocked_action_does_not_ground_todo_completion(self):
         todos, _, version = self.store.preview_todo_updates(
             [{"index": 0, "status": "completed", "result": "seen"}],
-            enforce_order=True,
         )
         self.store.commit_todos(
             todos,
@@ -110,7 +107,6 @@ class CanonicalTaskStateTest(unittest.TestCase):
         before = self.store.state
         todos, _, version = self.store.preview_todo_updates(
             [{"index": 0, "status": "completed", "result": "seen"}],
-            enforce_order=False,
         )
         with self.assertRaises(PermissionError):
             self.store.commit_todos(
@@ -121,6 +117,57 @@ class CanonicalTaskStateTest(unittest.TestCase):
                 expected_outcome={"status": "navigation_direction_selected"},
             )
         self.assertEqual(self.store.state, before)
+
+    def test_later_todo_cannot_bypass_incomplete_prerequisites(self):
+        todos, rejections, _ = self.store.preview_todo_updates([
+            {"index": 1, "status": "completed", "result": "at treadmill"},
+        ])
+        self.assertEqual(todos[1]["status"], "pending")
+        self.assertEqual(rejections, [{
+            "index": 1,
+            "reason": "incomplete_prerequisites",
+            "predecessor_indices": [0],
+        }])
+
+    def test_same_proposal_can_explicitly_evidence_prerequisites_in_order(self):
+        todos, rejections, version = self.store.preview_todo_updates([
+            {"index": 0, "status": "completed", "result": "treadmill seen"},
+            {"index": 1, "status": "completed", "result": "waiting beside it"},
+        ])
+        self.assertEqual(rejections, [])
+        proposed = self.store.commit_todos(
+            todos,
+            expected_state_version=version,
+            authorized=True,
+            proposal_id="proposal:7:inferred-prefix",
+            expected_outcome={"status": "route_stages_observed"},
+            evidence_ids=("evidence:panorama:7",),
+        )
+        self.assertEqual(proposed.todos[0]["status"], "pending")
+        grounded = self.store.ground_todo_proposal(
+            proposal_id="proposal:7:inferred-prefix",
+            semantic_evidence_ids=("evidence:panorama:7",),
+            outcome_status="route_stages_observed",
+        )
+        self.assertTrue(
+            all(todo["status"] == "completed" for todo in grounded.todos)
+        )
+
+    def test_install_and_commit_reject_inconsistent_todo_state(self):
+        inconsistent = [
+            {"content": "Find treadmill", "status": "pending", "result": ""},
+            {"content": "Wait by treadmill", "status": "completed", "result": "seen"},
+        ]
+        with self.assertRaisesRegex(ValueError, "cannot bypass"):
+            self.store.install_todos(inconsistent)
+        with self.assertRaisesRegex(ValueError, "cannot bypass"):
+            self.store.commit_todos(
+                inconsistent,
+                expected_state_version=self.store.state.state_version,
+                authorized=True,
+                proposal_id="proposal:7:invalid",
+                expected_outcome={"status": "route_stages_observed"},
+            )
 
     def test_replacement_is_atomic_and_invalidates_route_state(self):
         before = self.store.state
@@ -144,7 +191,6 @@ class CanonicalTaskStateTest(unittest.TestCase):
         trainer._trace = lambda *args, **kwargs: None
         todos, _, version = self.store.preview_todo_updates(
             [{"index": 0, "status": "completed", "result": "seen"}],
-            enforce_order=True,
         )
         decision = {
             "action": "NAVIGATE",
@@ -164,6 +210,33 @@ class CanonicalTaskStateTest(unittest.TestCase):
         self.assertEqual(self.store.state.todos[0]["status"], "pending")
         self.assertEqual(
             self.store.planning_todo_list()[0]["status"], "completed"
+        )
+
+    def test_runtime_commit_grounds_todo_when_semantic_evidence_is_bound(self):
+        trainer = LaViRA.__new__(LaViRA)
+        trainer.task_state_store = RecoveryExecutionWorkflow(self.store)
+        trainer.agent = SimpleNamespace(todo_list=self.store.state.todo_list())
+        trainer._trace = lambda *args, **kwargs: None
+        todos, _, version = self.store.preview_todo_updates(
+            [{"index": 0, "status": "completed", "result": "seen"}],
+        )
+        trainer._commit_decision_task_state({
+            "_task_state_transition": {
+                "expected_state_version": version,
+                "todos": todos,
+                "proposal_id": "proposal:7:evidence",
+                "expected_outcome": {
+                    "status": "navigation_direction_selected"
+                },
+                "evidence_ids": ("evidence:7:todo-progress",),
+            },
+        })
+
+        self.assertEqual(self.store.state.todo_progress_status, "grounded")
+        self.assertEqual(self.store.state.todos[0]["status"], "completed")
+        self.assertEqual(
+            self.store.state.todo_evidence_ids,
+            ("evidence:7:todo-progress",),
         )
 
     def test_terminal_state_has_one_owner_and_replacement_clears_it(self):
@@ -282,6 +355,158 @@ class CanonicalTaskStateTest(unittest.TestCase):
         )
         self.assertEqual(
             self.store.state.blocked_navigation_targets[-1].target_xy, (4, 5)
+        )
+
+
+    def test_arrival_can_ground_only_matching_immediate_landmark_predecessor(self):
+        store = CanonicalTaskStateStore()
+        store.start_episode("8", "Walk under chandelier then find piano")
+        store.install_todos([
+            {"content": "Enter living room", "status": "completed", "result": "inside"},
+            {"content": "Walk under the chandelier", "status": "pending", "result": ""},
+            {"content": "Wait next to the grand piano", "status": "pending", "result": ""},
+        ])
+        before = store.state
+        unchanged = store.ground_immediate_route_prerequisite_from_arrival(
+            expected_objective_id=before.objective_id,
+            expected_route_version=before.route_version,
+            final_landmark="grand piano",
+            proposal_id="proposal:8:1",
+            target_description="fireplace in the living room",
+        )
+        self.assertEqual(unchanged.state_version, before.state_version)
+
+        grounded = store.ground_immediate_route_prerequisite_from_arrival(
+            expected_objective_id=before.objective_id,
+            expected_route_version=before.route_version,
+            final_landmark="grand piano",
+            proposal_id="proposal:8:2",
+            target_description="central area under the chandelier",
+        )
+        self.assertEqual(grounded.todos[1]["status"], "completed")
+        self.assertEqual(grounded.todos[2]["status"], "pending")
+        self.assertIn(
+            "navigation-arrival:proposal:8:2", grounded.todo_evidence_ids
+        )
+
+    def test_arrival_cannot_skip_an_earlier_incomplete_prerequisite(self):
+        store = CanonicalTaskStateStore()
+        store.start_episode("9", "Enter room, pass chandelier, find piano")
+        store.install_todos([
+            {"content": "Enter living room", "status": "pending", "result": ""},
+            {"content": "Walk under the chandelier", "status": "pending", "result": ""},
+            {"content": "Wait next to the grand piano", "status": "pending", "result": ""},
+        ])
+        before = store.state
+        after = store.ground_immediate_route_prerequisite_from_arrival(
+            expected_objective_id=before.objective_id,
+            expected_route_version=before.route_version,
+            final_landmark="grand piano",
+            proposal_id="proposal:9:1",
+            target_description="central area under the chandelier",
+        )
+        self.assertEqual(after.state_version, before.state_version)
+
+    def test_decision_commit_cannot_rollback_arrival_grounded_prerequisite(self):
+        store = CanonicalTaskStateStore()
+        store.start_episode("10", "Walk under chandelier then find piano")
+        store.install_todos([
+            {"content": "Enter living room", "status": "completed", "result": "inside"},
+            {"content": "Walk under the chandelier", "status": "pending", "result": ""},
+            {"content": "Wait next to the grand piano", "status": "pending", "result": ""},
+        ])
+        grounded = store.ground_immediate_route_prerequisite_from_arrival(
+            expected_objective_id=store.state.objective_id,
+            expected_route_version=store.state.route_version,
+            final_landmark="grand piano",
+            proposal_id="proposal:10:arrival",
+            target_description="central area under the chandelier",
+        )
+        replayed_todos = [
+            {"content": "Enter living room", "status": "completed", "result": "inside"},
+            {"content": "Walk under the chandelier", "status": "pending", "result": ""},
+            {"content": "Wait next to the grand piano", "status": "pending", "result": ""},
+        ]
+        proposed = store.commit_todos(
+            replayed_todos,
+            expected_state_version=grounded.state_version,
+            authorized=True,
+            proposal_id="proposal:10:language",
+            expected_outcome={"status": "navigation_direction_selected"},
+        )
+        self.assertEqual(proposed.todos[1]["status"], "completed")
+        self.assertEqual(proposed.pending_todo_proposal, ())
+        self.assertEqual(proposed.state_version, grounded.state_version)
+        self.assertIn(
+            "navigation-arrival:proposal:10:arrival",
+            proposed.todo_evidence_ids,
+        )
+
+    def test_runtime_reprojects_canonical_todos_after_rollback_noop(self):
+        store = CanonicalTaskStateStore()
+        store.start_episode("11", "Walk under chandelier then find piano")
+        store.install_todos([
+            {"content": "Enter living room", "status": "completed", "result": "inside"},
+            {"content": "Walk under the chandelier", "status": "pending", "result": ""},
+            {"content": "Wait next to the grand piano", "status": "pending", "result": ""},
+        ])
+        grounded = store.ground_immediate_route_prerequisite_from_arrival(
+            expected_objective_id=store.state.objective_id,
+            expected_route_version=store.state.route_version,
+            final_landmark="grand piano",
+            proposal_id="proposal:11:arrival",
+            target_description="central area under the chandelier",
+        )
+        replayed_todos = [
+            {"content": "Enter living room", "status": "completed", "result": "inside"},
+            {"content": "Walk under the chandelier", "status": "pending", "result": ""},
+            {"content": "Wait next to the grand piano", "status": "pending", "result": ""},
+        ]
+        trainer = LaViRA.__new__(LaViRA)
+        trainer.task_state_store = RecoveryExecutionWorkflow(store)
+        trainer.agent = SimpleNamespace(todo_list=replayed_todos)
+        trainer._trace = lambda *args, **kwargs: None
+        decision = {
+            "_task_state_transition": {
+                "expected_state_version": grounded.state_version,
+                "todos": replayed_todos,
+                "proposal_id": "proposal:11:language",
+                "expected_outcome": {
+                    "status": "navigation_direction_selected"
+                },
+                "evidence_ids": (),
+            },
+        }
+        trainer._commit_decision_task_state(decision)
+        self.assertEqual(trainer.agent.todo_list[1]["status"], "completed")
+        self.assertIn("chandelier", trainer.agent.todo_list[1]["result"])
+        self.assertEqual(store.state.state_version, grounded.state_version)
+
+    def test_replay_install_cannot_rollback_arrival_grounded_prerequisite(self):
+        store = CanonicalTaskStateStore()
+        store.start_episode("12", "Walk under chandelier then find piano")
+        store.install_todos([
+            {"content": "Enter living room", "status": "completed", "result": "inside"},
+            {"content": "Walk under the chandelier", "status": "pending", "result": ""},
+            {"content": "Wait next to the grand piano", "status": "pending", "result": ""},
+        ])
+        grounded = store.ground_immediate_route_prerequisite_from_arrival(
+            expected_objective_id=store.state.objective_id,
+            expected_route_version=store.state.route_version,
+            final_landmark="grand piano",
+            proposal_id="proposal:12:arrival",
+            target_description="central area under the chandelier",
+        )
+        replayed = store.install_todos([
+            {"content": "Enter living room", "status": "completed", "result": "inside"},
+            {"content": "Walk under the chandelier", "status": "pending", "result": ""},
+            {"content": "Wait next to the grand piano", "status": "pending", "result": ""},
+        ])
+        self.assertEqual(replayed.todos[1]["status"], "completed")
+        self.assertEqual(replayed.state_version, grounded.state_version)
+        self.assertIn(
+            "navigation-arrival:proposal:12:arrival",
+            replayed.todo_evidence_ids,
         )
 
 

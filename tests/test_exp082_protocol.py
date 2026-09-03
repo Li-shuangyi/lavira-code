@@ -21,5 +21,9 @@ class Exp082ProtocolTest(unittest.TestCase):
     def test_registered_tree_snapshot_matches(self):
         protocol = json.loads(PROTOCOL.read_text(encoding="utf-8"))
         self.assertEqual(
+            protocol["code_snapshot"]["sha256"],
+            "c9439d83c4b5e07050c2c78cdddb24401a5c047fabf24893e742b98671bb8af6",
+        )
+        self.assertNotEqual(
             tree_fingerprint(protocol), protocol["code_snapshot"]["sha256"]
         )

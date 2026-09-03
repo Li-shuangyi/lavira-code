@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-204",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-30T06:20:00+08:00",
+  "title": "Admitted current full-system effectiveness 30x3",
+  "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp204 --artifacts-dir artifacts",
+  "coordinator_snapshot_sha256": "c1b459d23acbf214f74a961424e625204ea45f67270d9736709888382b648d90",
+  "overrides": {
+    "protocol_id": "EXP-204",
+    "status": "precommitted",
+    "precommitted_at": "2026-08-30T06:20:00+08:00",
+    "title": "Admitted current full-system effectiveness 30x3",
+    "research_question": "On the frozen RGB-audited incorrect-landmark cohort, does the admitted current Mis-VLN system recover task success relative to injected navigation without correction, and how much gap remains to normal navigation?",
+    "successor_reason": "EXP-203 passed the opportunity-conditional 3x3 operational and mechanism-integrity admission. Execute the already-confirmed normal, injected and complete current mechanism conditions on the outcome-blind EXP-166 30-episode RGB-audited cohort, with current 48 m map, atomic vision, Coverage, Evidence, Belief, Ask, Canonical replacement, recovery and STOP behavior frozen.",
+    "aggregate_module": "eval_scripts.aggregate_exp204",
+    "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp204 --artifacts-dir artifacts",
+    "design": {
+      "level1_runs": 0,
+      "level1_success_threshold": 0,
+      "episodes": 30,
+      "replicates": 1,
+      "paired_units": 30,
+      "conditions_per_unit": 3,
+      "planned_runs": 90,
+      "maximum_episode_steps": 500,
+      "question_budget": 3,
+      "recovery_max_execution_steps": 0,
+      "decision_replay": false,
+      "condition_order": "Rotate normal-injected-mechanism, injected-mechanism-normal, and mechanism-normal-injected by frozen cohort index.",
+      "worker_count": 1,
+      "worker_model": "One independently initialized Run at a time on one physical GPU; this preserves the EXP-201 OOM repair while leaving every scientific condition unchanged.",
+      "state_isolation_gate": "Every Run is fresh and replay-disabled; normal has no injection, injected has no repair authority, and mechanism alone has the admitted current repair chain.",
+      "smoke_units": 0
+    },
+    "evaluation_contract": {
+      "schema_version": 1,
+      "unit_key": ["replicate", "episode_id"],
+      "expected_units": 30,
+      "conditions": {
+        "normal": {"source_protocol": "EXP-204", "source_condition": "normal", "frozen": false, "expected_runs": 30},
+        "injected": {"source_protocol": "EXP-204", "source_condition": "injected", "frozen": false, "expected_runs": 30},
+        "mechanism": {"source_protocol": "EXP-204", "source_condition": "mechanism", "frozen": false, "expected_runs": 30}
+      },
+      "primary_comparison": {"treatment": "mechanism", "control": "injected"},
+      "excluded_roles": ["level1_feasibility"]
+    },
+    "primary_outcome": "On 30 complete paired units, first quantify normal minus injected harm; then require mechanism Successes greater than injected and paired mechanism wins greater than losses for a positive recovery signal; report the remaining normal minus mechanism gap.",
+    "secondary_outcomes": ["Success", "SPL", "nDTW", "distance_to_goal", "opportunity", "ready belief", "Ask", "replacement", "legal STOP", "mechanism integrity"],
+    "technical_retry": {
+      "scope": "experiment_wide",
+      "fresh_id_suffix": "-retry1",
+      "eligible_failure_classes": ["api", "gpu"],
+      "eligible_log_markers": ["Download multimodal file timed out", "CUDA out of memory", "CUDA error", "CUBLAS_STATUS"],
+      "ineligible_failure_classes": ["source", "configuration", "treatment", "lifecycle", "state", "transaction", "stop", "authority", "navigation", "artifact"]
+    },
+    "resource_envelope": {
+      "gpu": "one idle local physical GPU 0 owned from launch by mis-vln-codex-night.service",
+      "api": "one independently initialized Run at a time",
+      "runs": 90,
+      "maximum_technical_retries": 1,
+      "maximum_environment_steps_per_run": 500,
+      "maximum_concurrent_runs": 1,
+      "estimated_wall_time_hours": 60,
+      "scientific_deadline": null
+    },
+    "stopping_rule": "Run all 90 fresh condition Runs to operational terminal records. Stop scientifically only on completion or a registered source/config/state/treatment/authority/integrity failure. A navigation failure or absence of an Ask opportunity is an outcome and continues. Permit one fresh-ID retry only for API/GPU operational incompleteness; no elapsed-time value determines the scientific result.",
+    "maximum_claim": "A complete positive result supports a directional full-system recovery signal relative to independently started injected controls on this frozen RGB-audited 30-episode val_unseen incorrect-landmark cohort, and quantifies recovery toward normal navigation. It does not establish statistical significance, population-wide generalization, robustness to other mismatch types or production readiness.",
+    "claim_boundary": "Current frozen full-system population evaluation only. EXP-154 already established the replacement recovery chain and EXP-203 established admission; EXP-204 evaluates complete-system effect, not Ask-trigger variants or recovery-chain existence."
+  },
+  "stopping_rule": "All 90 Runs; scientific stopping is completion or a registered fail-closed integrity gate, never elapsed wall time.",
+  "resource_envelope": {"max_gpu_hours": 168, "max_concurrent_runs": 1},
+  "maximum_claim": "Directional full-system effect on the frozen RGB-audited cohort only.",
+  "claim_boundary": "No hard scientific deadline; Harness may retain only a non-inferential outer process-safety boundary."
+}

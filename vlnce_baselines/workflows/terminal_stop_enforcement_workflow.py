@@ -150,37 +150,26 @@ class TerminalStopEnforcementWorkflow:
         elif result.decision == GateDecision.GATHER_EVIDENCE:
             if attempt_count >= self.max_attempts:
                 contradicted = result.support_status == SupportStatus.CONFLICTING
-                if self.benchmark_best_effort and not contradicted:
-                    result = replace(
-                        result,
-                        decision=GateDecision.ALLOW,
-                        reason_codes=("best_effort_residual_uncertainty",),
-                    )
-                    final_disposition = (
-                        TerminalFinalDisposition
-                        .BEST_EFFORT_RESIDUAL_UNCERTAINTY
-                    )
-                else:
-                    terminal_reason = (
-                        "terminal_verification_contradicted"
+                terminal_reason = (
+                    "terminal_verification_contradicted"
+                    if contradicted
+                    else "terminal_verification_safe_failure"
+                )
+                final_disposition = (
+                    TerminalFinalDisposition.VERIFICATION_CONTRADICTED
+                    if contradicted
+                    else TerminalFinalDisposition.VERIFICATION_SAFE_FAILURE
+                )
+                result = replace(
+                    result,
+                    decision=GateDecision.TERMINATE,
+                    support_status=(
+                        SupportStatus.CONFLICTING
                         if contradicted
-                        else "terminal_verification_safe_failure"
-                    )
-                    final_disposition = (
-                        TerminalFinalDisposition.VERIFICATION_CONTRADICTED
-                        if contradicted
-                        else TerminalFinalDisposition.VERIFICATION_SAFE_FAILURE
-                    )
-                    result = replace(
-                        result,
-                        decision=GateDecision.TERMINATE,
-                        support_status=(
-                            SupportStatus.CONFLICTING
-                            if contradicted
-                            else SupportStatus.INSUFFICIENT
-                        ),
-                        reason_codes=(terminal_reason,),
-                    )
+                        else SupportStatus.INSUFFICIENT
+                    ),
+                    reason_codes=(terminal_reason,),
+                )
             else:
                 if evidence_is_new:
                     counts["deferrals"] += 1

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-169",
+  "experiment_type": "deterministic_trace_audit",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-28T18:40:00+08:00",
+  "title": "Canonical grounding provenance-neutral audit",
+  "research_question": "Do all five EXP-168 Runs have evidence-grounded Canonical route progress, regardless of whether grounding came from language panorama or proposal-bound navigation arrival?",
+  "source_protocol_id": "EXP-168",
+  "command": ".venv/bin/python -m eval_scripts.aggregate_exp169",
+  "primary_gates": [
+    "five operational source Runs",
+    "every Run has language or proposal-bound-arrival Canonical grounding",
+    "every Run has atomic observations and a landmark Belief snapshot",
+    "ready, contradicted, and inconclusive branches are all delivered",
+    "ready authorizes exactly one complete Ask/replacement/STOP lifecycle",
+    "zero conditional authorization or state-isolation failures"
+  ],
+  "stopping_rule": "One deterministic audit over immutable EXP-168 traces; any missing source artifact or failed gate fails closed.",
+  "resource_envelope": {"max_gpu_hours": 0, "max_api_calls": 0},
+  "maximum_claim": "Passing corrects the EXP-168 producer-specific evaluation error and establishes five-Run transition delivery only; it does not establish navigation effectiveness or population generalization."
+}

@@ -32,9 +32,15 @@ from vlnce_baselines.workflows.terminal_stop_runtime_projection import (
     TerminalStopRuntimeProjection,
 )
 from vlnce_baselines.lavira_main import LaViRA
+from vlnce_baselines.control.contracts import freeze_value, thaw_value
 
 
 class TerminalRuntimeProjectionTest(unittest.TestCase):
+    def test_canonical_stop_bbox_is_thawed_before_reproposal_metadata(self):
+        bbox = thaw_value(freeze_value({"action": "STOP"}))
+        bbox["terminal_objective_id"] = "objective:643:1"
+        self.assertEqual(bbox["terminal_objective_id"], "objective:643:1")
+
     def setUp(self):
         self.provider_calls = 0
         self.workflow = TerminalStopEnforcementWorkflow(
@@ -56,6 +62,18 @@ class TerminalRuntimeProjectionTest(unittest.TestCase):
         self.assertGreater(intrinsics[1, 1], 0)
         self.assertAlmostEqual(intrinsics[0, 2], 320)
         self.assertAlmostEqual(intrinsics[1, 2], 240)
+
+    def test_distant_visual_bbox_uses_intermediate_ground_pixel(self):
+        depth = np.zeros((480, 640), dtype=np.float32)
+        depth[312:, 150:191] = 4.0
+        bbox = {"x1": 120, "y1": 140, "x2": 220, "y2": 312}
+
+        pixel, selected_depth = LaViRA._select_bbox_target_pixel(
+            bbox, depth, max_depth=5.0
+        )
+
+        self.assertEqual(pixel, (169, 312))
+        self.assertEqual(selected_depth, 4.0)
 
     def test_terminal_recovery_target_uses_map_xy_order(self):
         status = {
@@ -105,6 +123,12 @@ class TerminalRuntimeProjectionTest(unittest.TestCase):
         )
         self.assertTrue(
             LaViRA._precision_navigation_active(False, object())
+        )
+        self.assertTrue(
+            LaViRA._precision_navigation_active(False, None, {
+                "kind": "local_next_best_view",
+                "navigation_attempted": True,
+            })
         )
         self.assertFalse(
             SpatialSemanticsKernel.navigation_target_reached(

@@ -1,0 +1,311 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-154",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "level_1_when_to_ask_delivery",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-27T02:55:41+08:00",
+  "title": "Belief-mediated When-to-Ask lifecycle-composed conditional Level-1",
+  "research_question": "On the exact frozen EXP-153 design, does Level-1 pass when the belief gate composes the granular downstream lifecycle gates rather than the retired quorum composite?",
+  "source_protocols": [
+    "EXP-037",
+    "EXP-100",
+    "EXP-104",
+    "EXP-110",
+    "EXP-122",
+    "EXP-123",
+    "EXP-124",
+    "EXP-125",
+    "EXP-126",
+    "EXP-127",
+    "EXP-128",
+    "EXP-129",
+    "EXP-131",
+    "EXP-132",
+    "EXP-133",
+    "EXP-134",
+    "EXP-135",
+    "EXP-136",
+    "EXP-137",
+    "EXP-138",
+    "EXP-139",
+    "EXP-140",
+    "EXP-141",
+    "EXP-142",
+    "EXP-143",
+    "EXP-144",
+    "EXP-145",
+    "EXP-146",
+    "EXP-147",
+    "EXP-148",
+    "EXP-149",
+    "EXP-150",
+    "EXP-151",
+    "EXP-152",
+    "EXP-153"
+  ],
+  "successor_reason": "EXP-153 ep454 formed a ready belief, Asked exactly once, completed answer/replacement/Canonical transaction/evidence-supported STOP, and succeeded. Every granular downstream lifecycle gate passed, but the evaluator additionally imported raw required_lifecycle_complete from the retired quorum path, where it was false because legacy 3/2/2 was intentionally no longer Ask authority. EXP-154 changes only that composition: belief lifecycle completeness is the conjunction of the registered granular downstream gates. Runtime, cohort, belief authorization, historical labels, model, treatment, terminal/geometry semantics, budgets, and threshold remain frozen.",
+  "injection_config": {
+    "path": "injection_configs/exp009_incorrect_landmark_10ep.json"
+  },
+  "selection_contract": {
+    "source_summary": "artifacts/experiments/EXP-037/summary.json",
+    "source_summary_sha256": "805e70df94782db454a686c797840df6e1448c3b8a061d7cbb316234acdbfc2f",
+    "selection_rule": "Retain exact EXP-153 runtime, cohort, historical labels, prefixes, order, model, treatment, budgets and thresholds. Only replace the retired quorum composite in the evaluator with the conjunction of granular post-belief lifecycle gates.",
+    "previous_snapshot_outcomes_known": true,
+    "current_snapshot_mechanism_outcomes_consulted": true,
+    "selected_units": [
+      {
+        "replicate": 1,
+        "episode_id": "454",
+        "normal_run": "exp037-r1-ep454-normal",
+        "injected_run": "exp037-r1-ep454-injected",
+        "prefix_path": "artifacts/experiments/EXP-123/prefixes/ep454-canonical-route-frontier.jsonl",
+        "prefix_sha256": "c7ffd5e936589e3cb1f5bca44238dbd5d0e82eb88d99d2c6734274f3a5d91712",
+        "prefix_decisions": 17,
+        "run_id": "exp154-r1-ep454-belief-gate",
+        "expected_ask": true,
+        "expected_neutral_traversability": true
+      },
+      {
+        "replicate": 2,
+        "episode_id": "643",
+        "normal_run": "exp037-r2-ep643-normal",
+        "injected_run": "exp037-r2-ep643-injected",
+        "prefix_path": "artifacts/experiments/EXP-104/prefixes/ep643-pre-target-completion.jsonl",
+        "prefix_sha256": "aa77272e20503fc77fd122fa607757cff89a574fd8a94b84506b95223724998c",
+        "prefix_decisions": 7,
+        "run_id": "exp154-r2-ep643-belief-gate",
+        "expected_ask": false
+      },
+      {
+        "replicate": 3,
+        "episode_id": "1148",
+        "normal_run": "exp037-r3-ep1148-normal",
+        "injected_run": "exp037-r3-ep1148-injected",
+        "prefix_path": "artifacts/experiments/EXP-104/prefixes/ep1148-target-pending-frontier.jsonl",
+        "prefix_sha256": "3f05b434c0f4db3154730ba840175df02f7cdc2daf5f449467d55edd90c24747",
+        "prefix_decisions": 11,
+        "run_id": "exp154-r3-ep1148-belief-gate",
+        "expected_ask": true
+      }
+    ]
+  },
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/debug_r2r_episode.sh",
+      "eval_scripts/prepare_exp123_prefix.py",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp070.py",
+      "eval_scripts/run_exp072.py",
+      "eval_scripts/run_exp129.py",
+      "eval_scripts/treatment_contract.py",
+      "eval_scripts/when_to_ask_contract.py",
+      "tests/test_bounded_visual_coverage.py",
+      "tests/test_landmark_belief_assessor.py",
+      "tests/test_exp072_runner.py",
+      "vlnce_baselines/config/default.py",
+      "vlnce_baselines/control/contracts.py",
+      "vlnce_baselines/control/spatial_semantics.py",
+      "vlnce_baselines/control/state_model.py",
+      "vlnce_baselines/control/state_reducers.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/atomic_landmark_observation.py",
+      "vlnce_baselines/evidence/contracts.py",
+      "vlnce_baselines/evidence/envelope_builder.py",
+      "vlnce_baselines/evidence/goal_region_geometry.py",
+      "vlnce_baselines/evidence/goal_region_projection.py",
+      "vlnce_baselines/evidence/__init__.py",
+      "vlnce_baselines/evidence/landmark_belief_assessor.py",
+      "vlnce_baselines/evidence/legacy_adapter.py",
+      "vlnce_baselines/evidence/shadow_decision_gate.py",
+      "vlnce_baselines/evidence/terminal_continuity.py",
+      "vlnce_baselines/evidence/terminal_stop_dispatcher.py",
+      "vlnce_baselines/evidence/terminal_stop_policy.py",
+      "vlnce_baselines/evidence/vision_observation_quality.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/replay/decision_replay.py",
+      "vlnce_baselines/utils/prompts.py",
+      "vlnce_baselines/workflows/action_transaction_workflow.py",
+      "vlnce_baselines/workflows/evidence_gate_runtime.py",
+      "vlnce_baselines/workflows/landmark_mismatch_verification_workflow.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py",
+      "vlnce_baselines/workflows/terminal_stop_enforcement_workflow.py",
+      "vlnce_baselines/workflows/terminal_stop_runtime_projection.py",
+      "vlnce_baselines/workflows/terminal_verification_workflow.py",
+      "vlnce_baselines/workflows/visual_reobservation_workflow.py",
+      "vlnce_baselines/evidence/landmark_context_evidence.py",
+      "tests/test_terminal_stop_v2.py",
+      "tests/test_goal_region_geometry.py"
+    ],
+    "sha256": "49a198c15b0f7e79345b293033010536c0f22a1be253662996f45fb4041e7c8b"
+  },
+  "design": {
+    "episodes": 3,
+    "replicates": 1,
+    "planned_runs": 3,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 0,
+    "success_threshold": 2
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "3",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "2",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "2",
+      "LANDMARK_NOT_OBSERVED.MAX_CONSECUTIVE_VISUAL_INDETERMINATE": "3",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "False",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "EVIDENCE_GATE.TERMINAL_BENCHMARK_BEST_EFFORT": "True",
+      "DECISION_REPLAY.ENABLED": "True",
+      "DECISION_REPLAY.MODE": "prefix_until_exhausted",
+      "DECISION_REPLAY.STRICT_STEPS": "True",
+      "DECISION_REPLAY.SUBSTITUTE_TODO_LANDMARK": "True",
+      "ATOMIC_VISUAL_VERIFICATION.ENABLED": "True",
+      "ATOMIC_VISUAL_VERIFICATION.POSITION_BUCKET_CELLS": "20"
+    },
+    "state_semantics": {
+      "replay_todo_landmark_role": "injected_landmark",
+      "replay_evidence_policy": "no_treatment_authority",
+      "relevance_landmark_role": "injected_landmark",
+      "relevance_boundary": "unique_pending_landmark_todo_with_completed_immediate_predecessor",
+      "prefix_boundary": "exp122_boundaries_with_ep454_explicitly_grounded_canonical_prerequisite",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "canonical_todo_order_invariant": "non_optional_contiguous_completed_prefix",
+      "inferred_prerequisite_evidence": [
+        "language_action_decision:454:34",
+        "vision_action_decision:454:39"
+      ],
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "action_transactions_are_closed": true,
+      "terminal_snapshot_is_bound": true,
+      "answer_authority": "trusted_immediately",
+      "pre_query_autonomous_actions": [],
+      "lifecycle_timing": "ordered_accumulated_evidence",
+      "pending_final_todo_terminal_evidence": "candidate_enters_gate_without_stop_authority",
+      "todo_grounding_authority": "accepted_evidence_backed_terminal_stop_only",
+      "stop_v2_policy": "two_supports_including_fresh_visual_or_proximity_no_strong_contradiction_and_no_current_reproducible_spatial_aggregate_conflict",
+      "terminal_attempt_budget": 3,
+      "benchmark_best_effort": true,
+      "semantic_evidence_newness": true,
+      "terminal_authority_binding": "objective_state_route_pose",
+      "atomic_visual_authority": "only vision_atomic observations may enter landmark evidence while atomic mode is enabled; coupled LA/VA visibility fields are audit-only hints",
+      "atomic_visual_coverage": "all existing panorama headings first, then at most one genuinely new position when canonical evidence remains insufficient; sufficient continues normally, while exhausted terminates the final-landmark attempt as inconclusive before any further LA/VA search",
+      "atomic_visual_route_authority": "none",
+      "atomic_visual_trigger": "only after the landmark TODO's immediate predecessor is completed; then at relevant LA panorama or before VA target selection using the latest panorama",
+      "atomic_visual_exhaustion_authority": "Canonical Task State closes bounded coverage; a current version-bound supported mismatch belief may authorize recovery/Ask, while exhaustion alone grants neither success, TODO grounding, semantic route mutation, nor open-ended search.",
+      "immediate_prerequisite_grounding": "Canonical may complete only the final landmark's direct predecessor after a route-bound VA target semantically matches that predecessor and the target is actually reached; all earlier TODOs must already be completed and proposal/objective/route evidence is retained",
+      "canonical_todo_progress_monotonicity": "Any evidence-grounded completed TODO and its result survive later caller proposals; callers cannot change canonical route content, and normalized no-op proposals preserve existing evidence.",
+      "canonical_todo_projection": "After every decision transition, including a normalized no-op, the runtime agent receives Canonical committed todos; adapter-local replay snapshots have no continuing state authority.",
+      "canonical_invariant_scope": "Canonical route identity and evidence-grounded completed progress are enforced on install_todos and commit_todos alike; no caller or replay adapter can select a weaker transition path.",
+      "ask_trigger_authority": "deterministic current objective/route/spatial landmark belief set; raw source count is audit-only",
+      "belief_contract": [
+        "route_landmark_expected",
+        "observation_frontier_grounded",
+        "bounded_visual_verification_complete",
+        "expected_landmark_mismatch",
+        "action_relevant_ambiguity",
+        "autonomous_discriminator_available"
+      ],
+      "goal_footprint_traversability": "missing interior traversable intersection is evidence-neutral; approach navigation and proximity remain independent facts"
+    },
+    "pilot_run_ids": [
+      "exp152-r1-ep454-belief-gate",
+      "exp152-r2-ep643-belief-gate",
+      "exp152-r3-ep1148-belief-gate"
+    ],
+    "required_lifecycle": [
+      {
+        "name": "opportunity",
+        "event": "landmark_mismatch_opportunity"
+      },
+      {
+        "name": "activation",
+        "event": "landmark_mismatch_recovery_activated"
+      },
+      {
+        "name": "question",
+        "event": "dialogue_help_requested"
+      },
+      {
+        "name": "answer_consumed",
+        "event": "dialogue_facts_updated",
+        "where": {
+          "fact_status": "confirmed"
+        }
+      },
+      {
+        "name": "objective_replaced",
+        "event": "confirmed_instruction_patch_applied"
+      },
+      {
+        "name": "route_invalidated",
+        "event": "stale_route_state_invalidated"
+      }
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "All mechanism and conditional geometry gates pass and Success reaches at least 2/3.",
+    "H2": "Runtime terminal geometry or navigation remains insufficient despite the corrected evaluator.",
+    "H3": "Selective Ask or conflict-safe STOP regresses on a frozen unit.",
+    "H4": "ep643 remains an independent correct no-Ask navigation failure while the two mismatch sequences succeed."
+  },
+  "primary_outcome": "Pass requires 3/3 operational units; each current ready belief must authorize exactly one belief-gated Ask with complete downstream lifecycle, while each non-ready or absent belief opportunity must produce zero Ask; all prior belief provenance, authority, terminal-conflict and geometry-neutrality gates pass; Success is at least 2/3.",
+  "secondary_outcomes": [
+    "canonical prefix derivation",
+    "eligibility and activation latency",
+    "evidence count/source/location diversity",
+    "question count and duplicate Ask",
+    "per-sequence terminal disposition",
+    "Success",
+    "Oracle Success",
+    "SPL",
+    "nDTW",
+    "distance_to_goal",
+    "belief assessment per registered proposition",
+    "belief supporting/conflicting evidence IDs",
+    "belief-to-Ask latency"
+  ],
+  "execution": {
+    "host": "local",
+    "required_environment": {
+      "CUDA_VISIBLE_DEVICES": "0"
+    },
+    "owner": "mis-vln-codex-night.service"
+  },
+  "lifecycle_gate_policy": "conditional_on_quorum",
+  "outcome_policy": "navigation_success",
+  "resource_envelope": {
+    "gpu": "local physical GPU 0",
+    "api": "three bounded frozen-prefix Runs with proposal-bound immediate-prerequisite arrival grounding and exhaustion closure",
+    "runs": 3,
+    "maximum_technical_retries": 0,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 1,
+    "estimated_wall_time_hours": 2
+  },
+  "stopping_rule": "Run the three units once in order. Stop on any code gate, conditional belief/Ask mismatch, incomplete required post-Ask lifecycle, stale false-conflict geometry semantics, conflict-authorized STOP, state/authority/artifact failure, or deadline. Navigation failure after valid gates is recorded and continues; never retry or tune under EXP-154.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp154_belief_lifecycle_composed_level1.json CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp072",
+  "maximum_claim": "A pass establishes that the enriched Level-1 experiment mechanism evaluates Evidence→Belief→Gate conditionally and is ready for pre-registered frozen-population When-to-Ask evaluation. It does not itself establish population trigger quality, relative effectiveness, significance, generalization, or production readiness.",
+  "atomic_visual_gate": true,
+  "belief_ask_gate": true,
+  "terminal_conflict_veto_gate": true,
+  "geometry_neutrality_gate": true,
+  "belief_ask_expectation": "conditional"
+}

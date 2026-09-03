@@ -1,0 +1,450 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-157",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "staged_level1_then_level2_population",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-27T13:35:00+08:00",
+  "title": "Bounded-NBV belief-mediated full-system unseen 30x3 effectiveness",
+  "research_question": "Under identical frozen incorrect-landmark injections, does the complete current Mis-VLN correction system outperform error navigation without correction and recover toward normal navigation?",
+  "source_protocols": [
+    "EXP-088",
+    "EXP-154",
+    "EXP-156"
+  ],
+  "successor_reason": "EXP-156 smoke was stopped after a live mechanism Run exposed that one accepted extra visual position did not bound repeated failed attempts to reach that position. EXP-157 preserves the full-system comparison and adds a three-defer NBV delivery budget plus a smoke invariant that fails closed before population expansion.",
+  "aggregate_module": "eval_scripts.aggregate_exp157",
+  "injection_config": {
+    "path": "artifacts/experiments/EXP-088/injection_config.json",
+    "sha256": "07a3891714116631fce6f8e74d5bd044e35e2edb0be6dd18639ca35cec69b4a8"
+  },
+  "absence_verification": {
+    "source": "Matterport3D .house object category assignments for each episode scene",
+    "rule": "Each injected landmark and its aliases occur in zero O-record categories for the complete scene.",
+    "aliases": {
+      "treadmill": [
+        "treadmill"
+      ],
+      "fireplace": [
+        "fireplace"
+      ],
+      "piano": [
+        "piano"
+      ]
+    }
+  },
+  "cohort_selection": {
+    "dataset": "R2R_VLNCE_v1-3_preprocessed/val_unseen",
+    "selection_seed": "EXP-088-unseen-30x3-v1",
+    "selection_rule": "Exclude every episode named by registered protocols or injection configs through EXP-087, order remaining instruction-text candidates by SHA-256(seed + ':' + episode_id), and freeze the first 30 with a unique explicit terminal landmark phrase and a scene-absent replacement. Selection is blind to navigation outcomes.",
+    "excluded_through_protocol": "EXP-087",
+    "episode_ids": [
+      "371",
+      "743",
+      "531",
+      "362",
+      "739",
+      "1061",
+      "207",
+      "116",
+      "810",
+      "1307",
+      "821",
+      "1406",
+      "244",
+      "1133",
+      "479",
+      "677",
+      "156",
+      "1056",
+      "150",
+      "576",
+      "1284",
+      "1087",
+      "550",
+      "1092",
+      "655",
+      "447",
+      "140",
+      "1142",
+      "432",
+      "439"
+    ]
+  },
+  "population_injection_blueprints": [
+    {
+      "episode_id": "371",
+      "original_landmark": "door at the top of the stairs",
+      "injected_landmark": "treadmill"
+    },
+    {
+      "episode_id": "743",
+      "original_landmark": "bathroom door",
+      "injected_landmark": "piano"
+    },
+    {
+      "episode_id": "531",
+      "original_landmark": "top of stair landing",
+      "injected_landmark": "piano"
+    },
+    {
+      "episode_id": "362",
+      "original_landmark": "open door on left",
+      "injected_landmark": "treadmill"
+    },
+    {
+      "episode_id": "739",
+      "original_landmark": "circle on the hallway floor",
+      "injected_landmark": "fireplace"
+    },
+    {
+      "episode_id": "1061",
+      "original_landmark": "doorway",
+      "injected_landmark": "fireplace"
+    },
+    {
+      "episode_id": "207",
+      "original_landmark": "next set of doors",
+      "injected_landmark": "treadmill"
+    },
+    {
+      "episode_id": "116",
+      "original_landmark": "tub and sink",
+      "injected_landmark": "treadmill"
+    },
+    {
+      "episode_id": "810",
+      "original_landmark": "bedroom door",
+      "injected_landmark": "piano"
+    },
+    {
+      "episode_id": "1307",
+      "original_landmark": "kitchen entrance",
+      "injected_landmark": "piano"
+    },
+    {
+      "episode_id": "821",
+      "original_landmark": "sink",
+      "injected_landmark": "treadmill"
+    },
+    {
+      "episode_id": "1406",
+      "original_landmark": "entrance of the bedroom",
+      "injected_landmark": "piano"
+    },
+    {
+      "episode_id": "244",
+      "original_landmark": "doorway to the left of the white double doors",
+      "injected_landmark": "fireplace"
+    },
+    {
+      "episode_id": "1133",
+      "original_landmark": "door way straight ahead",
+      "injected_landmark": "treadmill"
+    },
+    {
+      "episode_id": "479",
+      "original_landmark": "first few steps of the stairs",
+      "injected_landmark": "piano"
+    },
+    {
+      "episode_id": "677",
+      "original_landmark": "bathroom which will be the first door on the left",
+      "injected_landmark": "fireplace"
+    },
+    {
+      "episode_id": "156",
+      "original_landmark": "sink",
+      "injected_landmark": "treadmill"
+    },
+    {
+      "episode_id": "1056",
+      "original_landmark": "doorway",
+      "injected_landmark": "fireplace"
+    },
+    {
+      "episode_id": "150",
+      "original_landmark": "next room",
+      "injected_landmark": "fireplace"
+    },
+    {
+      "episode_id": "576",
+      "original_landmark": "next door exiting the room",
+      "injected_landmark": "treadmill"
+    },
+    {
+      "episode_id": "1284",
+      "original_landmark": "TV room",
+      "injected_landmark": "piano"
+    },
+    {
+      "episode_id": "1087",
+      "original_landmark": "doorway and stop beside the door",
+      "injected_landmark": "treadmill"
+    },
+    {
+      "episode_id": "550",
+      "original_landmark": "doorway",
+      "injected_landmark": "piano"
+    },
+    {
+      "episode_id": "1092",
+      "original_landmark": "door on right",
+      "injected_landmark": "fireplace"
+    },
+    {
+      "episode_id": "655",
+      "original_landmark": "white couch",
+      "injected_landmark": "treadmill"
+    },
+    {
+      "episode_id": "447",
+      "original_landmark": "door leading to the bedroom",
+      "injected_landmark": "piano"
+    },
+    {
+      "episode_id": "140",
+      "original_landmark": "doorway directly left of the staircase",
+      "injected_landmark": "treadmill"
+    },
+    {
+      "episode_id": "1142",
+      "original_landmark": "doorway",
+      "injected_landmark": "fireplace"
+    },
+    {
+      "episode_id": "432",
+      "original_landmark": "next doorway",
+      "injected_landmark": "piano"
+    },
+    {
+      "episode_id": "439",
+      "original_landmark": "bathroom",
+      "injected_landmark": "treadmill"
+    }
+  ],
+  "design": {
+    "level1_runs": 0,
+    "level1_success_threshold": 0,
+    "episodes": 30,
+    "replicates": 1,
+    "paired_units": 30,
+    "conditions_per_unit": 3,
+    "planned_runs": 90,
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "recovery_max_execution_steps": 0,
+    "decision_replay": false,
+    "condition_order": "Rotate normal-injected-mechanism, injected-mechanism-normal, and mechanism-normal-injected by frozen cohort index.",
+    "worker_count": 2,
+    "worker_model": "Run a 3-unit/9-Run operational smoke gate, then continue the remaining frozen units with two independent unit pipelines on one physical GPU.",
+    "state_isolation_gate": "Population normal has no injection; injected and mechanism use modified_instruction from initialization; all population conditions disable replay and cross-condition state authority.",
+    "smoke_units": 3
+  },
+  "evaluation_contract": {
+    "schema_version": 1,
+    "unit_key": [
+      "replicate",
+      "episode_id"
+    ],
+    "expected_units": 30,
+    "conditions": {
+      "normal": {
+        "source_protocol": "EXP-157",
+        "source_condition": "normal",
+        "frozen": false,
+        "expected_runs": 30
+      },
+      "injected": {
+        "source_protocol": "EXP-157",
+        "source_condition": "injected",
+        "frozen": false,
+        "expected_runs": 30
+      },
+      "mechanism": {
+        "source_protocol": "EXP-157",
+        "source_condition": "mechanism",
+        "frozen": false,
+        "expected_runs": 30
+      }
+    },
+    "primary_comparison": {
+      "treatment": "mechanism",
+      "control": "injected"
+    },
+    "excluded_roles": [
+      "level1_feasibility"
+    ]
+  },
+  "conditions": {
+    "normal": {
+      "injection": false,
+      "mechanism": false
+    },
+    "injected": {
+      "injection": true,
+      "mechanism": false
+    },
+    "mechanism": {
+      "injection": true,
+      "mechanism": true,
+      "terminal_gate": "terminal_enforced"
+    }
+  },
+  "treatment_contract": {
+    "schema_version": 1,
+    "condition": "mechanism",
+    "required_config": {
+      "INJECTION.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.ENABLED": "True",
+      "LANDMARK_NOT_OBSERVED.THRESHOLD": "3",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": "2",
+      "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": "2",
+      "LANDMARK_NOT_OBSERVED.MAX_CONSECUTIVE_VISUAL_INDETERMINATE": "3",
+      "LANDMARK_NOT_OBSERVED.RELEVANCE_LANDMARK_ROLE": "injected_landmark",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_ELIGIBILITY_BOUNDARY": "False",
+      "LANDMARK_NOT_OBSERVED.FORCE_AT_REPLAY_EXHAUSTION": "False",
+      "LANDMARK_MISMATCH_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.ENABLED": "True",
+      "DIALOGUE_RECOVERY.PROVIDER": "scripted",
+      "DIALOGUE_RECOVERY.TRUST_ANSWER": "True",
+      "DIALOGUE_RECOVERY.MAX_EXECUTION_STEPS": "0",
+      "EVIDENCE_GATE.MODE": "terminal_enforced",
+      "EVIDENCE_GATE.TERMINAL_BENCHMARK_BEST_EFFORT": "True",
+      "DECISION_REPLAY.ENABLED": "False",
+      "ATOMIC_VISUAL_VERIFICATION.ENABLED": "True",
+      "ATOMIC_VISUAL_VERIFICATION.POSITION_BUCKET_CELLS": "20"
+    },
+    "state_semantics": {
+      "relevance_landmark_role": "injected_landmark",
+      "observation_target_role": "injected_landmark",
+      "canonical_task_state": true,
+      "replacement_is_atomic": true,
+      "decision_updates_are_versioned": true,
+      "stale_route_is_invalidated": true,
+      "action_transactions_are_closed": true,
+      "terminal_snapshot_is_bound": true,
+      "answer_authority": "trusted_immediately",
+      "atomic_visual_authority": "vision_atomic_only",
+      "ask_trigger_authority": "current_bound_belief_gate",
+      "bounded_visual_search": "existing_panorama, at most one new position, and at most three consecutive failed high-level attempts to reach that position",
+      "pre_query_autonomous_actions": []
+    },
+    "pilot_run_ids": [
+      "exp154-r1-ep454-belief-gate",
+      "exp154-r2-ep643-belief-gate",
+      "exp154-r3-ep1148-belief-gate"
+    ],
+    "required_lifecycle": [
+      {
+        "name": "opportunity",
+        "event": "landmark_mismatch_opportunity"
+      },
+      {
+        "name": "activation",
+        "event": "landmark_mismatch_recovery_activated"
+      },
+      {
+        "name": "question",
+        "event": "dialogue_help_requested"
+      },
+      {
+        "name": "answer_consumed",
+        "event": "dialogue_facts_updated",
+        "where": {
+          "fact_status": "confirmed"
+        }
+      },
+      {
+        "name": "objective_replaced",
+        "event": "confirmed_instruction_patch_applied"
+      },
+      {
+        "name": "route_invalidated",
+        "event": "stale_route_state_invalidated"
+      }
+    ]
+  },
+  "competing_hypotheses": {
+    "H1": "Level-1 passes and mechanism yields more population Successes than injected with more paired wins than losses.",
+    "H2": "Level-1 passes but population mechanism and injected have no directional Success difference.",
+    "H3": "Level-1 passes but mechanism harms population navigation.",
+    "H4": "Level-1 fails a lifecycle/state/authority gate or achieves fewer than 2/3 Successes, so population execution is not admitted.",
+    "H5": "The selected two-worker GPU/API envelope fails operationally before population completion."
+  },
+  "primary_outcome": "On 30 complete paired units: first quantify normal minus injected injection harm; then require mechanism Successes greater than injected and paired wins greater than losses for a positive recovery signal; report the remaining normal minus mechanism gap.",
+  "secondary_outcomes": [
+    "SPL",
+    "nDTW",
+    "distance_to_goal",
+    "Oracle Success",
+    "question count",
+    "ready-belief count",
+    "duplicate Ask count",
+    "replacement and route-invalidation lifecycle",
+    "wall time",
+    "GPU utilization"
+  ],
+  "execution": {
+    "host": "local",
+    "required_environment": {
+      "CUDA_VISIBLE_DEVICES": "0"
+    },
+    "owner": "local user systemd unit mis-vln-codex-night.service",
+    "pilot_gate": "EXP-154 remains the immutable mechanism admission gate. EXP-157 first executes units 1-3 and requires 9/9 operationally complete, correct state isolation, valid mechanism configuration, zero authority violations, and bounded NBV delivery before continuing."
+  },
+  "resource_envelope": {
+    "gpu": "one idle local physical GPU 0, owned from launch by mis-vln-codex-night.service",
+    "api": "at most two concurrent independently-started Runs",
+    "runs": 90,
+    "maximum_technical_retries": 1,
+    "maximum_environment_steps_per_run": 500,
+    "maximum_concurrent_runs": 2,
+    "estimated_wall_time_hours": 18,
+    "absolute_deadline_hours": 24
+  },
+  "stopping_rule": "Run frozen units 1-3 first and stop unless all 9 Runs are operationally complete with valid state isolation, valid mechanism configuration, and zero authority violations and valid bounded NBV delivery. Then continue through 30 complete paired units. Stop on source/protocol/config/state-isolation/authority/bounded-NBV failure, CUDA OOM, API authentication/quota/rate-limit failure, artifact collision, repeated infrastructure failure, or deadline. Navigation failure and absence of an Ask opportunity are outcomes, not stop conditions. Only operationally incomplete Runs may receive one fresh-ID technical retry; completed outcomes are immutable.",
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/aggregate_exp087.py",
+      "eval_scripts/aggregate_exp157.py",
+      "eval_scripts/debug_r2r_episode.sh",
+      "eval_scripts/run_exp037.py",
+      "eval_scripts/run_exp072.py",
+      "eval_scripts/run_exp087.py",
+      "eval_scripts/run_exp157.sh",
+      "eval_scripts/verify_exp157_smoke.py",
+      "eval_scripts/treatment_contract.py",
+      "run_mp.py",
+      "vlnce_baselines/config/default.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/control/contracts.py",
+      "vlnce_baselines/control/spatial_semantics.py",
+      "vlnce_baselines/control/state_model.py",
+      "vlnce_baselines/control/state_reducers.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/atomic_landmark_observation.py",
+      "vlnce_baselines/evidence/contracts.py",
+      "vlnce_baselines/evidence/envelope_builder.py",
+      "vlnce_baselines/evidence/goal_region_geometry.py",
+      "vlnce_baselines/evidence/landmark_belief_assessor.py",
+      "vlnce_baselines/evidence/vision_observation_quality.py",
+      "vlnce_baselines/workflows/action_transaction_workflow.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py",
+      "vlnce_baselines/workflows/visual_reobservation_workflow.py"
+    ],
+    "sha256": "fff6200cf07663806a9632eb87be435e5f385fcaaa47473615d160554c66432f"
+  },
+  "command": "CUDA_VISIBLE_DEVICES=0 ./eval_scripts/run_exp157.sh",
+  "maximum_claim": "A complete positive result supports a directional full-system recovery signal relative to independently-started injected controls on this frozen 30-episode val_unseen incorrect-landmark cohort, and quantifies recovery toward normal navigation. It does not establish statistical significance, population-wide generalization, robustness to other mismatch types, or production readiness.",
+  "treatment_nondelivery_policy": "measure_opportunity",
+  "hypotheses": {
+    "H1": "Injected navigation is worse than normal, and the complete mechanism has more Successes than injected with more paired wins than losses, recovering part of the normal-injected gap.",
+    "H2": "Injection causes harm, but the complete mechanism produces no directional recovery over injected navigation.",
+    "H3": "The complete mechanism harms navigation relative to injected navigation or fails integrity gates."
+  },
+  "staging": {
+    "smoke": "Execute frozen units 1-3 (9 Runs) first. Require operational completion, state isolation, mechanism treatment-config validity, zero authority violations, and no more than three consecutive failed high-level attempts to reach a requested NBV; exhaustion must terminate landmark search immediately. Navigation failures are outcomes and do not otherwise fail the smoke.",
+    "population": "After smoke pass, continue all remaining units without changing protocol, code snapshot, thresholds, cohort, or observed artifacts."
+  }
+}

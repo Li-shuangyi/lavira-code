@@ -58,7 +58,7 @@ class TerminalStopV2Test(unittest.TestCase):
         self.assertEqual(result.decision, GateDecision.ALLOW)
         self.assertIn("evidence_supported", result.reason_codes)
 
-    def test_unknown_geometry_is_neutral_with_other_support(self):
+    def test_visual_and_progress_without_spatial_support_must_defer(self):
         evidence = (
             self.item(1, "proximity", EvidenceRelation.UNKNOWN, proximity="unknown"),
             self.item(2, "target_visible"),
@@ -67,10 +67,28 @@ class TerminalStopV2Test(unittest.TestCase):
         result = self.gate.evaluate_terminal_stop(
             proposal=self.proposal(3, evidence), evidence_items=evidence,
         )
-        self.assertEqual(result.decision, GateDecision.ALLOW)
+        self.assertEqual(result.decision, GateDecision.GATHER_EVIDENCE)
+        self.assertIn("spatial_terminal_support", result.missing_evidence)
+
+    def test_visible_replacement_and_continuity_without_occupancy_must_defer(self):
+        evidence = (
+            self.item(1, "identified_in_image"),
+            self.item(
+                2,
+                "supports_terminal_transition",
+                terminal_occupancy_supported=False,
+                reason="pending_terminal_todo_reobserved_without_translation",
+            ),
+        )
+        result = self.gate.evaluate_terminal_stop(
+            proposal=self.proposal(2, evidence), evidence_items=evidence,
+        )
+        self.assertEqual(result.decision, GateDecision.GATHER_EVIDENCE)
+        self.assertIn("spatial_terminal_support", result.missing_evidence)
 
     def test_fresh_near_geometry_is_a_valid_fresh_anchor(self):
         evidence = (
+            self.item(0, "target_visible"),
             self.item(1, "terminal_action_complete"),
             self.item(2, "proximity", proximity="near"),
         )
@@ -80,7 +98,7 @@ class TerminalStopV2Test(unittest.TestCase):
         self.assertEqual(result.decision, GateDecision.ALLOW)
         self.assertEqual(
             result.supporting_evidence_ids,
-            ("evidence:1:1", "evidence:1:2"),
+            ("evidence:1:0", "evidence:1:1", "evidence:1:2"),
         )
 
     def test_valid_far_is_a_strong_contradiction(self):
@@ -110,15 +128,16 @@ class TerminalStopV2Test(unittest.TestCase):
         evidence = (
             self.item(1, "identified_in_image"),
             self.item(2, "terminal_action_complete"),
+            self.item(3, "agent_in_goal_region"),
             self.item(
-                3,
+                4,
                 "supports_terminal_transition",
                 EvidenceRelation.CONFLICTS,
                 reason="pending_terminal_todo_without_intervening_movement",
             ),
         )
         result = self.gate.evaluate_terminal_stop(
-            proposal=self.proposal(3, evidence), evidence_items=evidence,
+            proposal=self.proposal(4, evidence), evidence_items=evidence,
         )
         self.assertEqual(result.decision, GateDecision.ALLOW)
         self.assertNotIn("required_route_action_missing", result.reason_codes)
@@ -145,10 +164,11 @@ class TerminalStopV2Test(unittest.TestCase):
         evidence = (
             self.item(1, "identified_in_image"),
             self.item(2, "supports_terminal_transition", EvidenceRelation.CONFLICTS),
-            self.item(3, "supports_terminal_transition"),
+            self.item(3, "agent_in_goal_region"),
+            self.item(4, "supports_terminal_transition"),
         )
         result = self.gate.evaluate_terminal_stop(
-            proposal=self.proposal(3, evidence), evidence_items=evidence,
+            proposal=self.proposal(4, evidence), evidence_items=evidence,
         )
         self.assertEqual(result.decision, GateDecision.ALLOW)
 
@@ -156,12 +176,64 @@ class TerminalStopV2Test(unittest.TestCase):
         evidence = (
             self.item(1, "identified_in_image"),
             self.item(2, "terminal_action_complete"),
-            self.item(3, "agent_in_goal_region", EvidenceRelation.CONFLICTS),
+            self.item(3, "terminal_relation_matches"),
+            self.item(4, "agent_in_goal_region", EvidenceRelation.CONFLICTS),
         )
         result = self.gate.evaluate_terminal_stop(
-            proposal=self.proposal(3, evidence), evidence_items=evidence,
+            proposal=self.proposal(4, evidence), evidence_items=evidence,
         )
         self.assertEqual(result.decision, GateDecision.ALLOW)
+
+    def test_reproducible_aggregate_conflict_overrides_v2_supports(self):
+        visual = EvidenceItem(
+            **{
+                **self.item(1, "identified_in_image").__dict__,
+                "producer": "visual_goal_region_producer",
+                "claim": {
+                    "subject": "goal",
+                    "predicate": "identified_in_image",
+                    "object": "image",
+                },
+            }
+        )
+        facts = (
+            visual,
+            EvidenceItem(
+                **{
+                    **self.item(2, "supports_terminal_transition").__dict__,
+                    "producer": "terminal_continuity_producer",
+                }
+            ),
+            EvidenceItem(
+                **{
+                    **self.item(2, "goal_region_reachable").__dict__,
+                    "producer": "goal_region_geometry_binder",
+                    "claim": {
+                        "subject": "goal",
+                        "predicate": "goal_region_reachable",
+                        "object": "map",
+                    },
+                    "relation": EvidenceRelation.CONFLICTS,
+                    "observation": {
+                        "source_visual_evidence_ids": (visual.evidence_id,),
+                    },
+                }
+            ),
+        )
+        aggregate = self.gate.aggregator.aggregate(
+            episode_id="1",
+            step=2,
+            sequence=3,
+            goal_region_label="goal",
+            evidence_items=facts,
+        )
+        evidence = (*facts, aggregate)
+        result = self.gate.evaluate_terminal_stop(
+            proposal=self.proposal(2, evidence), evidence_items=evidence,
+        )
+        self.assertEqual(result.decision, GateDecision.GATHER_EVIDENCE)
+        self.assertIn("terminal_evidence_conflicting", result.reason_codes)
+        self.assertEqual(result.conflicting_evidence_ids, (aggregate.evidence_id,))
 
     def test_stale_visual_is_not_a_fresh_anchor(self):
         stale = EvidenceItem(
@@ -209,7 +281,7 @@ class TerminalStopV2Test(unittest.TestCase):
         self.assertEqual(first.attempt_count, 1)
         self.assertEqual(repeated.attempt_count, 1)
 
-    def test_third_attempt_residual_uncertainty_is_benchmark_only(self):
+    def test_benchmark_mode_cannot_bypass_missing_terminal_invariant(self):
         def run(benchmark):
             workflow = TerminalStopEnforcementWorkflow(
                 gate=self.gate, dispatcher=TerminalStopEnforcementDispatcher(),
@@ -231,8 +303,8 @@ class TerminalStopV2Test(unittest.TestCase):
 
         benchmark = run(True)
         robot = run(False)
-        self.assertEqual(benchmark.execution.disposition, ExecutionDisposition.EXECUTED)
-        self.assertEqual(benchmark.final_disposition, "best_effort_residual_uncertainty")
+        self.assertEqual(benchmark.execution.disposition, ExecutionDisposition.REJECTED)
+        self.assertEqual(benchmark.final_disposition, "terminal_verification_safe_failure")
         self.assertEqual(robot.execution.disposition, ExecutionDisposition.REJECTED)
         self.assertEqual(robot.final_disposition, "terminal_verification_safe_failure")
 

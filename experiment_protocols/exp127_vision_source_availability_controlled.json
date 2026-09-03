@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-127",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "controlled_evidence_source_gate",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-25T19:15:00+08:00",
+  "title": "Vision-frame indeterminacy classification and bounded recovery gate",
+  "research_question": "Can the production vision decision boundary distinguish parse failure, untestable views, and ambiguous candidates; bound same-frame repair; request a new viewpoint; and keep all indeterminate states neutral to Ask quorum?",
+  "source_protocols": ["EXP-126"],
+  "design": {
+    "scenarios": [
+      "same_frame_parse_repair",
+      "parse_repair_exhausted",
+      "indeterminate_viewpoint_and_unavailable",
+      "determinate_recovery"
+    ],
+    "parse_repair_limit": 1,
+    "maximum_consecutive_visual_indeterminate": 3,
+    "ask_quorum": "unchanged 3 observations / 2 sources / 2 locations"
+  },
+  "competing_hypotheses": {
+    "H1": "All three indeterminate causes remain typed, bounded, auditable, viewpoint-seeking, and neutral to quorum until a determinate observation arrives.",
+    "H2": "Parse failure is still retried without a bound or silently converted into an ordinary unknown.",
+    "H3": "Untestable or ambiguous views can enter negative evidence or fail to request a materially different viewpoint.",
+    "H4": "Visual unavailability repeats events or fails to reset after a determinate observation.",
+    "H5": "Source snapshot or artifact mismatch prevents interpretation."
+  },
+  "primary_outcome": "All controlled gates pass: exactly one same-frame parse repair, typed neutral fallback, new-viewpoint directive for each indeterminate class, exactly one unavailable edge after three consecutive indeterminate results, no invented negative evidence, and reset on determinate vision evidence.",
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/run_exp127.py",
+      "tests/test_vision_observation_quality.py",
+      "vlnce_baselines/config/default.py",
+      "vlnce_baselines/evidence/vision_observation_quality.py",
+      "vlnce_baselines/injection/landmark_not_observed_detector.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/utils/prompts.py",
+      "vlnce_baselines/workflows/landmark_mismatch_verification_workflow.py"
+    ],
+    "sha256": "65e517fdc5204d3644926036867b42a4a944b93c9e7ad0ed917d27c61c25149e"
+  },
+  "execution": {
+    "host": "local",
+    "owner": "mis-vln-codex-night.service"
+  },
+  "resource_envelope": {
+    "gpu": "none",
+    "api": "none; deterministic fake responses only",
+    "runs": 1,
+    "maximum_technical_retries": 0,
+    "estimated_wall_time_minutes": 1
+  },
+  "stopping_rule": "Execute all four controlled scenarios once; fail on any source, repair-bound, classification, viewpoint, neutrality, unavailable-edge, reset, or artifact gate; never retry or tune under EXP-127.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp127_vision_source_availability_controlled.json .venv/bin/python -m eval_scripts.run_exp127",
+  "maximum_claim": "A pass establishes deterministic production-boundary behavior for typed visual indeterminacy and bounded recovery only. It does not establish live model compliance, natural second-source availability, Ask trigger quality, navigation benefit, or justify changing the 3/2/2 quorum."
+}

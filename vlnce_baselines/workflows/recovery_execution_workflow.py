@@ -33,6 +33,24 @@ class RecoveryExecutionWorkflow:
     def start_episode(self, episode_id: str, instruction: str):
         return self._state_store.start_episode(episode_id, instruction)
 
+    def start_visual_coverage(self, **kwargs):
+        return self._state_store.start_visual_coverage(**kwargs)
+
+    def record_visual_coverage_observation(self, **kwargs):
+        return self._state_store.record_visual_coverage_observation(**kwargs)
+
+    def complete_visual_coverage(self):
+        return self._state_store.complete_visual_coverage()
+
+    def set_visual_observation_request(self, request):
+        return self._state_store.set_visual_observation_request(request)
+
+    def mark_visual_extra_position_used(self):
+        return self._state_store.mark_visual_extra_position_used()
+
+    def commit_landmark_beliefs(self, belief_set):
+        return self._state_store.commit_landmark_beliefs(belief_set)
+
     def reset_navigation_route(self):
         state = self._state_store.state
         directive = self._navigation.reset_route(
@@ -156,11 +174,8 @@ class RecoveryExecutionWorkflow:
     def clear_todos(self):
         return self._state_store.clear_todos()
 
-    def preview_todo_updates(self, updates: Any, *, enforce_order: bool):
-        return self._state_store.preview_todo_updates(
-            updates,
-            enforce_order=enforce_order,
-        )
+    def preview_todo_updates(self, updates: Any):
+        return self._state_store.preview_todo_updates(updates)
 
     def commit_todos(self, todos: List[Dict[str, Any]], **transaction):
         return self._state_store.commit_todos(todos, **transaction)
@@ -170,6 +185,12 @@ class RecoveryExecutionWorkflow:
 
     def ground_todo_proposal(self, **grounding):
         return self._state_store.ground_todo_proposal(**grounding)
+
+    def ground_immediate_route_prerequisite_from_arrival(self, **grounding):
+        return (
+            self._state_store
+            .ground_immediate_route_prerequisite_from_arrival(**grounding)
+        )
 
     def ground_todo_with_terminal_authority(self, **grounding):
         return self._state_store.ground_todo_with_terminal_authority(

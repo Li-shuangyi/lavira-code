@@ -92,6 +92,19 @@ class HypothesisLifecycle(str, Enum):
     RESOLVED = "resolved"
 
 
+class LandmarkBeliefType(str, Enum):
+    ROUTE_LANDMARK_EXPECTED = "route_landmark_expected"
+    OBSERVATION_FRONTIER_GROUNDED = "observation_frontier_grounded"
+    BOUNDED_VISUAL_VERIFICATION_COMPLETE = (
+        "bounded_visual_verification_complete"
+    )
+    EXPECTED_LANDMARK_MISMATCH = "expected_landmark_mismatch"
+    ACTION_RELEVANT_AMBIGUITY = "action_relevant_ambiguity"
+    AUTONOMOUS_DISCRIMINATOR_AVAILABLE = (
+        "autonomous_discriminator_available"
+    )
+
+
 class HypothesisTransitionType(str, Enum):
     OPENED = "opened"
     ASSESSMENT_UPDATED = "assessment_updated"
@@ -223,6 +236,41 @@ class BeliefSnapshot:
             for ref in self.hypothesis_revision_refs
         ):
             raise ValueError("through_transition_id must not be empty")
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class LandmarkBelief:
+    belief_type: LandmarkBeliefType
+    assessment: HypothesisAssessment
+    supporting_evidence_ids: Tuple[str, ...] = ()
+    conflicting_evidence_ids: Tuple[str, ...] = ()
+
+    def to_dict(self) -> Dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class LandmarkBeliefSet:
+    belief_id: str
+    episode_id: str
+    objective_id: str
+    route_version: int
+    spatial_revision: int
+    landmark: str
+    beliefs: Tuple[LandmarkBelief, ...]
+
+    def assessment(self, belief_type: LandmarkBeliefType) -> HypothesisAssessment:
+        matches = tuple(
+            belief.assessment
+            for belief in self.beliefs
+            if belief.belief_type is belief_type
+        )
+        if len(matches) != 1:
+            raise ValueError(f"missing or duplicate landmark belief: {belief_type.value}")
+        return matches[0]
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

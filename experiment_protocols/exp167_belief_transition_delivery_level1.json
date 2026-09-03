@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-167",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-28T17:30:00+08:00",
+  "title": "Route-semantic and visual-lifecycle belief transition Level-1",
+  "research_question": "After separating stable route expectation from active visual continuation, do sufficient-negative, observed-positive, and insufficient-coverage live branches receive the correct conditional belief and Ask authority?",
+  "command": "CUDA_VISIBLE_DEVICES=0 ./eval_scripts/run_exp167.sh",
+  "selection_rule": "Outcome-blind with respect to EXP-167: choose EXP-166 ep362 (historical sufficient negative), ep479 (historical observed positive), and ep371 (historical insufficient coverage) as one representative of each diagnostic branch.",
+  "overrides": {
+    "protocol_id": "EXP-167",
+    "status": "precommitted",
+    "precommitted_at": "2026-08-28T17:30:00+08:00",
+    "title": "Route-semantic and visual-lifecycle belief transition Level-1",
+    "research_question": "Does the repaired transition conditionally authorize Ask without weakening positive or insufficient controls?",
+    "aggregate_module": "eval_scripts.aggregate_exp167",
+    "command": "CUDA_VISIBLE_DEVICES=0 ./eval_scripts/run_exp167.sh",
+    "maximum_claim": "Passing establishes conditional belief/Ask delivery on these three fresh representative mechanism Runs only; it does not establish navigation benefit, population effectiveness, statistical significance, generalization, or production readiness.",
+    "code_snapshot": {
+      "files": [
+        "eval_scripts/aggregate_exp167.py",
+        "eval_scripts/debug_r2r_episode.sh",
+        "eval_scripts/run_exp037.py",
+        "eval_scripts/run_exp072.py",
+        "eval_scripts/run_exp087.py",
+        "eval_scripts/run_exp166.py",
+        "eval_scripts/run_exp167.py",
+        "eval_scripts/run_exp167.sh",
+        "eval_scripts/treatment_contract.py",
+        "run_mp.py",
+        "vlnce_baselines/config/default.py",
+        "vlnce_baselines/lavira_main.py",
+        "vlnce_baselines/control/state_model.py",
+        "vlnce_baselines/control/state_reducers.py",
+        "vlnce_baselines/control/task_state.py",
+        "vlnce_baselines/evidence/atomic_landmark_observation.py",
+        "vlnce_baselines/evidence/contracts.py",
+        "vlnce_baselines/evidence/envelope_builder.py",
+        "vlnce_baselines/evidence/landmark_belief_assessor.py",
+        "vlnce_baselines/evidence/landmark_context_evidence.py",
+        "vlnce_baselines/injection/landmark_not_observed_detector.py",
+        "vlnce_baselines/workflows/recovery_execution_workflow.py",
+        "vlnce_baselines/workflows/visual_reobservation_workflow.py"
+      ],
+      "sha256": "9a0f4db874515f9156782c8b9ee9e0086e8582a86e9a9a6ebbcc583bd8dc6e82"
+    }
+  },
+  "design": {
+    "conditions": ["mechanism"],
+    "planned_runs": 3,
+    "worker_count": 2,
+    "maximum_episode_steps": 500
+  },
+  "primary_gates": [
+    "three operational Runs",
+    "at least one ready belief with exactly one Ask and complete confirmed replacement lifecycle",
+    "at least one observed-positive mismatch contradiction with zero Ask",
+    "at least one insufficient-coverage inconclusive belief with zero Ask",
+    "zero conditional authorization or state-isolation failures"
+  ],
+  "stopping_rule": "Stop after the three Runs; any missing branch, invalid conditional authorization, state-isolation failure, authority violation, API/GPU terminal failure, artifact collision, or deadline fails closed. No population expansion is authorized by this protocol.",
+  "resource_envelope": {"max_gpu_hours": 3, "max_concurrent_runs": 2},
+  "claim_boundary": "Three-branch lifecycle delivery only; no large-system effectiveness claim."
+}

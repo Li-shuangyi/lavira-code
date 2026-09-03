@@ -24,6 +24,7 @@ from .state_reducers import (
     RecoveryStateReducer,
     TerminalStateReducer,
     TodoStateReducer,
+    VisualCoverageStateReducer,
 )
 
 
@@ -60,12 +61,44 @@ class CanonicalTaskStateStore:
                 "canonical state has a pending command awaiting outcome"
             )
 
+    @staticmethod
+    def _validate_todo_order(todos: List[Dict[str, Any]]) -> None:
+        first_pending = None
+        for index, todo in enumerate(todos):
+            if todo.get("status") != "completed":
+                if first_pending is None:
+                    first_pending = index
+            elif first_pending is not None:
+                raise ValueError(
+                    "completed TODO cannot bypass incomplete prerequisite "
+                    f"at index {first_pending}"
+                )
+
     def install_todos(self, todos: List[Dict[str, Any]]) -> CanonicalTaskState:
         self._require_no_pending_command()
         state = self.state
+        normalized_todos = [copy.deepcopy(item) for item in todos]
+        if state.todos_installed:
+            if len(normalized_todos) != len(state.todos):
+                raise ValueError("TODO installation cannot change the canonical route")
+            for index, canonical_todo in enumerate(state.todos):
+                if (
+                    str(normalized_todos[index].get("content", "")).strip()
+                    != str(canonical_todo.get("content", "")).strip()
+                ):
+                    raise ValueError(
+                        "TODO installation cannot change the canonical route"
+                    )
+                if canonical_todo.get("status") == "completed":
+                    normalized_todos[index] = thaw_value(canonical_todo)
+            if tuple(
+                freeze_value(item) for item in normalized_todos
+            ) == state.todos:
+                return state
+        self._validate_todo_order(normalized_todos)
         self._state = TodoStateReducer.reduce(
             state,
-            todos=tuple(freeze_value(item) for item in todos),
+            todos=tuple(freeze_value(item) for item in normalized_todos),
             todos_installed=True,
             pending_todo_proposal=(),
             pending_todo_expected_status=None,
@@ -373,6 +406,160 @@ class CanonicalTaskStateStore:
         )
         return self._state
 
+    def start_visual_coverage(
+        self, *, landmark: str, search_region: str
+    ) -> CanonicalTaskState:
+        self._require_no_pending_command()
+        state = self.state
+        landmark = str(landmark).strip()
+        search_region = str(search_region).strip()
+        if not landmark or not search_region:
+            raise ValueError("visual coverage requires landmark and search region")
+        coverage_id = (
+            f"coverage:{state.episode_id}:{state.objective_id}:"
+            f"{state.route_version}:{state.state_version + 1}"
+        )
+        self._state = VisualCoverageStateReducer.reduce(
+            state,
+            visual_coverage_id=coverage_id,
+            visual_coverage_objective_id=state.objective_id,
+            visual_coverage_landmark=landmark,
+            visual_coverage_search_region=search_region,
+            visual_coverage_observations=(),
+            visual_coverage_determinate_count=0,
+            visual_coverage_pending_request=None,
+            visual_coverage_extra_position_used=False,
+            visual_source_status="available",
+            visual_coverage_disposition="gathering",
+            landmark_belief_snapshot_id=None,
+            landmark_belief_objective_id=None,
+            landmark_belief_route_version=None,
+            landmark_belief_spatial_revision=None,
+            landmark_beliefs=(),
+        )
+        return self._state
+
+    def record_visual_coverage_observation(
+        self, *, position_bucket, heading_sector, spatial_revision,
+        visibility, unknown_reason, frame_id
+    ) -> CanonicalTaskState:
+        self._require_no_pending_command()
+        state = self.state
+        if state.visual_coverage_objective_id != state.objective_id:
+            raise RuntimeError("stale visual coverage objective")
+        position = tuple(int(value) for value in position_bucket)
+        heading = str(heading_sector).strip().lower()
+        visibility = str(visibility).strip().lower()
+        reason = None if unknown_reason is None else str(unknown_reason).strip().lower()
+        if len(position) != 2 or heading not in {"forward", "left", "behind", "right"}:
+            raise ValueError("invalid visual coverage view signature")
+        if int(spatial_revision) != state.spatial_revision:
+            raise RuntimeError("stale visual coverage spatial revision")
+        if visibility not in {"observed", "not_observed", "unknown"}:
+            raise ValueError("invalid visual coverage visibility")
+        if visibility == "unknown" and reason not in {
+            "not_testable", "ambiguous", "parse_failure"
+        }:
+            raise ValueError("unknown coverage observation requires typed reason")
+        signature = (
+            state.objective_id, state.visual_coverage_landmark, position,
+            heading, state.spatial_revision,
+        )
+        if any(tuple(item["signature"]) == signature for item in state.visual_coverage_observations):
+            return state
+        record = freeze_value({
+            "signature": signature,
+            "position_bucket": position,
+            "heading_sector": heading,
+            "spatial_revision": state.spatial_revision,
+            "visibility": visibility,
+            "unknown_reason": reason if visibility == "unknown" else None,
+            "frame_id": str(frame_id),
+        })
+        determinate = visibility in {"observed", "not_observed"}
+        self._state = VisualCoverageStateReducer.reduce(
+            state,
+            visual_coverage_observations=(
+                *state.visual_coverage_observations, record
+            ),
+            visual_coverage_determinate_count=(
+                state.visual_coverage_determinate_count + int(determinate)
+            ),
+            visual_coverage_pending_request=None,
+            visual_source_status=(
+                "available" if determinate else state.visual_source_status
+            ),
+            visual_coverage_disposition="gathering",
+        )
+        return self._state
+
+    def complete_visual_coverage(self) -> CanonicalTaskState:
+        """Close coverage only after its canonical evidence consumer is satisfied."""
+        self._require_no_pending_command()
+        state = self.state
+        if state.visual_coverage_objective_id != state.objective_id:
+            raise RuntimeError("stale visual coverage objective")
+        self._state = VisualCoverageStateReducer.reduce(
+            state,
+            visual_coverage_pending_request=None,
+            visual_source_status="available",
+            visual_coverage_disposition="sufficient",
+        )
+        return self._state
+
+    def set_visual_observation_request(self, request) -> CanonicalTaskState:
+        self._require_no_pending_command()
+        state = self.state
+        kind = str(request.get("kind", ""))
+        if kind not in {"reuse_panorama", "local_next_best_view", "exhausted"}:
+            raise ValueError("invalid visual observation request")
+        self._state = VisualCoverageStateReducer.reduce(
+            state,
+            visual_coverage_pending_request=freeze_value(request),
+            visual_source_status=(
+                "unavailable" if kind == "exhausted" else state.visual_source_status
+            ),
+            visual_coverage_disposition=(
+                "exhausted" if kind == "exhausted" else "gathering"
+            ),
+        )
+        return self._state
+
+    def mark_visual_extra_position_used(self) -> CanonicalTaskState:
+        self._require_no_pending_command()
+        state = self.state
+        if state.visual_coverage_extra_position_used:
+            return state
+        self._state = VisualCoverageStateReducer.reduce(
+            state,
+            visual_coverage_extra_position_used=True,
+        )
+        return self._state
+
+    def commit_landmark_beliefs(self, belief_set) -> CanonicalTaskState:
+        """Atomically bind a deterministic belief snapshot to current state."""
+        self._require_no_pending_command()
+        state = self.state
+        if (
+            belief_set.episode_id != state.episode_id
+            or belief_set.objective_id != state.objective_id
+            or belief_set.route_version != state.route_version
+            or belief_set.spatial_revision != state.spatial_revision
+            or belief_set.landmark != state.visual_coverage_landmark
+        ):
+            raise RuntimeError("stale landmark belief snapshot")
+        self._state = VisualCoverageStateReducer.reduce(
+            state,
+            landmark_belief_snapshot_id=belief_set.belief_id,
+            landmark_belief_objective_id=belief_set.objective_id,
+            landmark_belief_route_version=belief_set.route_version,
+            landmark_belief_spatial_revision=belief_set.spatial_revision,
+            landmark_beliefs=tuple(
+                freeze_value(item.to_dict()) for item in belief_set.beliefs
+            ),
+        )
+        return self._state
+
     def blocked_cells_for_current_revision(self):
         state = self.state
         return tuple(
@@ -435,15 +622,12 @@ class CanonicalTaskStateStore:
     def preview_todo_updates(
         self,
         updates: Any,
-        *,
-        enforce_order: bool,
     ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], int]:
         state = self.state
         todos = self.planning_todo_list()
         rejections: List[Dict[str, Any]] = []
         if not isinstance(updates, list):
             return todos, rejections, state.state_version
-        completed_before = [item.get("status") == "completed" for item in todos]
         for update in updates:
             if not isinstance(update, dict):
                 continue
@@ -451,11 +635,16 @@ class CanonicalTaskStateStore:
             if not isinstance(index, int) or not 0 <= index < len(todos):
                 continue
             if update.get("status") == "completed" and str(update.get("result", "")).strip():
-                if enforce_order and index > 0 and not completed_before[index - 1]:
+                incomplete_prerequisites = [
+                    prior_index
+                    for prior_index, item in enumerate(todos[:index])
+                    if item.get("status") != "completed"
+                ]
+                if incomplete_prerequisites:
                     rejections.append({
                         "index": index,
-                        "reason": "immediate_predecessor_not_previously_completed",
-                        "predecessor_index": index - 1,
+                        "reason": "incomplete_prerequisites",
+                        "predecessor_indices": incomplete_prerequisites,
                     })
                     continue
                 todos[index]["status"] = "completed"
@@ -501,9 +690,25 @@ class CanonicalTaskStateStore:
             )
         if not str(expected_outcome.get("status", "")).strip():
             raise ValueError("TODO proposal must declare an expected outcome")
+        if len(todos) != len(state.todos):
+            raise ValueError("TODO proposal cannot change the canonical route")
+        normalized_todos = [copy.deepcopy(item) for item in todos]
+        for index, canonical_todo in enumerate(state.todos):
+            if (
+                str(normalized_todos[index].get("content", "")).strip()
+                != str(canonical_todo.get("content", "")).strip()
+            ):
+                raise ValueError("TODO proposal cannot change the canonical route")
+            if canonical_todo.get("status") == "completed":
+                normalized_todos[index] = thaw_value(canonical_todo)
+        self._validate_todo_order(normalized_todos)
+        if tuple(freeze_value(item) for item in normalized_todos) == state.todos:
+            return state
         self._state = TodoStateReducer.reduce(
             state,
-            pending_todo_proposal=tuple(freeze_value(item) for item in todos),
+            pending_todo_proposal=tuple(
+                freeze_value(item) for item in normalized_todos
+            ),
             pending_todo_expected_status=str(expected_outcome["status"]).strip(),
             todo_progress_status="proposed",
             last_todo_proposal_id=proposal_id,
@@ -538,6 +743,78 @@ class CanonicalTaskStateStore:
             pending_todo_expected_status=None,
             todo_progress_status="grounded",
             todo_evidence_ids=evidence_ids,
+        )
+        return self._state
+
+    def ground_immediate_route_prerequisite_from_arrival(
+        self, *, expected_objective_id: str, expected_route_version: int,
+        final_landmark: str, proposal_id: str, target_description: str,
+    ) -> CanonicalTaskState:
+        """Ground only the final landmark's direct predecessor from arrival."""
+        self._require_no_pending_command()
+        state = self.state
+        if (
+            str(expected_objective_id) != state.objective_id
+            or int(expected_route_version) != state.route_version
+        ):
+            raise RuntimeError("stale route-prerequisite arrival evidence")
+        if state.pending_todo_proposal:
+            return state
+        landmark = str(final_landmark).strip().casefold()
+        proposal = str(proposal_id).strip()
+        target = str(target_description).strip()
+        if not landmark or not proposal or not target:
+            return state
+        todos = [thaw_value(item) for item in state.todos]
+        matches = [
+            index for index, item in enumerate(todos)
+            if landmark in str(item.get("content", "")).casefold()
+        ]
+        if len(matches) != 1 or matches[0] == 0:
+            return state
+        predecessor_index = matches[0] - 1
+        predecessor = todos[predecessor_index]
+        if predecessor.get("status") == "completed":
+            return state
+        if any(
+            item.get("status") != "completed"
+            for item in todos[:predecessor_index]
+        ):
+            return state
+        ignored = {
+            "a", "an", "and", "after", "at", "before", "by", "find",
+            "go", "in", "into", "left", "move", "next", "of", "on",
+            "right", "stop", "take", "the", "to", "toward", "towards",
+            "turn", "under", "up", "wait", "walk",
+        }
+        prerequisite_tokens = {
+            token for token in re.findall(
+                r"[a-z0-9]+", str(predecessor.get("content", "")).casefold()
+            ) if token not in ignored
+        }
+        target_tokens = set(re.findall(r"[a-z0-9]+", target.casefold()))
+        matched_tokens = sorted(prerequisite_tokens & target_tokens)
+        if not matched_tokens:
+            return state
+        predecessor["status"] = "completed"
+        predecessor["result"] = (
+            "Reached proposal-bound visual target matching route prerequisite: "
+            + ", ".join(matched_tokens)
+        )
+        self._validate_todo_order(todos)
+        arrival_evidence = (
+            f"vision-proposal:{proposal}",
+            f"navigation-arrival:{proposal}",
+        )
+        self._state = TodoStateReducer.reduce(
+            state,
+            todos=tuple(freeze_value(item) for item in todos),
+            todo_progress_status="grounded",
+            last_todo_proposal_id=proposal,
+            todo_evidence_ids=tuple(dict.fromkeys((
+                *state.todo_evidence_ids,
+                *arrival_evidence,
+            ))),
         )
         return self._state
 
@@ -653,6 +930,21 @@ class CanonicalTaskStateStore:
             active_authority_id=None,
             recovery_answer_evidence_ids=(),
             recovery_phase=RecoveryPhase.GROUNDING,
+            visual_coverage_id=None,
+            visual_coverage_objective_id=None,
+            visual_coverage_landmark=None,
+            visual_coverage_search_region=None,
+            visual_coverage_observations=(),
+            visual_coverage_determinate_count=0,
+            visual_coverage_pending_request=None,
+            visual_coverage_extra_position_used=False,
+            visual_source_status="available",
+            visual_coverage_disposition="inactive",
+            landmark_belief_snapshot_id=None,
+            landmark_belief_objective_id=None,
+            landmark_belief_route_version=None,
+            landmark_belief_spatial_revision=None,
+            landmark_beliefs=(),
         )
         return self._state
 

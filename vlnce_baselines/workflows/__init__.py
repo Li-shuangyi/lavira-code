@@ -28,6 +28,10 @@ from .action_transaction_workflow import ActionTransactionWorkflow
 from .evidence_decision_workflow import EvidenceDecisionWorkflow
 from .recovery_execution_workflow import RecoveryExecutionWorkflow
 from .terminal_navigation_workflow import TerminalNavigationWorkflow
+from .visual_reobservation_workflow import (
+    VisualObservationRequest,
+    VisualReobservationWorkflow,
+)
 
 __all__ = [
     "RecoveryInteractionDirective",
@@ -46,4 +50,6 @@ __all__ = [
     "EvidenceDecisionWorkflow",
     "RecoveryExecutionWorkflow",
     "TerminalNavigationWorkflow",
+    "VisualObservationRequest",
+    "VisualReobservationWorkflow",
 ]

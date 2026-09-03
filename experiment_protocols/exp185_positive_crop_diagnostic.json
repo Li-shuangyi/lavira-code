@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-185",
+  "experiment_type": "failure_localization",
+  "experiment_level": "controlled_fixed_frame_live_model_diagnostic",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-29T10:00:00+08:00",
+  "title": "Known-positive bbox-versus-crop failure localization",
+  "research_question": "Was EXP-184's visible-piano rejection caused by its proposed bbox or by the context-isolated crop identity judgment?",
+  "source_protocols": ["EXP-184"],
+  "successor_reason": "EXP-184 retained only the final unknown result. EXP-185 changes no authority behavior and adds only rejected-bbox, crop hash, and verifier-token provenance on the same fixed frame.",
+  "fixed_frame": {
+    "path": "artifacts/runs/exp175-u03-ep432-mechanism/images/432/waypoints/waypoint_03_step0137/right_270deg.png",
+    "png_sha256": "929bdd65d48f94573833f398e289e36749e305bceaed7a96e45a0691a7d7d33a",
+    "episode_id": "432",
+    "source_step": 137,
+    "landmark": "piano",
+    "search_region": "current room",
+    "heading_sector": "right"
+  },
+  "model": "qwen3-vl-32b-instruct",
+  "design": {"fixed_frames": 1, "replicates": 1, "maximum_model_calls": 4, "authority_change": "none; diagnostic provenance only"},
+  "competing_hypotheses": {
+    "H1": "The proposed bbox excludes the visible piano, localizing failure to localization.",
+    "H2": "The proposed bbox contains the visible piano but the verifier rejects it, localizing failure to crop identity judgment or insufficient crop context.",
+    "H3": "No bbox-stage diagnostic is produced, leaving the failure unlocalized."
+  },
+  "primary_outcome": "Pass requires either an authoritative positive or retained proposed bbox, crop SHA, and verifier outcome sufficient to localize the failed stage.",
+  "code_snapshot": {
+    "files": ["eval_scripts/run_exp185.py", "vlnce_baselines/evidence/atomic_landmark_observation.py", "vlnce_baselines/lavira_main.py", "vlnce_baselines/utils/prompts.py"],
+    "sha256": "c147afd5f2c0f6765dafb644f5ef50336811283086e8583d8588185d0f9e777d"
+  },
+  "execution": {"host": "local", "owner": "mis-vln-codex-night.service"},
+  "resource_envelope": {"gpu": "none", "api": "at most four VA calls", "runs": 1, "maximum_technical_retries": 0, "maximum_concurrent_runs": 1, "estimated_wall_time_minutes": 5},
+  "stopping_rule": "Execute once; stop on missing diagnostic provenance, drift, API failure, artifact collision, or deadline. Never tune under EXP-185.",
+  "command": ".venv/bin/python -m eval_scripts.run_exp185 --artifacts-dir artifacts",
+  "maximum_claim": "A pass localizes one fixed-frame positive failure only; it changes no authority and establishes no precision, recall, navigation, or system-effect claim."
+}

@@ -168,6 +168,28 @@ class TerminalSelectiveDecisionGate:
                 policy_version=self.policy_version,
                 recommendation_applied=True,
             )
+        if (
+            referenced_aggregate is not None
+            and referenced_aggregate.relation == EvidenceRelation.CONFLICTS
+            and set(
+                referenced_aggregate.observation.get(
+                    "conflicting_predicates", ()
+                )
+            )
+            - {"supports_terminal_transition"}
+        ):
+            return DecisionGateResult(
+                proposal_id=proposal.proposal_id,
+                mode=GateMode.ENFORCED,
+                decision=GateDecision.GATHER_EVIDENCE,
+                support_status=SupportStatus.CONFLICTING,
+                reason_codes=("terminal_evidence_conflicting",),
+                missing_evidence=(),
+                conflicting_evidence_ids=(referenced_aggregate.evidence_id,),
+                policy_id=self.policy_id,
+                policy_version=self.policy_version,
+                recommendation_applied=True,
+            )
         v2 = self._evaluate_v2_facts(
             proposal=proposal, evidence_items=evidence_items
         )
@@ -304,11 +326,17 @@ class TerminalSelectiveDecisionGate:
                 ):
                     fresh_anchors.add(predicate)
 
+        has_target_identity = "target_visible" in supports
+        has_spatial_support = bool(
+            supports.intersection(
+                {"terminal_relation_matches", "proximity_near"}
+            )
+        )
         if contradictions:
             decision = GateDecision.GATHER_EVIDENCE
             support_status = SupportStatus.CONFLICTING
             reasons = tuple(sorted(contradictions))
-        elif len(supports) >= 2 and fresh_anchors:
+        elif has_target_identity and has_spatial_support and fresh_anchors:
             decision = GateDecision.ALLOW
             support_status = SupportStatus.SUFFICIENT
             reasons = ("evidence_supported", *sorted(supports))
@@ -316,13 +344,24 @@ class TerminalSelectiveDecisionGate:
             decision = GateDecision.GATHER_EVIDENCE
             support_status = SupportStatus.INSUFFICIENT
             reasons = ("terminal_support_insufficient", *sorted(supports))
+        missing = ()
+        if not contradictions:
+            missing = tuple(
+                reason
+                for absent, reason in (
+                    (not has_target_identity, "target_visible"),
+                    (not has_spatial_support, "spatial_terminal_support"),
+                    (not fresh_anchors, "fresh_terminal_anchor"),
+                )
+                if absent
+            )
         return DecisionGateResult(
             proposal_id=proposal.proposal_id,
             mode=GateMode.ENFORCED,
             decision=decision,
             support_status=support_status,
             reason_codes=reasons,
-            missing_evidence=() if contradictions else ("second_independent_support",),
+            missing_evidence=missing,
             conflicting_evidence_ids=tuple(conflicting_ids),
             policy_id=self.policy_id,
             policy_version=self.policy_version,

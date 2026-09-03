@@ -1,0 +1,66 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-168",
+  "experiment_type": "failure_localization",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-28T18:20:00+08:00",
+  "title": "Evidence-grounded TODO to atomic-belief transition Level-1",
+  "research_question": "Does language-panorama TODO evidence ground Canonical route progress and reliably deliver atomic Evidence, Belief states, and conditional Ask authority?",
+  "command": "CUDA_VISIBLE_DEVICES=0 ./eval_scripts/run_exp168.sh",
+  "selection_rule": "Outcome-blind with respect to EXP-168: choose the three lowest-step EXP-166 sufficient-negative candidates excluding fresh-positive ep362 (ep1061, ep1307, ep140), the lowest-step historical observed-positive control ep432, and the lowest-step historical insufficient-coverage control ep1301.",
+  "overrides": {
+    "protocol_id": "EXP-168",
+    "status": "precommitted",
+    "precommitted_at": "2026-08-28T18:20:00+08:00",
+    "title": "Evidence-grounded TODO to atomic-belief transition Level-1",
+    "research_question": "Does the repaired Canonical grounding seam deliver the complete conditional belief lifecycle?",
+    "aggregate_module": "eval_scripts.aggregate_exp168",
+    "command": "CUDA_VISIBLE_DEVICES=0 ./eval_scripts/run_exp168.sh",
+    "maximum_claim": "Passing establishes evidence-grounded TODO, atomic observation, conditional Belief, and Ask lifecycle delivery on these five fresh mechanism Runs only; it does not establish navigation benefit, population effectiveness, statistical significance, generalization, or production readiness.",
+    "code_snapshot": {
+      "files": [
+        "eval_scripts/aggregate_exp168.py",
+        "eval_scripts/debug_r2r_episode.sh",
+        "eval_scripts/run_exp037.py",
+        "eval_scripts/run_exp072.py",
+        "eval_scripts/run_exp087.py",
+        "eval_scripts/run_exp166.py",
+        "eval_scripts/run_exp168.py",
+        "eval_scripts/run_exp168.sh",
+        "eval_scripts/treatment_contract.py",
+        "run_mp.py",
+        "vlnce_baselines/config/default.py",
+        "vlnce_baselines/lavira_main.py",
+        "vlnce_baselines/control/state_model.py",
+        "vlnce_baselines/control/state_reducers.py",
+        "vlnce_baselines/control/task_state.py",
+        "vlnce_baselines/evidence/atomic_landmark_observation.py",
+        "vlnce_baselines/evidence/contracts.py",
+        "vlnce_baselines/evidence/envelope_builder.py",
+        "vlnce_baselines/evidence/landmark_belief_assessor.py",
+        "vlnce_baselines/evidence/landmark_context_evidence.py",
+        "vlnce_baselines/injection/landmark_not_observed_detector.py",
+        "vlnce_baselines/workflows/recovery_execution_workflow.py",
+        "vlnce_baselines/workflows/visual_reobservation_workflow.py"
+      ],
+      "sha256": "2aacfc1e15a50f086809e22a33f02684c090d29237912003415a76a373b4cb52"
+    }
+  },
+  "design": {
+    "conditions": ["mechanism"],
+    "planned_runs": 5,
+    "worker_count": 2,
+    "maximum_episode_steps": 500
+  },
+  "primary_gates": [
+    "five operational Runs with state isolation",
+    "every Run records language-panorama TODO Evidence, atomic landmark observations, and a Belief snapshot",
+    "at least one ready belief with exactly one Ask and complete confirmed replacement lifecycle",
+    "at least one observed-positive mismatch contradiction with zero Ask",
+    "at least one insufficient-coverage inconclusive belief with zero Ask",
+    "zero conditional authorization failures"
+  ],
+  "stopping_rule": "Stop after the five Runs; any missing delivery layer, missing branch, invalid conditional authorization, state-isolation failure, authority violation, API/GPU terminal failure, artifact collision, or deadline fails closed. No population expansion is authorized.",
+  "resource_envelope": {"max_gpu_hours": 3, "max_concurrent_runs": 2},
+  "claim_boundary": "Five-Run transition delivery only; no full-system effectiveness claim."
+}

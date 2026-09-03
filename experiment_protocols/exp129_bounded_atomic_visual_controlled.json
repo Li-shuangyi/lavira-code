@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-129",
+  "experiment_type": "mechanism_comparison",
+  "experiment_level": "controlled_atomic_visual_gate",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-26T14:30:00+08:00",
+  "title": "Bounded atomic landmark verification controlled gate",
+  "research_question": "Can independent landmark visibility judgments reuse a panorama, reject duplicate coverage, accept at most one genuinely new local position, and preserve semantic route authority?",
+  "source_protocols": ["EXP-127", "EXP-128"],
+  "design": {
+    "atomic_authority": "visibility and testability only",
+    "coverage_order": "four existing panorama headings before one new position",
+    "extra_position_budget": 1,
+    "ask_quorum": "unchanged 3 observations / 2 sources / 2 locations"
+  },
+  "competing_hypotheses": {
+    "H1": "The split boundary is authority-safe, deduplicated, panorama-first, genuinely position-new, route-preserving, and bounded to one extra position.",
+    "H2": "Prompt-only intent is mistaken for coverage and the same position consumes the extra-position budget.",
+    "H3": "The visual workflow mutates semantic route state or retains navigation authority.",
+    "H4": "Source snapshot or artifact mismatch prevents interpretation."
+  },
+  "primary_outcome": "All controlled gates pass with no visual navigation authority, exactly eight independent heading-position observations across two positions, same-position rejection, one new-position acceptance, exhaustion thereafter, and unchanged route version.",
+  "code_snapshot": {
+    "files": [
+      "eval_scripts/run_exp129.py",
+      "tests/test_bounded_visual_coverage.py",
+      "vlnce_baselines/control/state_model.py",
+      "vlnce_baselines/control/state_reducers.py",
+      "vlnce_baselines/control/task_state.py",
+      "vlnce_baselines/evidence/atomic_landmark_observation.py",
+      "vlnce_baselines/lavira_main.py",
+      "vlnce_baselines/utils/prompts.py",
+      "vlnce_baselines/workflows/recovery_execution_workflow.py",
+      "vlnce_baselines/workflows/visual_reobservation_workflow.py"
+    ],
+    "sha256": "96daeec996d2ea534c24121f8c88360618e69398376d15648d68b60f85112acf"
+  },
+  "execution": {"host": "local", "owner": "mis-vln-codex-night.service"},
+  "resource_envelope": {
+    "gpu": "none",
+    "api": "none; deterministic fixtures only",
+    "runs": 1,
+    "maximum_technical_retries": 0,
+    "estimated_wall_time_minutes": 1
+  },
+  "stopping_rule": "Execute all controlled scenarios once and stop on the first failed authority, coverage, boundedness, route, snapshot, or artifact gate; never tune under EXP-129.",
+  "command": "MIS_VLN_PROTOCOL_PATH=experiment_protocols/exp129_bounded_atomic_visual_controlled.json .venv/bin/python -m eval_scripts.run_exp129",
+  "maximum_claim": "A pass establishes deterministic authority isolation and bounded coverage bookkeeping only. It does not establish live-model determinacy, globally optimal next-best-view selection, Ask quality, navigation benefit, or population effectiveness."
+}

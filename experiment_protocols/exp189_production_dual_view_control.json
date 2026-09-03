@@ -1,0 +1,21 @@
+{
+  "schema_version":1,"protocol_id":"EXP-189","experiment_type":"mechanism_comparison","experiment_level":"paired_fixed_frame_live_production_gate","status":"precommitted","precommitted_at":"2026-08-29T10:34:00+08:00",
+  "title":"Negative-state-complete production dual-view paired control",
+  "research_question":"Does the production dual-view chain reject the fixed negative through either valid negative path while authorizing the fixed positive?",
+  "source_protocols":["EXP-188"],
+  "successor_reason":"EXP-188 completed both cases but its gate incorrectly excluded a direct classifier not_observed result, even though it carries no positive authority and is a valid fixed-frame negative outcome.",
+  "fixed_frames":[
+    {"case":"known_negative","path":"artifacts/runs/exp179-u01-ep1056-mechanism/images/1056/waypoints/waypoint_03_step0128/left_090deg.png","png_sha256":"aed7993b9fd32582bc70154ac838138810ad596f3c80f80aa69d03cb489165f6","landmark":"fireplace","search_region":"route-terminal local area","heading_sector":"left"},
+    {"case":"known_positive","path":"artifacts/runs/exp175-u03-ep432-mechanism/images/432/waypoints/waypoint_03_step0137/right_270deg.png","png_sha256":"929bdd65d48f94573833f398e289e36749e305bceaed7a96e45a0691a7d7d33a","landmark":"piano","search_region":"current room","heading_sector":"right"}
+  ],
+  "model":"qwen3-vl-32b-instruct",
+  "design":{"fixed_frames":2,"replicates":1,"maximum_model_calls":8,"order":["known_negative","known_positive"],"only_change_from_predecessor":"negative gate accepts direct not_observed or verifier-produced unknown_ambiguous, both without positive authority"},
+  "competing_hypotheses":{"H1":"The production chain yields a valid authority-free negative and a confirmed positive.","H2":"The negative gains positive authority.","H3":"The positive is not confirmed.","H4":"Operational failure prevents interpretation."},
+  "primary_outcome":"Pass requires the fixed negative to be either not_observed or unknown_ambiguous with no positive authority, and the fixed positive to be confirmed with positive authority.",
+  "code_snapshot":{"files":["eval_scripts/run_exp189.py","vlnce_baselines/evidence/atomic_landmark_observation.py","vlnce_baselines/injection/landmark_not_observed_detector.py","vlnce_baselines/evidence/legacy_adapter.py","vlnce_baselines/evidence/landmark_belief_assessor.py","vlnce_baselines/lavira_main.py","vlnce_baselines/utils/prompts.py"],"sha256":"b8025e5203a73e56e64beeac1e8fede2b7bbabe66c6c442e09cf6f4f3d497a37"},
+  "execution":{"host":"local","owner":"mis-vln-codex-night.service"},
+  "resource_envelope":{"gpu":"none","api":"at most eight VA calls across two fixed frames","runs":1,"maximum_technical_retries":0,"maximum_concurrent_runs":1,"estimated_wall_time_minutes":8},
+  "stopping_rule":"Run fixed negative then positive once; fail closed on either authority gate, drift, API failure, artifact collision, or deadline. Never tune under EXP-189.",
+  "command":".venv/bin/python -m eval_scripts.run_exp189 --artifacts-dir artifacts",
+  "maximum_claim":"A pass establishes the production dual-view authority chain on this fixed pair and complete negative state space only; it does not establish navigation lifecycle, system effectiveness, population precision/recall, or generalization."
+}

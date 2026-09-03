@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-201",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-30T02:38:00+08:00",
+  "title": "EXP-200 OOM fresh-ID single-worker technical retry",
+  "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp201 --artifacts-dir artifacts",
+  "coordinator_snapshot_sha256": "1e1387b75d7d51bff004324024cec56aa2ad32e2059f84be87d3035c11a48484",
+  "overrides": {
+    "protocol_id": "EXP-201",
+    "status": "precommitted",
+    "precommitted_at": "2026-08-30T02:38:00+08:00",
+    "title": "EXP-200 OOM fresh-ID single-worker technical retry",
+    "successor_reason": "EXP-200 created two partial Runs and was terminated by the system OOM killer while two independently initialized pipelines shared one physical GPU. Neither partial Run reached episode_end. This is the one authorized fresh-ID API/GPU operational retry: preserve all scientific semantics and execute sequentially to remain within host memory.",
+    "aggregate_module": "eval_scripts.aggregate_exp201",
+    "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp201 --artifacts-dir artifacts",
+    "design": {
+      "level1_runs": 0,
+      "level1_success_threshold": 0,
+      "episodes": 3,
+      "replicates": 1,
+      "paired_units": 3,
+      "conditions_per_unit": 3,
+      "planned_runs": 9,
+      "maximum_episode_steps": 500,
+      "question_budget": 3,
+      "recovery_max_execution_steps": 0,
+      "decision_replay": false,
+      "condition_order": "Rotate normal-injected-mechanism, injected-mechanism-normal, and mechanism-normal-injected by frozen cohort index.",
+      "worker_count": 1,
+      "worker_model": "One independently initialized Run at a time on one physical GPU; rotated condition order and all Run semantics remain unchanged.",
+      "state_isolation_gate": "Every Run is fresh and replay-disabled; normal has no injection, injected has no repair authority, and mechanism alone has the current repair chain.",
+      "smoke_units": 3
+    },
+    "resource_envelope": {
+      "gpu": "one idle local physical GPU 0 owned from launch by mis-vln-codex-night.service",
+      "api": "one independently initialized Run at a time",
+      "runs": 9,
+      "maximum_technical_retries": 0,
+      "maximum_environment_steps_per_run": 500,
+      "maximum_concurrent_runs": 1,
+      "estimated_wall_time_hours": 6,
+      "absolute_deadline_hours": 8
+    },
+    "stopping_rule": "Execute exactly nine fresh-ID Runs sequentially. This is the sole EXP-200 API/GPU operational retry; no further Run retry is allowed. Stop on any source/config/state/treatment mismatch, operational incompleteness, authority violation, invalid terminal composition, repeated map-boundary failure, or outer supervisor safety bound. Navigation failure with a valid episode_end remains an outcome, not an operational stop.",
+    "claim_boundary": "Single-worker technical retry of the admission smoke only. EXP-200 partial Runs are excluded. The eight-hour value is an outer safety bound, not a scientific deadline."
+  },
+  "stopping_rule": "Exactly nine fresh-ID Runs; no further technical retry; scientific stopping is completion or a registered fail-closed gate.",
+  "resource_envelope": {"max_gpu_hours": 8, "max_concurrent_runs": 1},
+  "maximum_claim": "Operational admission only; no population-effectiveness claim.",
+  "claim_boundary": "Outer safety bound is not a scientific deadline."
+}

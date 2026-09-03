@@ -398,9 +398,9 @@ class GoalRegionGeometryBinder:
                     "agent_occupies_persistent_footprint"
                 )
             else:
-                reachability_relation = EvidenceRelation.CONFLICTS
+                reachability_relation = EvidenceRelation.UNKNOWN
                 reachability_reason = (
-                    "persistent_footprint_has_no_traversable_cell"
+                    "persistent_footprint_traversability_unresolved"
                 )
 
         shared_observation = {

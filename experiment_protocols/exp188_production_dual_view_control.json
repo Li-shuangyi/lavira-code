@@ -1,0 +1,26 @@
+{
+  "schema_version":1,
+  "protocol_id":"EXP-188",
+  "experiment_type":"mechanism_comparison",
+  "experiment_level":"paired_fixed_frame_live_production_gate",
+  "status":"precommitted",
+  "precommitted_at":"2026-08-29T10:31:00+08:00",
+  "title":"Production dual-view positive-authority paired control",
+  "research_question":"Does the full production classifier-to-bbox-to-dual-view chain reject the fixed fireplace negative and authorize the fixed piano positive?",
+  "source_protocols":["EXP-186","EXP-187"],
+  "successor_reason":"ShuangYi confirmed the dual-view production authority after EXP-187 passed the frozen candidate-boundary diagnostic.",
+  "fixed_frames":[
+    {"case":"known_negative","path":"artifacts/runs/exp179-u01-ep1056-mechanism/images/1056/waypoints/waypoint_03_step0128/left_090deg.png","png_sha256":"aed7993b9fd32582bc70154ac838138810ad596f3c80f80aa69d03cb489165f6","landmark":"fireplace","search_region":"route-terminal local area","heading_sector":"left"},
+    {"case":"known_positive","path":"artifacts/runs/exp175-u03-ep432-mechanism/images/432/waypoints/waypoint_03_step0137/right_270deg.png","png_sha256":"929bdd65d48f94573833f398e289e36749e305bceaed7a96e45a0691a7d7d33a","landmark":"piano","search_region":"current room","heading_sector":"right"}
+  ],
+  "model":"qwen3-vl-32b-instruct",
+  "design":{"fixed_frames":2,"replicates":1,"maximum_model_calls":8,"order":["known_negative","known_positive"]},
+  "competing_hypotheses":{"H1":"The production dual-view chain rejects the negative and confirms the positive.","H2":"A production-stage classifier or bbox change reintroduces negative authority.","H3":"The full chain fails to authorize the positive.","H4":"Operational failure prevents interpretation."},
+  "primary_outcome":"Pass requires negative unknown_ambiguous without authority and positive confirmed with authority under one production snapshot.",
+  "code_snapshot":{"files":["eval_scripts/run_exp188.py","vlnce_baselines/evidence/atomic_landmark_observation.py","vlnce_baselines/injection/landmark_not_observed_detector.py","vlnce_baselines/evidence/legacy_adapter.py","vlnce_baselines/evidence/landmark_belief_assessor.py","vlnce_baselines/lavira_main.py","vlnce_baselines/utils/prompts.py"],"sha256":"d4b61d2c6b9a2cd50b7179411d869fde60dc92bfc30a758b5ab452b09de2be12"},
+  "execution":{"host":"local","owner":"mis-vln-codex-night.service"},
+  "resource_envelope":{"gpu":"none","api":"at most eight VA calls across two fixed frames","runs":1,"maximum_technical_retries":0,"maximum_concurrent_runs":1,"estimated_wall_time_minutes":8},
+  "stopping_rule":"Run fixed negative then positive once; fail closed on either authority gate, drift, API failure, artifact collision, or deadline. Never tune under EXP-188.",
+  "command":".venv/bin/python -m eval_scripts.run_exp188 --artifacts-dir artifacts",
+  "maximum_claim":"A pass establishes the production dual-view authority chain on this fixed pair only; it does not establish navigation lifecycle, system effectiveness, population precision/recall, or generalization."
+}

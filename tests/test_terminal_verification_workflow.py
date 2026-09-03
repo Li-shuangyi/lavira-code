@@ -184,9 +184,9 @@ class TerminalVerificationWorkflowTest(unittest.TestCase):
         first_bundle = verification.record_stop_evidence(
             **common,
             step=252,
-            current_agent_pose=(10.0, 10.0, 0.0),
+            current_agent_pose=(12.0, 10.0, 0.0),
             decision_context={
-                "pose": (10.0, 10.0, 0.0),
+                "pose": (12.0, 10.0, 0.0),
                 "navigation_action_count": 4,
             },
         )

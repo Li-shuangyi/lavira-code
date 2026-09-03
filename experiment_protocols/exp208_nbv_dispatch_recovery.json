@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-208",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "precommitted_at": "2026-09-02T18:20:00+08:00",
+  "title": "EXP-207 local-NBV dispatch integrity recovery",
+  "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp208 --artifacts-dir artifacts",
+  "coordinator_snapshot_sha256": "2856c5e1b7c611fdcdbb930c1864ed1b75e3a70164d4c4e0048db4499d57f8c2",
+  "immutable_completed_sources_sha256": "cc2371a3dad3a541d39c7a7d62fdfc3d6cead4966c717390070d1d2208debab3",
+  "overrides": {
+    "protocol_id": "EXP-208",
+    "status": "precommitted",
+    "precommitted_at": "2026-09-02T18:20:00+08:00",
+    "title": "EXP-207 local-NBV dispatch integrity recovery",
+    "successor_reason": "EXP-207 stopped fail-closed at 78 accepted terminal Runs because ep447 mechanism requested one local next-best view while an ordinary navigation target already existed, then moved without binding that target to the Canonical NBV request. Exclude that integrity-invalid Run, inherit exactly 77 valid Runs read-only, bind existing and newly selected navigation targets through the same idempotent dispatch transition, rerun ep447 mechanism, and execute the remaining twelve Runs under fresh EXP-208 identities.",
+    "aggregate_module": "eval_scripts.aggregate_exp208",
+    "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp208 --artifacts-dir artifacts",
+    "stopping_rule": "Revalidate and inherit exactly 77 accepted integrity-valid terminal Runs; execute exactly 13 missing Runs under EXP-208. No retry. Stop on any source/config/state/treatment/authority/NBV-transaction/integrity mismatch or operational incompleteness.",
+    "claim_boundary": "Local-NBV dispatch integrity recovery only; cohort, conditions, models, metrics, thresholds, treatment semantics and full-system effect claim boundary remain unchanged from EXP-207.",
+    "resource_envelope": {
+      "gpu": "one local physical GPU 0 owned from launch by mis-vln-codex-night.service",
+      "api": "13 missing independently initialized Runs; 77 accepted Runs reused read-only",
+      "runs": 13,
+      "inherited_complete_runs": 77,
+      "maximum_technical_retries": 0,
+      "maximum_environment_steps_per_run": 500,
+      "maximum_concurrent_runs": 1,
+      "estimated_wall_time_hours": 24,
+      "absolute_deadline_hours": 72
+    }
+  },
+  "excluded_integrity_run": "exp207-u26-ep447-mechanism",
+  "repair_contract": {
+    "trigger": "local_next_best_view request with an existing ordinary navigation target",
+    "required_transition": "exactly one visual_reobservation_navigation_dispatched event binds the pending request to the target before any continuation action",
+    "idempotence": "an already bound request cannot emit a duplicate dispatch",
+    "unchanged_semantics": [
+      "one extra route-preserving observation position",
+      "20 total NBV navigation actions",
+      "belief-gated Ask",
+      "Canonical objective replacement and route invalidation",
+      "conditional spatial STOP authority"
+    ]
+  },
+  "stopping_rule": "77 immutable accepted Runs plus 13 fresh EXP-208 Runs; no retry.",
+  "resource_envelope": {"max_gpu_hours": 72, "max_concurrent_runs": 1, "new_runs": 13},
+  "maximum_claim": "Directional full-system effect on the frozen RGB-audited cohort only.",
+  "claim_boundary": "NBV dispatch-integrity recovery continuation of EXP-207."
+}

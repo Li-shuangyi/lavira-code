@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-155",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-27T03:20:00+08:00",
+  "title": "Belief-mediated When-to-Ask trigger isolation contract",
+  "research_question": "Can no-Ask, first-negative, and belief-gate conditions preserve identical evidence acquisition and downstream execution while varying only Ask authorization timing?",
+  "source_protocols": [
+    "EXP-044",
+    "EXP-092",
+    "EXP-096",
+    "EXP-154"
+  ],
+  "hypotheses": {
+    "H1": "All three conditions keep bounded atomic visual verification, answer, canonical replacement, recovery/navigation, STOP, model and budgets identical; only Ask authorization is suppressed, first-negative, or belief-mediated.",
+    "H2": "No-Ask disables evidence acquisition as well as interaction, confounding navigation cost with Ask value.",
+    "H3": "First-negative or belief-gate changes downstream recovery/terminal configuration, invalidating causal comparison.",
+    "H4": "The deterministic contract passes, admitting only population protocol preparation; live trigger quality and effectiveness remain untested."
+  },
+  "injection_config": {
+    "path": "artifacts/experiments/EXP-088/injection_config.json"
+  },
+  "design": {
+    "operation": "deterministic_contract_regression",
+    "maximum_episode_steps": 500,
+    "question_budget": 3,
+    "gpu_runs": 0,
+    "api_calls": 0
+  },
+  "trigger_contracts": {
+    "no_ask": {
+      "required_config": {
+        "LANDMARK_NOT_OBSERVED.ENABLED": true,
+        "ATOMIC_VISUAL_VERIFICATION.ENABLED": true,
+        "LANDMARK_NOT_OBSERVED.THRESHOLD": 3,
+        "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": 2,
+        "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": 2,
+        "LANDMARK_MISMATCH_RECOVERY.ENABLED": false
+      }
+    },
+    "first_negative": {
+      "required_config": {
+        "LANDMARK_NOT_OBSERVED.ENABLED": true,
+        "ATOMIC_VISUAL_VERIFICATION.ENABLED": true,
+        "LANDMARK_NOT_OBSERVED.THRESHOLD": 1,
+        "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": 1,
+        "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": 1,
+        "LANDMARK_MISMATCH_RECOVERY.ENABLED": true
+      }
+    },
+    "belief_gate": {
+      "required_config": {
+        "LANDMARK_NOT_OBSERVED.ENABLED": true,
+        "ATOMIC_VISUAL_VERIFICATION.ENABLED": true,
+        "LANDMARK_NOT_OBSERVED.THRESHOLD": 3,
+        "LANDMARK_NOT_OBSERVED.REQUIRED_SOURCES": 2,
+        "LANDMARK_NOT_OBSERVED.REQUIRED_LOCATIONS": 2,
+        "LANDMARK_MISMATCH_RECOVERY.ENABLED": true
+      }
+    }
+  },
+  "primary_outcome": "Focused tests compile exactly no_ask/first_negative/belief_gate, preserve atomic evidence acquisition in all three, reject any non-trigger downstream drift, and reject unregistered trigger semantics.",
+  "stopping_rule": "Run the focused contract regression once and stop on pass or failure; do not launch navigation, GPU, or API work.",
+  "resource_envelope": {
+    "gpu": "none",
+    "api": "none",
+    "runs": 0,
+    "maximum_concurrent_runs": 0,
+    "estimated_wall_time_hours": 0.1
+  },
+  "command": ".venv/bin/python -m unittest tests.test_when_to_ask_contract -v",
+  "maximum_claim": "A pass proves deterministic configuration isolation for the three population policies and admits population protocol pre-registration. It does not prove live population delivery, trigger quality, navigation benefit, significance, generalization, or production readiness."
+}

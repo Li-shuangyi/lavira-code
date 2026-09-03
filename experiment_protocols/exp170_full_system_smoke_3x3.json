@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-170",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-28T18:46:00+08:00",
+  "title": "RGB-negative normal/injected/mechanism full-system smoke 3x3",
+  "research_question": "On three RGB-audited incorrect-landmark units, does the corrected full system deliver valid Evidence/Belief/Ask/STOP lifecycles and directionally improve over injected navigation without correction?",
+  "cohort_selection": {
+    "episode_ids": ["1056", "655", "432"],
+    "selection_rule": "Choose three EXP-164 units with two route-terminal not_observed RGB verdicts; include fresh ready-delivery ep432 and the two lowest-step EXP-166 sufficient-coverage candidates not contradicted by later fresh visual evidence (ep1056 and ep655)."
+  },
+  "overrides": {
+    "protocol_id": "EXP-170",
+    "status": "precommitted",
+    "precommitted_at": "2026-08-28T18:46:00+08:00",
+    "title": "RGB-negative normal/injected/mechanism full-system smoke 3x3",
+    "research_question": "Does the corrected complete system pass a bounded three-condition effectiveness and integrity smoke before population expansion?",
+    "successor_reason": "EXP-169 established the repaired Canonical grounding-to-Belief transition; a bounded three-condition system smoke is required before any 30x3 expansion.",
+    "aggregate_module": "eval_scripts.aggregate_exp170",
+    "command": "CUDA_VISIBLE_DEVICES=0 ./eval_scripts/run_exp170.sh",
+    "code_snapshot": {
+      "files": [
+        "eval_scripts/aggregate_exp087.py",
+        "eval_scripts/aggregate_exp170.py",
+        "eval_scripts/debug_r2r_episode.sh",
+        "eval_scripts/run_exp037.py",
+        "eval_scripts/run_exp072.py",
+        "eval_scripts/run_exp087.py",
+        "eval_scripts/run_exp166.py",
+        "eval_scripts/run_exp170.py",
+        "eval_scripts/run_exp170.sh",
+        "eval_scripts/treatment_contract.py",
+        "run_mp.py",
+        "vlnce_baselines/config/default.py",
+        "vlnce_baselines/lavira_main.py",
+        "vlnce_baselines/control/state_model.py",
+        "vlnce_baselines/control/state_reducers.py",
+        "vlnce_baselines/control/task_state.py",
+        "vlnce_baselines/evidence/atomic_landmark_observation.py",
+        "vlnce_baselines/evidence/contracts.py",
+        "vlnce_baselines/evidence/envelope_builder.py",
+        "vlnce_baselines/evidence/goal_region_geometry.py",
+        "vlnce_baselines/evidence/landmark_belief_assessor.py",
+        "vlnce_baselines/evidence/landmark_context_evidence.py",
+        "vlnce_baselines/evidence/terminal_stop_policy.py",
+        "vlnce_baselines/injection/landmark_not_observed_detector.py",
+        "vlnce_baselines/workflows/recovery_execution_workflow.py",
+        "vlnce_baselines/workflows/terminal_stop_enforcement_workflow.py",
+        "vlnce_baselines/workflows/terminal_stop_runtime_projection.py",
+        "vlnce_baselines/workflows/visual_reobservation_workflow.py",
+        "vlnce_baselines/utils/prompts.py"
+      ],
+      "sha256": "8fa8e5c9dd4bcd596a9f0d5e1390568536d8ed25a539a55eab5585f1bad09bae"
+    },
+    "maximum_claim": "Passing authorizes design of a fresh population experiment by establishing a directional system signal and lifecycle integrity on three RGB-audited paired units only; it does not establish statistical significance or population effectiveness."
+  },
+  "primary_gates": [
+    "nine operational state-isolated Runs across normal, injected, and mechanism",
+    "all three injections retain two-position route-terminal RGB absence and no runtime positive observation",
+    "all mechanism Runs deliver atomic Evidence and Belief snapshots",
+    "zero authority, treatment, conditional Ask, or replacement STOP lifecycle failure",
+    "at least one normal-over-injected harm case",
+    "at least one ready recovery ending in benchmark success",
+    "mechanism successes exceed injected successes and paired wins exceed losses"
+  ],
+  "stopping_rule": "Stop after 3 paired units/9 Runs. Any integrity or directional-effect gate failure stops expansion; only API/GPU operational incompleteness may receive the registered fresh-ID technical retry.",
+  "resource_envelope": {"max_gpu_hours": 2, "max_concurrent_runs": 2},
+  "claim_boundary": "Three-unit system smoke only; no population or generalization claim."
+}

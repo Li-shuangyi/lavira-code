@@ -1,3 +1,5 @@
+import re
+
 
 LA_PROMPT_BACKTRACK = """Based on the navigation history, current 4-directional views, and TODO list, decide the next action.
 
@@ -28,6 +30,7 @@ Response format (JSON):
     "reasoning_todo": "<which TODO items changed and why>",
     "todo_updates": [{{"index": 0, "status": "completed", "result": "<confirming observation>"}}],
     "reasoning_action": "<explanation of chosen action>",
+    "search_region": "<current room or local area selected by this language action>",
     "expected_landmark_visibility": "<observed|not_observed|unknown>",
     "clarification_landmark_visibility": "<observed|not_observed|unknown>",
     "action": "navigate to forward|left|right|behind" or "backtrack to <waypoint_id>",
@@ -39,8 +42,8 @@ Guidelines:
 - Preserve the ordered route into the final landmark. A visible replacement
   landmark cannot by itself prove that the immediately preceding room,
   doorway, or turn TODO was completed
-- Apply strict TODO ordering only when mismatch recovery context explicitly
-  includes ordered_route_rule; otherwise use ordinary navigation TODO updates
+- TODO ordering is global: a completed route stage requires all prior stages
+  completed previously or earlier in the same evidence-bearing update
 - Consider instruction completion progress
 - Backtrack only if current path seems unproductive or dead-end
 - Choose direction that best advances toward goal
@@ -54,6 +57,51 @@ Guidelines:
   judge clarification_landmark_visibility for that replacement independently.
   Return unknown when no provisional replacement exists
 """
+
+ATOMIC_LANDMARK_PROMPT = """Judge only whether the landmark is visible in this current view.
+
+Landmark: {landmark}
+Language-defined search region: {search_region}
+View heading: {heading_sector}
+
+Return exactly one token and nothing else:
+observed | not_observed | unknown_not_testable | unknown_ambiguous
+
+Use observed only when the landmark is directly visible and identifiable.
+Use not_observed when this is a clear view inside the stated search region and
+the landmark is absent from the visible sector. This is a local visual claim;
+it does not claim that the landmark is absent from the whole room.
+Use unknown/not_testable only when this view is outside the search region or
+image quality, distance, or occlusion prevents testing the visible sector.
+Use unknown/ambiguous only for a visible but identity-ambiguous candidate.
+Do not propose navigation, a target, TODO progress, Ask, or STOP."""
+
+ATOMIC_LANDMARK_GROUNDING_PROMPT = """You classified the landmark as observed.
+Ground that exact landmark in the same image. Return exactly one JSON object:
+{{"landmark_label": "{landmark}", "landmark_bbox_2d": [x1, y1, x2, y2]}}
+
+Coordinates must be normalized integers from 0 to 1000 with positive area.
+If the exact landmark cannot be localized, return exactly:
+{{"landmark_label": null, "landmark_bbox_2d": null}}
+Do not return navigation, TODO, Ask, STOP, markdown, or explanation."""
+
+ATOMIC_LANDMARK_CROP_VERIFICATION_PROMPT = """Decide whether the object inside
+the red proposed box is exactly the requested landmark. Use the full scene only
+to understand what the boxed structure is, and the crop to inspect its visual
+identity. The proposal is not evidence and may be wrong. Do not trust any
+earlier classification or location proposal.
+
+Exact landmark identity: {landmark}
+
+Return exactly one token and nothing else:
+confirmed | rejected | unknown_ambiguous
+
+Use confirmed only when the two views together show unmistakable defining
+visual features of that exact landmark. A generic structure, similar object,
+architectural surface, cabinet, counter, shelf, television unit, expected
+location, or scene context is not enough. Use rejected when it is another
+object, and unknown_ambiguous when the views cannot establish exact identity.
+Do not return a bbox, navigation, TODO, Ask, STOP, or explanation."""
 
 LA_PROMPT_NO_BACKTRACK = """Based on the navigation history, current 4-directional views, and TODO list, decide the next navigation direction.
 
@@ -80,6 +128,7 @@ Response format (JSON):
     "reasoning_todo": "<which TODO items changed and why>",
     "todo_updates": [{{"index": 0, "status": "completed", "result": "<confirming observation>"}}],
     "reasoning_action": "<explanation of chosen direction>",
+    "search_region": "<current room or local area selected by this language action>",
     "expected_landmark_visibility": "<observed|not_observed|unknown>",
     "clarification_landmark_visibility": "<observed|not_observed|unknown>",
     "action": "navigate to forward|left|right|behind",
@@ -91,8 +140,8 @@ Guidelines:
 - Preserve the ordered route into the final landmark. A visible replacement
   landmark cannot by itself prove that the immediately preceding room,
   doorway, or turn TODO was completed
-- Apply strict TODO ordering only when mismatch recovery context explicitly
-  includes ordered_route_rule; otherwise use ordinary navigation TODO updates
+- TODO ordering is global: a completed route stage requires all prior stages
+  completed previously or earlier in the same evidence-bearing update
 - Consider instruction completion progress
 - Choose direction that best advances toward goal
 - Look for relevant objects and clear paths
@@ -146,6 +195,7 @@ Response format (JSON):
     "bbox_2d": [x1, y1, x2, y2],
     "target": "<description of target object>",
     "expected_landmark_visibility": "<observed|not_observed|unknown>",
+    "expected_landmark_unknown_reason": "<not_testable|ambiguous|null>",
     "clarification_landmark_visibility": "<observed|not_observed|unknown>"
 }}
 
@@ -160,6 +210,10 @@ Guidelines:
 - For expected_landmark_visibility, use observed only when the expected landmark
   is visibly present in this image, not_observed when the image is relevant and
   the landmark is visibly absent, and unknown when the view cannot test it
+- When expected_landmark_visibility is unknown, return not_testable when the
+  landmark is outside or untestable in this view, or ambiguous when a visible
+  candidate cannot be identified reliably. Otherwise return null for
+  expected_landmark_unknown_reason
 - An observed landmark must directly match its stated identity and visual
   attributes. Do not reinterpret a different-colored or merely similar object
   as the landmark because of lighting, expected location, or task context
@@ -259,10 +313,14 @@ TERMINAL_VERIFICATION_NAVIGATE_CORRECTION = (
 )
 
 TERMINAL_VERIFICATION_TODO_CORRECTION = (
-    "Your STOP is invalid because the preceding language decision has not "
-    "committed the final TODO as completed. Return a corrected JSON decision "
-    "with action NAVIGATE and one ordinary visible target beyond the current "
-    "position. Do not include terminal_evidence."
+    "Your STOP is evidence-neutral while the final TODO is still pending. "
+    "Return one corrected JSON decision for the same image. If the current "
+    "view directly supports the intended STOP, preserve action STOP and add "
+    "the complete required terminal_evidence object; the downstream terminal "
+    "gate will independently validate that evidence and may ground only the "
+    "final TODO after every predecessor is complete. Otherwise return action "
+    "NAVIGATE with one ordinary visible target beyond the current position "
+    "and omit terminal_evidence."
 )
 
 TERMINAL_VERIFICATION_LA_COMMIT_CORRECTION = (
@@ -273,6 +331,91 @@ TERMINAL_VERIFICATION_LA_COMMIT_CORRECTION = (
     "final TODO completed in todo_updates with a concrete result. This state "
     "commitment does not require STOP and does not prescribe a direction."
 )
+
+TODO_COMPLETION_COMMIT_CORRECTION = (
+    "Your reasoning_todo claims that one or more TODO items are completed, "
+    "but the response contains no evidence-bearing structured todo_updates. "
+    "Return one corrected JSON decision. Either add sequential completed "
+    "todo_updates with a concrete result for every newly completed item, or "
+    "remove the completion claim and choose an action that advances the "
+    "earliest pending item. Free text never updates Canonical Task State."
+)
+
+
+def todo_completion_claim_is_consistent(
+    response, *, current_todos=None
+) -> bool:
+    """Completion prose must agree with Canonical state or an explicit update."""
+    reasoning = str(response.get("reasoning_todo", ""))
+    completion_pattern = r"\b(?:complete|completed|done)\b"
+    clauses = []
+    for clause in re.split(r"[.;!?]+", reasoning):
+        affirmative = re.sub(
+            r"\b(?:no|none|nothing|not)\b[^.;!?]{0,80}"
+            + completion_pattern,
+            "",
+            clause,
+            flags=re.IGNORECASE,
+        )
+        if re.search(completion_pattern, affirmative, re.IGNORECASE):
+            clauses.append(affirmative)
+    if not clauses:
+        return True
+    updated = {
+        update.get("index")
+        for update in response.get("todo_updates", [])
+        if isinstance(update, dict)
+        and isinstance(update.get("index"), int)
+        and update.get("status") == "completed"
+        and bool(str(update.get("result", "")).strip())
+    }
+    if current_todos is None:
+        return bool(updated)
+    completed = {
+        index
+        for index, item in enumerate(current_todos)
+        if item.get("status") == "completed"
+    } | updated
+    number_words = {
+        "one": 1, "two": 2, "three": 3, "four": 4, "five": 5,
+        "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+    }
+    for clause in clauses:
+        referenced = {int(value) for value in re.findall(r"\[(\d+)\]", clause)}
+        referenced.update(int(value) for value in re.findall(
+            r"\b(?:(?:todo\s+)?items?|todos?)\s*\[?(\d+)\]?\b",
+            clause,
+            re.IGNORECASE,
+        ))
+        for start, end in re.findall(
+            r"\b(?:items?|todos?)\s*\[?(\d+)\]?\s*"
+            r"(?:-|to|through)\s*\[?(\d+)\]?",
+            clause,
+            re.IGNORECASE,
+        ):
+            referenced.update(range(int(start), int(end) + 1))
+        first_count = re.search(
+            r"\bfirst\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)"
+            r"\s+(?:items?|todos?)\b",
+            clause,
+            re.IGNORECASE,
+        )
+        if first_count:
+            token = first_count.group(1).lower()
+            count = int(token) if token.isdigit() else number_words[token]
+            referenced.update(range(count))
+        lowered = clause.lower()
+        referenced.update(
+            index
+            for index, item in enumerate(current_todos)
+            if (content := str(item.get("content", "")).strip().lower())
+            and content in lowered
+        )
+        if not referenced:
+            referenced = set(updated)
+        if referenced and not referenced <= completed:
+            return False
+    return True
 
 
 def terminal_verification_la_commit_is_valid(
