@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "protocol_id": "EXP-207",
+  "experiment_type": "mechanism_comparison",
+  "status": "precommitted",
+  "precommitted_at": "2026-08-31T10:45:00+08:00",
+  "title": "EXP-206 host-migration operational recovery",
+  "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp207 --artifacts-dir artifacts",
+  "coordinator_snapshot_sha256": "8be8cdec8b6afaf8bca370e5956e17c43d44ef13cd29ba89a9e8b36cfa38d73c",
+  "immutable_completed_sources_sha256": "a998937ef04b74786cc7b8a576eb039ea35108da2551c42ae3067f6e37d9615e",
+  "overrides": {
+    "protocol_id": "EXP-207",
+    "status": "precommitted",
+    "precommitted_at": "2026-08-31T10:45:00+08:00",
+    "title": "EXP-206 host-migration operational recovery",
+    "successor_reason": "EXP-206 accumulated 64 accepted terminal Runs. Its local u22 injected Run was OOM-incomplete; the remote re-execution then failed before the first model call because migration omitted the immutable EXP-166 injection config. Exclude both incomplete artifacts, inherit exactly 64 accepted Runs read-only, and execute the remaining 26 under fresh EXP-207 identities.",
+    "aggregate_module": "eval_scripts.aggregate_exp207",
+    "command": "CUDA_VISIBLE_DEVICES=0 .venv/bin/python -m eval_scripts.run_exp207 --artifacts-dir artifacts",
+    "stopping_rule": "Revalidate and inherit exactly 64 accepted terminal Runs and 21 complete paired units; execute exactly 26 missing Runs under EXP-207. No further retry. Stop on any source/config/dependency/state/treatment/authority/integrity mismatch or operational incompleteness.",
+    "claim_boundary": "Operational host-migration recovery only; cohort, conditions, models, metrics, thresholds and system semantics are unchanged from EXP-206.",
+    "resource_envelope": {
+      "gpu": "one nj-server-2 physical GPU 0 owned from launch by mis-vln-codex-night.service",
+      "api": "26 missing independently initialized Runs; 64 accepted Runs reused read-only",
+      "runs": 26,
+      "inherited_complete_runs": 64,
+      "maximum_technical_retries": 0,
+      "maximum_environment_steps_per_run": 500,
+      "maximum_concurrent_runs": 1,
+      "estimated_wall_time_hours": 40,
+      "absolute_deadline_hours": 168
+    }
+  },
+  "excluded_incomplete_runs": [
+    "local:exp206-u22-ep1087-injected",
+    "nj-server-2:exp206-u22-ep1087-injected"
+  ],
+  "stopping_rule": "64 immutable accepted Runs plus 26 fresh EXP-207 Runs; no further technical retry.",
+  "resource_envelope": {"max_gpu_hours": 168, "max_concurrent_runs": 1, "new_runs": 26},
+  "maximum_claim": "Directional full-system effect on the frozen RGB-audited cohort only.",
+  "claim_boundary": "Host-migration operational recovery continuation of EXP-206."
+}
